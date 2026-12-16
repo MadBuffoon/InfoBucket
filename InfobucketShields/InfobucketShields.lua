@@ -663,6 +663,7 @@ function OnRosterUpdate()
 				( settings.custom_prio and deployable.deployableType == settings.prio[pr] )
 			) then
 				g_thunderdome_deployable = deployables[i]
+				UpdateDomeBar()
 				return
 			end
 		end
@@ -688,6 +689,12 @@ function UpdateDomeBar()
 		return
 	end
 	thunderdome_vitals = Game.GetTargetVitals(g_thunderdome_deployable)
+	if (thunderdome_vitals == nil or thunderdome_vitals.Health == nil) then
+		-- Deployable is gone or has no vitals: hide the deployable shield panel.
+		g_thunderdome_deployable_hp = 0
+		UI.DShield.UpdateVisibility()
+		return
+	end
 	g_thunderdome_deployable_hp = thunderdome_vitals.Health
 	g_thunderdome_deployable_hp_max = thunderdome_vitals.MaxHealth
 	Deployable_HPp = ((g_thunderdome_deployable_hp/g_thunderdome_deployable_hp_max)*100)
@@ -703,7 +710,11 @@ function UpdateDomeBar()
 		str2 = tostring(thunderdome_vitals.MaxHealth)
 		str3 = math.floor(Deployable_HPp)
 		local deployable = Game.GetTargetInfo(g_thunderdome_deployable)
-		str4 = Deployable_Shield_short[deployable.deployableType]
+		if deployable ~= nil then
+			str4 = Deployable_Shield_short[deployable.deployableType] or ""
+		else
+			str4 = ""
+		end
 	end
 
 

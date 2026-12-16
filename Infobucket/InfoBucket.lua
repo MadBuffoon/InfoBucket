@@ -1048,133 +1048,143 @@ function OnUIEntityFocus(args)
 	TargetMain(args)
 end
 
+-- Hides the whole target frame (backing, bar and text).
+-- With "Fade out when there is no target" on, it fades out over the delay,
+-- otherwise it hides straight away. It never fades in an empty panel.
+local TargetFrameShown = false
+function HideTargetFrame()
+	LastTargetName = ""
+	LastTargetTitle = ""
+	UI.Target.Name:SetText("")
+	UI.Target.Title:SetText("")
+	UI.Target.Level:SetText("")
+	UI.Target.HP:SetText("")
+	UI.Target.HPmax:SetText("")
+	UI.Target.HPp:SetText("")
+	UI.Target.HPbar:MaskMoveTo("left:_; width:0%", 0, 0, "ease-in")
+	if (UI.Target.Hide == true and TargetFrameShown) then
+		UI.Target.Frame:ParamTo("alpha", 1, 0, tonumber(UI.Target.Delay) or 1)
+	else
+		UI.Target.Frame:SetParam("alpha", 0)
+	end
+	TargetFrameShown = false
+	TentityId = nil
+end
+
 function OnEntityVitalsChanged(args)
-	if (args.entityId) == TentityId then
+	if args ~= nil and TentityId ~= nil and (args.entityId) == TentityId then
 		TargetMain(args)
 	end
 end
 
 function TargetMain(args)
-	if (UI.General.Enabled and UI.Target.Enabled) then
-	    local Temp_TentityId = args.entityId
-		local Temp_Target = nil
-		if Temp_TentityId then
-			Temp_Target = Game.GetTargetInfo(Temp_TentityId)
-		end
-		local hasValidTarget = Temp_Target and Temp_Target.name and Temp_Target.type and not args.no_focus
-		if hasValidTarget then
-			local target = Temp_Target
-			TentityId = Temp_TentityId
-			Vitals = Game.GetTargetVitals(TentityId)
-
-			if (Vitals == nil or Vitals.Health == 0) then
-				-- No valid vitals / target has no health -- hide the window
-				LastTargetName = ""
-				LastTargetTitle = ""
-				UI.Target.Title:SetText("")
-				UI.Target.Level:SetText("")
-				UI.Target.HP:SetText("")
-				UI.Target.HPmax:SetText("")
-				UI.Target.Name:SetText("")
-				UI.Target.HPp:SetText("")
-				UI.Target.HPbar:MaskMoveTo("left:_; width:0%", 0, 0, "ease-in")
-				if (UI.Target.Hide == true) then
-					UI.Target.Frame:ParamTo("alpha", 0, 1, UI.Target.Delay)
-				else
-					UI.Target.Frame:SetParam("alpha", 0)
-				end
-			else
-				-- Valid target with vitals -- show and update
-				UI.Target.Frame:SetParam("alpha", 1)
-				if (target.damageable == true and target.hostile == true) then --Hostile Damageable Target
-					UI.Target.Name:SetTextColor(COLORS.HOSTILE)
-					if (TargetHostile == false) then
-						UI.Target.Frame:SetParam("alpha", 0)
-					end
-				elseif (target.damageable == false and target.hostile == true) then --Hostile Non-Damageable Target
-					UI.Target.Name:SetTextColor(COLORS.NONHOSTILE)
-					if (TargetNonHostile == false) then
-						UI.Target.Frame:SetParam("alpha", 0)
-					end
-				elseif (target.hostile == true and target.missionGiver == true) then --Hostile MissionGiver
-					UI.Target.Name:SetTextColor(COLORS.HMISSIONGIVER)
-					if (TargetMissionGiver == false) then
-						UI.Target.Frame:SetParam("alpha", 0)
-					end
-				elseif (target.hostile == false and target.squad_member == true) then --Squad Member
-					UI.Target.Name:SetTextColor(COLORS.SQUADMEMBER)
-					if (TargetSquad == false) then
-						UI.Target.Frame:SetParam("alpha", 0)
-					end
-				elseif (target.hostile == false and target.squad_leader == true) then --Squad Leader
-					UI.Target.Name:SetTextColor(COLORS.SQUADLEADER)
-					if (TargetSquad == false) then
-						UI.Target.Frame:SetParam("alpha", 0)
-					end
-				elseif (target.hostile == false and target.squad_member == false and target.squad_leader == false and target.isNpc == false) then --Friendly Non-Squad Member/Leader Non-NPC
-					UI.Target.Name:SetTextColor(COLORS.PLAYER)
-					if (TargetPLAYER == false) then
-						UI.Target.Frame:SetParam("alpha", 0)
-					end
-				elseif (target.hostile == false and target.isNpc == true) then --Friendly NPC
-					UI.Target.Name:SetTextColor(COLORS.NPC)
-					if (TargetFriendlyNPC == false) then
-						UI.Target.Frame:SetParam("alpha", 0)
-					end
-				elseif (target.hostile == false and target.missionGiver == true) then --Friendly MissionGiver
-					UI.Target.Name:SetTextColor(COLORS.FMISSIONGIVER)
-					if (TargetFriendlyMissionGiver == false) then
-						UI.Target.Frame:SetParam("alpha", 0)
-					end
-				else --Everything Else Not Included Above
-					UI.Target.Name:SetTextColor(COLORS.WHITE)
-					if (TargetOther == false) then
-						UI.Target.Frame:SetParam("alpha", 0)
-					end
-				end
-				local ratioT = 0
-				if (Vitals.MaxHealth) then
-					ratioT = Vitals.Health / Vitals.MaxHealth
-				end
-				local target_level
-				if target.battleframeMaxLevel then
-					target_level = target.elite_level
-					UI.Target.Level:SetTextColor(COLORS.ELITELEVEL)
-				else
-					target_level = target.level
-					UI.Target.Level:SetTextColor(COLORS.GREY)
-				end
-				LastTargetName = target.name or ""
-				if (target.title ~= nil) then
-					LastTargetTitle = tostring(target.title)
-				else
-					LastTargetTitle = ""
-				end
-				RefreshTargetText()
-				UI.Target.Level:SetText(target_level)
-				UI.Target.HP:SetTextColor(HealthTextColor(ratioT))
-				UI.Target.HPmax:SetTextColor(COLORS.STOCK_BLUE)
-				UI.Target.HP:SetText(ShortNumber(Vitals.Health))
-				UI.Target.HPmax:SetText("/"..ShortNumber(Vitals.MaxHealth))
-				local hpammountp = math.floor(ratioT*100)
-				UI.Target.HPp:SetText((hpammountp).."%")
-				UI.Target.HPp:SetTextColor(HealthTextColor(ratioT))
-				local thpbarcolor = (HealthBarColor(ratioT):toRGB())
-				UI.Target.HPbar:ParamTo("tint", thpbarcolor, 0.5, 0)
-				local hpammountpbar = math.floor(ratioT*92)
-				local fill_pct = math.min(92, (hpammountpbar))
-				UI.Target.HPbar:MaskMoveTo("left:_; width:"..fill_pct.."%", dur or 0, 0, "ease-in")
-			end
-		else
-			-- No target / lost focus -- hide the window
-			if (UI.Target.Hide == true) then
-				UI.Target.Frame:ParamTo("alpha", 0, 1, UI.Target.Delay)
-			else
-				UI.Target.Frame:SetParam("alpha", 0)
-			end
-		end
+	if not (UI.General.Enabled and UI.Target.Enabled) then
+		return
 	end
+	-- The options screen and some events call this with no target data.
+	local Temp_TentityId
+	if (args == nil) then
+		-- Called with no data (options screen): re-check the current target, if any.
+		args = {}
+		Temp_TentityId = TentityId
+	else
+		Temp_TentityId = args.entityId
+	end
+	local Temp_Target = nil
+	if Temp_TentityId then
+		Temp_Target = Game.GetTargetInfo(Temp_TentityId)
+	end
+	local hasValidTarget = Temp_Target and Temp_Target.name and Temp_Target.name ~= "" and Temp_Target.type and not args.no_focus
+	if not hasValidTarget then
+		-- No target / lost focus / target gone -- hide the window
+		HideTargetFrame()
+		return
+	end
+
+	local target = Temp_Target
+	local Vitals = Game.GetTargetVitals(Temp_TentityId)
+	if (Vitals == nil or Vitals.Health == nil or Vitals.Health == 0) then
+		-- No valid vitals / target has no health (dead or despawned) -- hide the window
+		HideTargetFrame()
+		return
+	end
+
+	-- Work out the name colour and whether this kind of target is filtered out.
+	local filtered = false
+	if (target.damageable == true and target.hostile == true) then --Hostile Damageable Target
+		UI.Target.Name:SetTextColor(COLORS.HOSTILE)
+		filtered = (TargetHostile == false)
+	elseif (target.damageable == false and target.hostile == true) then --Hostile Non-Damageable Target
+		UI.Target.Name:SetTextColor(COLORS.NONHOSTILE)
+		filtered = (TargetNonHostile == false)
+	elseif (target.hostile == true and target.missionGiver == true) then --Hostile MissionGiver
+		UI.Target.Name:SetTextColor(COLORS.HMISSIONGIVER)
+		filtered = (UI.Target.TargetMissionGiver == false)
+	elseif (target.hostile == false and target.squad_member == true) then --Squad Member
+		UI.Target.Name:SetTextColor(COLORS.SQUADMEMBER)
+		filtered = (TargetSquad == false)
+	elseif (target.hostile == false and target.squad_leader == true) then --Squad Leader
+		UI.Target.Name:SetTextColor(COLORS.SQUADLEADER)
+		filtered = (TargetSquad == false)
+	elseif (target.hostile == false and target.squad_member == false and target.squad_leader == false and target.isNpc == false) then --Friendly Non-Squad Member/Leader Non-NPC
+		UI.Target.Name:SetTextColor(COLORS.PLAYER)
+		filtered = (TargetPLAYER == false)
+	elseif (target.hostile == false and target.isNpc == true) then --Friendly NPC
+		UI.Target.Name:SetTextColor(COLORS.NPC)
+		filtered = (TargetFriendlyNPC == false)
+	elseif (target.hostile == false and target.missionGiver == true) then --Friendly MissionGiver
+		UI.Target.Name:SetTextColor(COLORS.FMISSIONGIVER)
+		filtered = (TargetFriendlyMissionGiver == false)
+	else --Everything Else Not Included Above
+		UI.Target.Name:SetTextColor(COLORS.WHITE)
+		filtered = (TargetOther == false)
+	end
+	if filtered then
+		HideTargetFrame()
+		return
+	end
+
+	-- Valid target with vitals -- show and update
+	TentityId = Temp_TentityId
+	TargetFrameShown = true
+	UI.Target.Frame:SetParam("alpha", 1)
+	local ratioT = 0
+	if (Vitals.MaxHealth and Vitals.MaxHealth > 0) then
+		ratioT = Vitals.Health / Vitals.MaxHealth
+	end
+	local target_level
+	if target.battleframeMaxLevel then
+		target_level = target.elite_level
+		UI.Target.Level:SetTextColor(COLORS.ELITELEVEL)
+	else
+		target_level = target.level
+		UI.Target.Level:SetTextColor(COLORS.GREY)
+	end
+	LastTargetName = tostring(target.name)
+	if (target.title ~= nil) then
+		LastTargetTitle = tostring(target.title)
+	else
+		LastTargetTitle = ""
+	end
+	RefreshTargetText()
+	if target_level ~= nil then
+		UI.Target.Level:SetText(tostring(target_level))
+	else
+		UI.Target.Level:SetText("")
+	end
+	UI.Target.HP:SetTextColor(HealthTextColor(ratioT))
+	UI.Target.HPmax:SetTextColor(COLORS.STOCK_BLUE)
+	UI.Target.HP:SetText(ShortNumber(Vitals.Health))
+	UI.Target.HPmax:SetText("/"..ShortNumber(Vitals.MaxHealth))
+	local hpammountp = math.floor(ratioT*100)
+	UI.Target.HPp:SetText((hpammountp).."%")
+	UI.Target.HPp:SetTextColor(HealthTextColor(ratioT))
+	local thpbarcolor = (HealthBarColor(ratioT):toRGB())
+	UI.Target.HPbar:ParamTo("tint", thpbarcolor, 0.5, 0)
+	local fill_pct = math.min(92, math.floor(ratioT*92))
+	UI.Target.HPbar:MaskMoveTo("left:_; width:"..fill_pct.."%", dur or 0, 0, "ease-in")
 end
+
 HP_LERP_BEGIN_BAR = 0.0
 HP_LERP_END_BAR = 0.9
 function TbarColorFromHealthPercent(ratioT)
