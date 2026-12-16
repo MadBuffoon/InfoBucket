@@ -33,6 +33,7 @@ Health = {
 		HP = Component.GetWidget("HPLabelFrame"),
 		HPmax = Component.GetWidget("HPLabelFrameSub"),
 		Black1 = Component.GetWidget("Black1"),
+		HealthBackGround = true,
 		Hide,
 		Delay,
 		Alt,
@@ -48,6 +49,7 @@ Ammo = {
 		Black2 = Component.GetWidget("Black2"),
 		Black7 = Component.GetWidget("Black7"),
 		Black8 = Component.GetWidget("Black8"),
+		AmmoBackGround = true,
 		Hide,
 		Delay,
 		Enabled,
@@ -58,6 +60,7 @@ Energy = {
 		Frame = Component.GetFrame("EnergyInfo"),
 		Text = Component.GetWidget("EnergyLabelFrame"),
 		Black5 = Component.GetWidget("Black5"),
+		EnergyBackGround = true,
 		Hide,
 		Delay,
 		Enabled,
@@ -75,6 +78,7 @@ Target = {
 		HPbar = Component.GetWidget("TargethpPBar"),
 		Black3 = Component.GetWidget("Black3"),
 		Black4 = Component.GetWidget("Black4"),
+		TargetBackGround = true,
 		Hide,
 		Delay,
 		Enabled,
@@ -253,8 +257,8 @@ function FitText(text, font, maxWidth)
 end
 
 -- Widths (in pixels, at normal frame size) of the target name and title boxes.
-TARGET_NAME_WIDTH = 320 * 0.92
-TARGET_TITLE_WIDTH = 320 * 0.66
+TARGET_NAME_WIDTH = 420 * 0.92
+TARGET_TITLE_WIDTH = 420 * 0.66
 local LastTargetName = ""
 local LastTargetTitle = ""
 

@@ -103,7 +103,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 			<OnMessage bind="OnMessage"/>
 		</HUDFrame>
 		<!-- Target: name, title + level, slim health bar, then % on the left and health / max on the right -->
-		<HUDFrame name="TargetInfo" dimensions="center-x:70%; width:320; center-y:30%; height:112">
+		<HUDFrame name="TargetInfo" dimensions="center-x:70%; width:420; center-y:30%; height:112">
 			<Children>
 				<StillArt id="Black3" dimensions="dock:fill;" style="texture:SoftPanel; region:panel; visible:true"/>
 				<Text id="TargetName" dimensions="left:4%; width:92%; top:3%; height:24%" style="font:Bold_19; halign:center; valign:center; clip:true; wrap:false; drop-shadow:true;"/>
@@ -112,16 +112,16 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 				<!-- dark track behind the health bar (hidden together with the background) -->
 				<StillArt id="Black4" dimensions="left:4%; width:92%; top:48%; height:7%;" style="texture:Plate; region:bar; tint:#000000; alpha:0.6; visible:true"/>
 				<Mask id="TargethpPBar" maskdims="left:4%; width:0%; top:48%; height:7%" dimensions="dock:fill" class="health_fill"/>
-				<Text id="TargethpP" dimensions="left:4%; width:26%; top:60%; height:34%" style="font:Bold_19; halign:left; valign:center; clip:true; wrap:false; drop-shadow:true;"/>
-				<Text id="Targethp" dimensions="left:31%; width:33%; top:60%; height:34%" style="font:Bold_19; halign:right; valign:center; clip:true; wrap:false; drop-shadow:true;"/>
-				<Text id="TargethpMax" dimensions="left:65%; width:31%; top:60%; height:34%" style="font:Bold_15; halign:right; valign:center; clip:true; wrap:false; drop-shadow:true;"/>
+				<Text id="TargethpP" dimensions="left:3%; width:22%; top:60%; height:34%" style="font:Bold_19; halign:left; valign:center; clip:false; wrap:false; drop-shadow:true;"/>
+				<Text id="Targethp" dimensions="left:26%; width:38%; top:60%; height:34%" style="font:Bold_19; halign:right; valign:center; clip:false; wrap:false; drop-shadow:true;"/>
+				<Text id="TargethpMax" dimensions="left:65%; width:32%; top:60%; height:34%" style="font:Bold_15; halign:right; valign:center; clip:false; wrap:false; drop-shadow:true;"/>
 			</Children>
 			<OnMessage bind="OnMessage"/>
 		</HUDFrame>
 		<!-- Energy % -->
 		<HUDFrame name="EnergyInfo" dimensions="center-x:50%; width:90; center-y:60%; height:36">
 			<Children>
-				<StillArt id="Black5" dimensions="dock:fill;" style="texture:SoftPanel; region:panel; visible:true"/>
+				<StillArt id="Black5" dimensions="left:0%; width:100%; top:0%; height:100%;" style="texture:SoftPanel; region:panel; visible:true"/>
 				<Text id="EnergyLabelFrame" dimensions="left:4%; width:92%; top:0%; height:100%" style="font:Bold_19; halign:center; valign:center; clip:true; wrap:false; drop-shadow:true;"/>
 			</Children>
 			<OnMessage bind="OnMessage"/>
