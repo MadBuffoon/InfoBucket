@@ -15,6 +15,8 @@ You can move each part anywhere and scale it, turn parts on or off, make them fa
 
 ## Install with Meldii
 
+Install it with [Meldii](https://github.com/MadBuffoon/Meldii), the addon manager for Firefall.
+
 1. Download the zip from the [Releases](https://github.com/MadBuffoon/InfoBucket/releases) page.
 2. Drag the zip onto the Meldii window (or copy it into `%LOCALAPPDATA%\Melder\addons`).
 3. Tick **Infobucket** in the list to install it.
@@ -48,4 +50,4 @@ V1  - release
 - **MadBuffoon** - addon author
 - **Afterfriday** - shield info code (http://forums.firefallthegame.com/community/threads/addon-shield-bar.4879521/)
 
-*Meldii Supported*
+*[Meldii](https://github.com/MadBuffoon/Meldii) Supported*
