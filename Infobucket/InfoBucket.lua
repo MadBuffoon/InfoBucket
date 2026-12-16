@@ -130,6 +130,80 @@ local COLORS = {
 	GREEN = Colors.Create("33ff00");
 	DGREEN = Colors.Create("00B71B");
 	YELLOW = Colors.Create("ffff00");
+
+--#### 1.2 look: colours copied from the stock HUD
+COLORS.STOCK_BLUE = Colors.Create("70A6D0");   -- the blue of "/450" in the stock ammo display
+COLORS.STOCK_GREEN = Colors.Create("5AE332");  -- the green of the stock health bar
+COLORS.LOW_YELLOW = Colors.Create("FFE033");   -- health / ammo getting low
+COLORS.LOW_ORANGE = Colors.Create("FF9A2E");   -- health / ammo low
+COLORS.LOW_RED = Colors.Create("FF4040");      -- health / ammo very low (stock "damage" colour)
+COLORS.GREY = Colors.Create("B8B8B8");         -- small title / level text
+
+-- Colour for a health value: white while healthy, then yellow, orange and red as it drops.
+function HealthTextColor(ratio)
+	if (ratio >= 0.6) then
+		return COLORS.WHITE;
+	elseif (ratio >= 0.3) then
+		return COLORS.LOW_YELLOW;
+	elseif (ratio >= 0.15) then
+		return COLORS.LOW_ORANGE;
+	end
+	return COLORS.LOW_RED;
+end
+
+-- Colour for the target health bar: green, then yellow, orange and red.
+function HealthBarColor(ratio)
+	if (ratio >= 0.6) then
+		return COLORS.STOCK_GREEN;
+	elseif (ratio >= 0.3) then
+		return COLORS.LOW_YELLOW;
+	elseif (ratio >= 0.15) then
+		return COLORS.LOW_ORANGE;
+	end
+	return COLORS.LOW_RED;
+end
+
+-- Colour for ammo: normal colour while there is plenty, then orange and red when low.
+function AmmoTextColor(ratio, normal)
+	if (ratio > 0.3) then
+		return normal;
+	elseif (ratio > 0.15) then
+		return COLORS.LOW_ORANGE;
+	end
+	return COLORS.LOW_RED;
+end
+
+-- Makes big numbers shorter so they fit: 12345 -> "12.3K", 1234567 -> "1.2M".
+-- Smaller numbers keep their commas: 1100 -> "1,100".
+function ShortNumber(num)
+	num = tonumber(num)
+	if (num == nil) then
+		return ""
+	end
+	local n = math.abs(num)
+	if (n >= 999950000) then
+		return string.format("%.1fB", num / 1000000000)
+	elseif (n >= 999950) then
+		return string.format("%.1fM", num / 1000000)
+	elseif (n >= 10000) then
+		return string.format("%.1fK", num / 1000)
+	end
+	return commaformat(num)
+end
+
+-- The smaller font used for secondary numbers (max health, reserve ammo).
+-- It follows the font picked in the options, one or two sizes smaller.
+local SMALL_FONT = {
+	Bold_17 = "Bold_13",
+	Bold_19 = "Bold_15",
+	Bold_26 = "Bold_17",
+	Demi_17 = "Demi_12",
+	UbuntuMedium_18 = "UbuntuMedium_12",
+	UbuntuMedium_50 = "UbuntuMedium_18",
+}
+function SmallFont(font)
+	return SMALL_FONT[font] or font
+end
 	
 
 
@@ -410,7 +484,7 @@ OnMessageOption.Health_Font =
 	function (message)
 		UI.Health.Font = message
 		UI.Health.HP:SetFont(message)
-		UI.Health.HPmax:SetFont(message)
+		UI.Health.HPmax:SetFont(SmallFont(message))
 		UI.Health2.HPp:SetFont(message)
 	end	
 OnMessageOption.HealthBackGround =
@@ -448,7 +522,7 @@ OnMessageOption.Ammo_Font =
 	function (message)
 		UI.Ammo.Font = message
 		UI.Ammo.Clip:SetFont(message)
-		UI.Ammo.Ammo:SetFont(message)
+		UI.Ammo.Ammo:SetFont(SmallFont(message))
 		UI.Ammo.UpdateVisibility()
 	end
 OnMessageOption.AmmoBackGround =
@@ -522,9 +596,9 @@ OnMessageOption.Target_Font =
 	function (message)
 		UI.Target.Font = message
 		UI.Target.Name:SetFont(message)
-		UI.Target.Level:SetFont(message)
+		UI.Target.Level:SetFont(SmallFont(message))
 		UI.Target.HP:SetFont(message)
-		UI.Target.HPmax:SetFont(message)
+		UI.Target.HPmax:SetFont(SmallFont(message))
 		UI.Target.HPp:SetFont(message)
 		
 		if message == "Bold_19" then
@@ -644,10 +718,10 @@ function OnWeaponStateChange(args)
 	
 	if (weaponInfo and weaponInfo.MaxAmmo and weaponInfo.ClipSize and weaponState) then
 		if (weaponInfo.AmmoPerBurst < 1) then
-			UI.Ammo.Clip:SetTextColor(ColorFromClipPercent(1):toRGB());
+			UI.Ammo.Clip:SetTextColor(COLORS.WHITE);
 			UI.Ammo.Clip:SetText(commaformat(""));
 			UI.Ammo.Ammo:SetText(commaformat(""));
-			UI.Ammo.Ammo:SetTextColor(YELLOW);
+			UI.Ammo.Ammo:SetTextColor(COLORS.STOCK_BLUE);
 			
 		else
 			UI.Ammo.Clip:SetText(commaformat(unicode.format("%03d", weaponState.Clip)));
@@ -659,13 +733,13 @@ function OnWeaponStateChange(args)
 			if (weaponState.Ammo == math.huge) then 
 				ammoText = Component.LookupText("INFINITY_SYMBOL");
 				ammoRatio = 0;
-				UI.Ammo.Ammo:SetTextColor(YELLOW);
+				UI.Ammo.Ammo:SetTextColor(COLORS.STOCK_BLUE);
 			else
 				ammoText = unicode.format("%03d", weaponState.Ammo);
 				ammoRatio = weaponState.Ammo/weaponInfo.MaxAmmo;
-				UI.Ammo.Ammo:SetTextColor(ColorFromamoPercent(ammoRatio):toRGB());
+				UI.Ammo.Ammo:SetTextColor(AmmoTextColor(ammoRatio, COLORS.STOCK_BLUE));
 			end
-			UI.Ammo.Clip:SetTextColor(ColorFromClipPercent(clipRatio):toRGB());
+			UI.Ammo.Clip:SetTextColor(AmmoTextColor(clipRatio, COLORS.WHITE));
 			
 			
 			UI.Ammo.Ammo:SetText(ammoText);
@@ -674,14 +748,18 @@ function OnWeaponStateChange(args)
 			--local ClipBar = (UI.Ammo.Frame:GetChild("ClipBar"));
 			
 			
-			clipbarcolor = (ColorFromClipPercent(clipRatio):toRGB());
+			clipbarcolor = AmmoTextColor(clipRatio, COLORS.WHITE):toRGB();
 			ammobar3 = math.floor(clipRatio*76);
 			fill_bar = math.min(76, (ammobar3));
 			UI.Ammo.ClipBar:MaskMoveTo("bottom:_; height:"..fill_bar.."%", dur, 0, "ease-in");
 			UI.Ammo.ClipBar:ParamTo("tint",clipbarcolor,0.5,0);
 			
 			
-			ammobarcolor = (ColorFromamoPercent(ammoRatio):toRGB());
+			if (weaponState.Ammo == math.huge) then
+				ammobarcolor = COLORS.STOCK_BLUE:toRGB();
+			else
+				ammobarcolor = AmmoTextColor(ammoRatio, COLORS.STOCK_BLUE):toRGB();
+			end
 			ammobar2 = math.floor(ammoRatio*76);
 			fill_bar = math.min(76, (ammobar2));
 			UI.Ammo.AmmoBar:MaskMoveTo("bottom:_; height:"..fill_bar.."%", dur, 0, "ease-in");
@@ -739,15 +817,15 @@ function OnHealthChange(args)
 		end
 		
 		hpp = math.floor(ratio*100)
-		UI.Health2.HPp:SetTextColor(ColorFromHealthPercent(ratio):toRGB());
+		UI.Health2.HPp:SetTextColor(HealthTextColor(ratio):toRGB());
 		UI.Health2.HPp:SetText(tostring(hpp.."%"));
 
 		-- shade hp text
-		UI.Health.HP:SetText(tostring(commaformat(player_health.Health)));
-		UI.Health.HP:SetTextColor(ColorFromHealthPercent(ratio):toRGB());
+		UI.Health.HP:SetText(ShortNumber(player_health.Health));
+		UI.Health.HP:SetTextColor(HealthTextColor(ratio):toRGB());
 		--Max Health
-		UI.Health.HPmax:SetText(tostring(commaformat(player_health.MaxHealth)));
-		UI.Health.HPmax:SetTextColor(DGREEN);
+		UI.Health.HPmax:SetText(ShortNumber(player_health.MaxHealth));
+		UI.Health.HPmax:SetTextColor(COLORS.STOCK_BLUE);
 
 	if (UI.Health.Hide == true) then
 		amount1 = (player_health.Health/player_health.MaxHealth)*100;
@@ -792,7 +870,11 @@ function OnEnergyChange(args)
 	energyp = math.floor((CurrentEnergy/MaxEnergy)*100)
 	ratio = CurrentEnergy/MaxEnergy
 	UI.Energy.Text:SetText((energyp).."%");
-	UI.Energy.Text:SetTextColor(ColorFromEnergyPercent(ratio):toRGB());
+	if (energyp <= 0) then
+		UI.Energy.Text:SetTextColor(COLORS.LOW_RED);
+	else
+		UI.Energy.Text:SetTextColor(COLORS.WHITE);
+	end
 	if (UI.Energy.Hide == true) then
 		if (energyp >= 99) then
 			UI.Energy.Frame:ParamTo("alpha", 0, 1, UI.Energy.Delay)
@@ -892,7 +974,7 @@ function TargetMain(args)
 						UI.Target.Frame:SetParam("alpha", 0)
 					end
 				else --Everything Else Not Included Above
-					UI.Target.Name:SetTextColor(COLORS.YELLOW)
+					UI.Target.Name:SetTextColor(COLORS.WHITE)
 					if (TargetOther == false) then
 						UI.Target.Frame:SetParam("alpha", 0)
 					end
@@ -907,29 +989,21 @@ function TargetMain(args)
 					UI.Target.Level:SetTextColor(COLORS.ELITELEVEL)
 				else
 					target_level = target.level
-					UI.Target.Level:SetTextColor(COLORS.BLUE)
+					UI.Target.Level:SetTextColor(COLORS.GREY)
 				end
 				UI.Target.Name:SetText(target.name)
 				UI.Target.Level:SetText(target_level)
-				UI.Target.HP:SetTextColor(TColorFromHealthPercent(ratioT))
-				UI.Target.HPmax:SetTextColor(COLORS.DGREEN)
-				if (Vitals.Health >= 100000) then
-					UI.Target.HP:SetText(_math.MakeReadable((Vitals.Health), true))
-				else
-					UI.Target.HP:SetText(commaformat(Vitals.Health))
-				end
-				if (Vitals.MaxHealth >= 100000) then
-					UI.Target.HPmax:SetText(_math.MakeReadable((Vitals.MaxHealth), true))
-				else
-					UI.Target.HPmax:SetText(commaformat(Vitals.MaxHealth))
-				end
+				UI.Target.HP:SetTextColor(HealthTextColor(ratioT))
+				UI.Target.HPmax:SetTextColor(COLORS.STOCK_BLUE)
+				UI.Target.HP:SetText(ShortNumber(Vitals.Health))
+				UI.Target.HPmax:SetText("/"..ShortNumber(Vitals.MaxHealth))
 				local hpammountp = math.floor(ratioT*100)
 				UI.Target.HPp:SetText((hpammountp).."%")
-				UI.Target.HPp:SetTextColor(TColorFromHealthPercent(ratioT))
-				local thpbarcolor = (TbarColorFromHealthPercent(ratioT):toRGB())
+				UI.Target.HPp:SetTextColor(HealthTextColor(ratioT))
+				local thpbarcolor = (HealthBarColor(ratioT):toRGB())
 				UI.Target.HPbar:ParamTo("tint", thpbarcolor, 0.5, 0)
-				local hpammountpbar = math.floor(ratioT*60)
-				local fill_pct = math.min(60, (hpammountpbar))
+				local hpammountpbar = math.floor(ratioT*92)
+				local fill_pct = math.min(92, (hpammountpbar))
 				UI.Target.HPbar:MaskMoveTo("left:_; width:"..fill_pct.."%", dur or 0, 0, "ease-in")
 				if (target.title ~= nil) then
 					UI.Target.Title:SetText(tostring(target.title))

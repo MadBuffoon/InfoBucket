@@ -145,6 +145,41 @@ local COLORS = {
 	GREEN = Colors.Create("33ff00");
 	DGREEN = Colors.Create("00B71B");
 	YELLOW = Colors.Create("ffff00");
+
+--#### 1.2 look: colours copied from the stock HUD
+COLORS.STOCK_BLUE = Colors.Create("70A6D0");    -- the blue of "/450" in the stock ammo display
+COLORS.SHIELD_BLUE = Colors.Create("9CCBF0");   -- lighter blue for the current shield value
+COLORS.GREY = Colors.Create("B8B8B8");          -- small labels
+
+-- Makes big numbers shorter so they fit: 12345 -> "12.3K", 1234567 -> "1.2M".
+-- Smaller numbers keep their commas: 1100 -> "1,100". Text like "---" is left as it is.
+function ShortNumber(num)
+	local value = tonumber(num)
+	if (value == nil) then
+		return tostring(num)
+	end
+	local n = math.abs(value)
+	if (n >= 999950000) then
+		return string.format("%.1fB", value / 1000000000)
+	elseif (n >= 999950) then
+		return string.format("%.1fM", value / 1000000)
+	elseif (n >= 10000) then
+		return string.format("%.1fK", value / 1000)
+	end
+	return commaformat(value)
+end
+
+-- The smaller font used for secondary numbers (max shield, deployable name).
+-- It follows the font picked in the options, one or two sizes smaller.
+local SMALL_FONT = {
+	Bold_19 = "Bold_15",
+	Bold_26 = "Bold_17",
+	UbuntuMedium_18 = "UbuntuMedium_12",
+	UbuntuMedium_50 = "UbuntuMedium_18",
+}
+function SmallFont(font)
+	return SMALL_FONT[font] or font
+end
 	
 
 
@@ -366,7 +401,7 @@ OnMessageOption.Shield_Font =
 	function (message)
 		UI.Shield.Font = message
 		UI.Shield.HP:SetFont(message)
-		UI.Shield.HPmax:SetFont(message)
+		UI.Shield.HPmax:SetFont(SmallFont(message))
 		UI.Shield2.HPp:SetFont(message)
 	end	
 	
@@ -411,9 +446,9 @@ OnMessageOption.DShield_Font =
 	function (message)
 		UI.DShield.Font = message
 		UI.DShield.HP:SetFont(message)
-		UI.DShield.HPmax:SetFont(message)
+		UI.DShield.HPmax:SetFont(SmallFont(message))
 		UI.DShield2.HPp:SetFont(message)
-		UI.DShield.SLabel:SetFont(message)
+		UI.DShield.SLabel:SetFont(SmallFont(message))
 	end	
 OnMessageOption.DShieldBackGround =
 	function (message)
@@ -545,12 +580,12 @@ if (UI.General.Enabled and UI.Shield.Enabled) then
 	end
 	
 
-	UI.Shield.HP:SetText(commaformat(str1));
-	UI.Shield.HPmax:SetText(commaformat(str2));
+	UI.Shield.HP:SetText(ShortNumber(str1));
+	UI.Shield.HPmax:SetText(ShortNumber(str2));
 	UI.Shield2.HPp:SetText(str3.."%");
-	UI.Shield.HP:SetTextColor(COLORS.BLUE);
-	UI.Shield2.HPp:SetTextColor(COLORS.BLUE);
-	UI.Shield.HPmax:SetTextColor(COLORS.DBLUE);
+	UI.Shield.HP:SetTextColor(COLORS.SHIELD_BLUE);
+	UI.Shield2.HPp:SetTextColor(COLORS.SHIELD_BLUE);
+	UI.Shield.HPmax:SetTextColor(COLORS.STOCK_BLUE);
 end
 UpdateShieldBar_Visibility()
 end
@@ -623,10 +658,10 @@ function UpdateDomeBar()
 		UI.DShield.HPmax:SetText("---");
 		UI.DShield2.HPp:SetText("---");
 		UI.DShield.SLabel:SetText("---");
-		UI.DShield.HP:SetTextColor(COLORS.BLUE);
-		UI.DShield2.HPp:SetTextColor(COLORS.BLUE);
-		UI.DShield.HPmax:SetTextColor(COLORS.DBLUE);
-		UI.DShield.SLabel:SetTextColor(COLORS.DBLUE);
+		UI.DShield.HP:SetTextColor(COLORS.SHIELD_BLUE);
+		UI.DShield2.HPp:SetTextColor(COLORS.SHIELD_BLUE);
+		UI.DShield.HPmax:SetTextColor(COLORS.STOCK_BLUE);
+		UI.DShield.SLabel:SetTextColor(COLORS.GREY);
 		UI.DShield.UpdateVisibility()
 		return
 	end
@@ -650,15 +685,15 @@ function UpdateDomeBar()
 	end
 
 
-	UI.DShield.HP:SetText(commaformat(str1));
-	UI.DShield.HPmax:SetText(commaformat(str2));
+	UI.DShield.HP:SetText(ShortNumber(str1));
+	UI.DShield.HPmax:SetText(ShortNumber(str2));
 	UI.DShield2.HPp:SetText(str3.."%");
 	UI.DShield.SLabel:SetText(str4);
 	
-	UI.DShield.HP:SetTextColor(COLORS.WHITE);
-	UI.DShield2.HPp:SetTextColor(COLORS.WHITE);
-	UI.DShield.HPmax:SetTextColor(COLORS.WHITE);
-	UI.DShield.SLabel:SetTextColor(COLORS.WHITE);
+	UI.DShield.HP:SetTextColor(COLORS.SHIELD_BLUE);
+	UI.DShield2.HPp:SetTextColor(COLORS.SHIELD_BLUE);
+	UI.DShield.HPmax:SetTextColor(COLORS.STOCK_BLUE);
+	UI.DShield.SLabel:SetTextColor(COLORS.GREY);
 	UI.DShield.UpdateVisibility()
 end
 
