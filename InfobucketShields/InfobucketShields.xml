@@ -1,0 +1,105 @@
+
+<?xml version="1.0" encoding="utf-8"?>
+<Component xmlns="http://www.red5studios.com/"
+xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xsd">
+	<Info
+		title="InfoBucketShields"
+		author="Soulnex"
+		description="Info Stuff"
+		url="http://forums.firefallthegame.com/community/threads/addon-info-bucket.4830121"
+		uiVersion="1000"
+	/>
+	
+	<Events>
+		<Event name="MY_HUD_SHOW"					bind="MyHudShow"/>
+		<Event name="ON_COMPONENT_LOAD"				bind="OnComponentLoad" />
+		<Event name="ON_TOOK_HIT"					bind="OnTookHit"/>
+		
+
+		
+		
+		
+		<Event name="ON_ENTER_ZONE"					bind="OnEnterZone" />
+		<Event name="ON_ABILITIES_CHANGED"			bind="OnAbilitiesChanged"/>
+		
+		<Event name="ON_DEPLOYABLE_VITALS_CHANGED"	bind="OnDeployableVitalsChanged"/>
+		<Event name="ON_DEPLOYABLE_STATUS_CHANGED"	bind="OnDeployableStatusChanged"/>
+		<Event name="ON_DEPLOYABLE_INFO_CHANGED"	bind="OnDeployableInfoChanged"/>
+		<Event name="ON_DEPLOYABLE_ROSTER_UPDATE"	bind="OnRosterUpdate"/>
+		
+
+
+		
+	</Events>
+	<Textures>
+		<Texture name="Plate" src="./textures/EntityPlates.dds" premultiplied="true">
+			<Region name="bar" top="130" bottom="142" left="0" right="128"/>
+		</Texture>
+	</Textures>
+	<Styles>
+        <StyleSheet name="galleryBackDrop" parent="PanelBackDrop" style="clip-children:false;"></StyleSheet>
+		<StyleSheet name="health_fill" parent="#StillArt">
+			texture:Plate;
+			region:bar;
+			tint:#33FF00;
+			hotpoint:1;
+			alpha:1;
+		</StyleSheet>
+		<StyleSheet name="clip_fill" parent="#StillArt">
+			texture:Plate;
+			region:bar;
+			hotpoint:1;
+			alpha:1;
+		</StyleSheet>
+		<StyleSheet name="ammo_fill" parent="#StillArt">
+			texture:Plate;
+			region:bar;
+			hotpoint:1;
+			alpha:1;
+		</StyleSheet>
+	</Styles>
+	<Frames>
+		<HUDFrame name="ShieldInfo" dimensions="center-x:44%-2; width:100; center-y:57%; height:60"> <!-- This is the main frame that all the pieces are bound to. -->
+			<Children>
+				<FocusBox id="Black8" dimensions="dock:fill;" style="visible:true">
+                   <Border class="SmallBorders" dimensions="dock:fill" style="alpha:0.5; padding:7"/>
+                </FocusBox>
+				<Text id="ShieldLabelFrame" dimensions="left:0%; width:100%; bottom:25%; height:0%" style="font:Bold_19; halign:center; valign:center; alpha:1.0"/> 
+				<Text id="ShieldLabelFrameSub" dimensions="left:0%; width:100%; bottom:70%; height:0%" style="font:Bold_19; halign:center; valign:center; alpha:1.0"/>
+				<Text id="ShieldLabeltime" dimensions="left:100%; width:100%; bottom:100%; height:0%" style="font:Bold_19; halign:center; valign:center; alpha:1.0"/>
+				</Children>
+			<OnMessage bind="OnMessage"/>
+		</HUDFrame>
+		<HUDFrame name="ShieldInfo2" dimensions="center-x:44%; width:75; center-y:62%; height:35"> <!-- This is the main frame that all the pieces are bound to. -->
+			<Children>
+				<FocusBox id="Black9" dimensions="dock:fill;" style="visible:true">
+                   <Border class="SmallBorders" dimensions="dock:fill" style="alpha:0.5; padding:7"/>
+                </FocusBox>
+				<Text id="Shieldp" dimensions="left:0%; width:100%; bottom:50%; height:0%" style="font:Bold_19; halign:center; valign:center; alpha:1.0"/> 
+				</Children>
+			<OnMessage bind="OnMessage"/>
+		</HUDFrame>
+		<HUDFrame name="DShieldInfo" dimensions="center-x:55%; width:100; center-y:60%; height:80"> <!-- This is the main frame that all the pieces are bound to. -->
+			<Children>
+				<FocusBox id="Black10" dimensions="dock:fill;" style="visible:true">
+                   <Border class="SmallBorders" dimensions="dock:fill" style="alpha:0.5; padding:7"/>
+                </FocusBox>
+				<Text id="DShieldLabel" dimensions="left:0%; width:100%; bottom:15%+1; height:0%" style="font:Bold_19; halign:center; valign:center; alpha:1.0"/>
+				<Text id="DShieldLabelFrame" dimensions="left:0%; width:100%; bottom:48%; height:0%" style="font:Bold_19; halign:center; valign:center; alpha:1.0"/> 
+				<Text id="DShieldLabelFrameSub" dimensions="left:0%; width:100%; bottom:78%; height:0%" style="font:Bold_19; halign:center; valign:center; alpha:1.0"/>
+				</Children>
+			<OnMessage bind="OnMessage"/>
+		</HUDFrame>
+		<HUDFrame name="DShieldInfo2" dimensions="center-x:60%; width:75; center-y:60%; height:35"> <!-- This is the main frame that all the pieces are bound to. -->
+			<Children>
+				<FocusBox id="Black11" dimensions="dock:fill;" style="visible:true">
+                   <Border class="SmallBorders" dimensions="dock:fill" style="alpha:0.5; padding:7"/>
+                </FocusBox>
+				<Text id="DShieldp" dimensions="left:0%; width:100%; bottom:50%; height:0%" style="font:Bold_19; halign:center; valign:center; alpha:1.0"/> 
+				</Children>
+			<OnMessage bind="OnMessage"/>
+		</HUDFrame>
+	</Frames>
+
+</Component>
