@@ -153,10 +153,15 @@ COLORS.GREY = Colors.Create("B8B8B8");          -- small labels
 
 -- Makes big numbers shorter so they fit: 12345 -> "12.3K", 1234567 -> "1.2M".
 -- Smaller numbers keep their commas: 1100 -> "1,100". Text like "---" is left as it is.
+local UseShortNumbers = true
+
 function ShortNumber(num)
 	local value = tonumber(num)
 	if (value == nil) then
 		return tostring(num)
+	end
+	if (not UseShortNumbers) then
+		return commaformat(value)
 	end
 	local n = math.abs(value)
 	if (n >= 999950000) then
@@ -213,36 +218,37 @@ InterfaceOptions.AddMovableFrame({ --Teling the interface system that we want to
 InterfaceOptions.NotifyOnDisplay(true)
 InterfaceOptions.NotifyOnLoaded(true)
  
---## Health
-
-InterfaceOptions.StartGroup({id="ShieldEnabled", label="Enable Shield Display", checkbox = true, default=true, subtab = {"Shield"}})
-InterfaceOptions.AddCheckBox({id="ShieldVehicle", label="Enable When In Vehicle", default=true, subtab = {"Shield"}})
-InterfaceOptions.AddChoiceMenu({id="Shield_Font", label="Font Options", default="Bold_19", subtab = {"Shield"}})
-InterfaceOptions.AddChoiceEntry({menuId="Shield_Font", val="Bold_19", label="Eurostile Bold 19", subtab = {"Shield"}})-- Bold_19 
-InterfaceOptions.AddChoiceEntry({menuId="Shield_Font", val="UbuntuMedium_18", label="Ubuntu Medium 18", subtab = {"Shield"}})-- UbuntuMedium_18 
-InterfaceOptions.AddChoiceEntry({menuId="Shield_Font", val="Bold_26", label="Eurostile Bold 26", subtab = {"Shield"}})-- Bold_26 
-InterfaceOptions.AddChoiceEntry({menuId="Shield_Font", val="UbuntuMedium_50", label="Ubuntu Medium 50 (Huge)", subtab = {"Shield"}})-- UbuntuMedium_50 
-InterfaceOptions.AddChoiceMenu({id="ShieldAltEnabled", label="Shield Display Format", default="HPHPp", subtab = {"Shield"}})
+--## Shield
+InterfaceOptions.StartGroup({id="ShieldEnabled", label="Show shield", checkbox = true, default=true, subtab = {"Shield"}})
+InterfaceOptions.AddChoiceMenu({id="ShieldAltEnabled", label="Show", default="HPHPp", subtab = {"Shield"}})
 InterfaceOptions.AddChoiceEntry({menuId="ShieldAltEnabled", val="HP", label="Numbers", subtab = {"Shield"}})
 InterfaceOptions.AddChoiceEntry({menuId="ShieldAltEnabled", val="HPp", label="Percentage", subtab = {"Shield"}})
-InterfaceOptions.AddChoiceEntry({menuId="ShieldAltEnabled", val="HPHPp", label="Both", subtab = {"Shield"}})
-InterfaceOptions.AddCheckBox({id="ShieldBackGround", label="Enable Back Ground", default=true , subtab = {"Shield"}})
+InterfaceOptions.AddChoiceEntry({menuId="ShieldAltEnabled", val="HPHPp", label="Numbers and percentage", subtab = {"Shield"}})
+InterfaceOptions.AddChoiceMenu({id="Shield_Font", label="Font", default="Bold_19", subtab = {"Shield"}})
+InterfaceOptions.AddChoiceEntry({menuId="Shield_Font", val="Bold_19", label="Eurostile Bold 19", subtab = {"Shield"}})
+InterfaceOptions.AddChoiceEntry({menuId="Shield_Font", val="UbuntuMedium_18", label="Ubuntu Medium 18", subtab = {"Shield"}})
+InterfaceOptions.AddChoiceEntry({menuId="Shield_Font", val="Bold_26", label="Eurostile Bold 26", subtab = {"Shield"}})
+InterfaceOptions.AddCheckBox({id="ShieldBackGround", label="Show background", default=true, subtab = {"Shield"}})
+InterfaceOptions.AddCheckBox({id="ShieldVehicle", label="Show while in a vehicle", default=true, subtab = {"Shield"}})
 InterfaceOptions.StopGroup()
-InterfaceOptions.StartGroup({id="DShieldEnabled", label="Enable Deployable Shield Display", checkbox = true, default=true, subtab = {"Deployable Shield"}})
-InterfaceOptions.AddCheckBox({id="DShieldVehicle", label="Enable When In Vehicle", default=true, subtab = {"Deployable Shield"}})
-InterfaceOptions.AddChoiceMenu({id="DShield_Font", label="Font Options", default="Bold_19", subtab = {"Deployable Shield"}})
-InterfaceOptions.AddChoiceEntry({menuId="DShield_Font", val="Bold_19", label="Eurostile Bold 19", subtab = {"Deployable Shield"}})-- Bold_19 
-InterfaceOptions.AddChoiceEntry({menuId="DShield_Font", val="UbuntuMedium_18", label="Ubuntu Medium 18", subtab = {"Deployable Shield"}})-- UbuntuMedium_18 
-InterfaceOptions.AddChoiceEntry({menuId="DShield_Font", val="Bold_26", label="Eurostile Bold 26", subtab = {"Deployable Shield"}})-- Bold_26 
-InterfaceOptions.AddChoiceEntry({menuId="DShield_Font", val="UbuntuMedium_50", label="Ubuntu Medium 50 (Huge)", subtab = {"Deployable Shield"}})-- UbuntuMedium_50 
-InterfaceOptions.AddChoiceMenu({id="DShieldAltEnabled", label="Shield Display Format", default="HPHPp", subtab = {"Deployable Shield"}})
+--## Deployable shield
+InterfaceOptions.StartGroup({id="DShieldEnabled", label="Show deployable shield", checkbox = true, default=true, subtab = {"Deployable Shield"}})
+InterfaceOptions.AddChoiceMenu({id="DShieldAltEnabled", label="Show", default="HPHPp", subtab = {"Deployable Shield"}})
 InterfaceOptions.AddChoiceEntry({menuId="DShieldAltEnabled", val="HP", label="Numbers", subtab = {"Deployable Shield"}})
 InterfaceOptions.AddChoiceEntry({menuId="DShieldAltEnabled", val="HPp", label="Percentage", subtab = {"Deployable Shield"}})
-InterfaceOptions.AddChoiceEntry({menuId="DShieldAltEnabled", val="HPHPp", label="Both", subtab = {"Deployable Shield"}})
-InterfaceOptions.AddCheckBox({id="DShieldBackGround", label="Enable Back Ground", default=true , subtab = {"Deployable Shield"}})
+InterfaceOptions.AddChoiceEntry({menuId="DShieldAltEnabled", val="HPHPp", label="Numbers and percentage", subtab = {"Deployable Shield"}})
+InterfaceOptions.AddChoiceMenu({id="DShield_Font", label="Font", default="Bold_19", subtab = {"Deployable Shield"}})
+InterfaceOptions.AddChoiceEntry({menuId="DShield_Font", val="Bold_19", label="Eurostile Bold 19", subtab = {"Deployable Shield"}})
+InterfaceOptions.AddChoiceEntry({menuId="DShield_Font", val="UbuntuMedium_18", label="Ubuntu Medium 18", subtab = {"Deployable Shield"}})
+InterfaceOptions.AddChoiceEntry({menuId="DShield_Font", val="Bold_26", label="Eurostile Bold 26", subtab = {"Deployable Shield"}})
+InterfaceOptions.AddCheckBox({id="DShieldBackGround", label="Show background", default=true, subtab = {"Deployable Shield"}})
+InterfaceOptions.AddCheckBox({id="DShieldVehicle", label="Show while in a vehicle", default=true, subtab = {"Deployable Shield"}})
 InterfaceOptions.StopGroup()
-
-InterfaceOptions.AddCheckBox({id="ENABLED", label="ENABLED addon", default=true, subtab = {"Disable Addon"}})
+--## General
+InterfaceOptions.StartGroup({id="ENABLED", label="Enable InfoBucket shields", checkbox = true, default=true, subtab = {"General"}})
+InterfaceOptions.AddCheckBox({id="ShortNumbers", label="Shorten big numbers (12.3K, 1.2M)", default=true, subtab = {"General"}})
+InterfaceOptions.AddSlider({id="BackGroundOpacity", label="Background darkness", default=100, min = 10, max = 100, inc = 5, suffix = "%", subtab = {"General"}})
+InterfaceOptions.StopGroup()
 end
 --#######################################
 do
@@ -455,6 +461,22 @@ OnMessageOption.DShieldBackGround =
 		UI.DShield.DShieldBackGround = message
 		UI.DShield.UpdateVisibility()
 	end		
+
+--## New options (settings round)
+OnMessageOption.ShortNumbers =
+	function (message)
+		UseShortNumbers = (message == true)
+		UpdateShield()
+		UpdateDomeBar()
+	end
+OnMessageOption.BackGroundOpacity =
+	function (message)
+		local alpha = (tonumber(message) or 100) / 100
+		UI.Shield.Black8:SetParam("alpha", alpha)
+		UI.Shield2.Black9:SetParam("alpha", alpha)
+		UI.DShield.Black10:SetParam("alpha", alpha)
+		UI.DShield2.Black11:SetParam("alpha", alpha)
+	end
 		
 	
 --## Other

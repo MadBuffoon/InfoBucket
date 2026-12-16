@@ -46,16 +46,14 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 	<!--
 		Layout notes (1.2): every text box has a real height and clip:true, so long
 		numbers are cut off instead of drawing outside the frame. Positions use % so
-		they scale together when the frame is scaled. The FocusBox ids (Black8 ... Black11)
+		they scale together when the frame is scaled. The StillArt ids (Black8 ... Black11)
 		are the backgrounds toggled by the "Enable Back Ground" options.
 	-->
 	<Frames>
 		<!-- Your shield: current on top, max below (both blue) -->
 		<HUDFrame name="ShieldInfo" dimensions="center-x:44%-2; width:124; center-y:57%; height:60">
 			<Children>
-				<FocusBox id="Black8" dimensions="dock:fill;" style="visible:true">
-					<StillArt dimensions="dock:fill" style="texture:SoftPanel; region:panel;"/>
-				</FocusBox>
+				<StillArt id="Black8" dimensions="dock:fill;" style="texture:SoftPanel; region:panel; visible:true"/>
 				<Text id="ShieldLabelFrame" dimensions="left:4%; width:92%; top:4%; height:52%" style="font:Bold_26; halign:center; valign:center; clip:true; wrap:false; drop-shadow:true;"/>
 				<Text id="ShieldLabelFrameSub" dimensions="left:4%; width:92%; top:56%; height:40%" style="font:Bold_15; halign:center; valign:center; clip:true; wrap:false; drop-shadow:true;"/>
 				<Text id="ShieldLabeltime" dimensions="left:100%; width:100%; bottom:100%; height:0%" style="font:Bold_19; halign:center; valign:center; alpha:1.0"/>
@@ -65,9 +63,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 		<!-- Your shield in % -->
 		<HUDFrame name="ShieldInfo2" dimensions="center-x:44%; width:90; center-y:62%; height:36">
 			<Children>
-				<FocusBox id="Black9" dimensions="dock:fill;" style="visible:true">
-					<StillArt dimensions="dock:fill" style="texture:SoftPanel; region:panel;"/>
-				</FocusBox>
+				<StillArt id="Black9" dimensions="dock:fill;" style="texture:SoftPanel; region:panel; visible:true"/>
 				<Text id="Shieldp" dimensions="left:4%; width:92%; top:0%; height:100%" style="font:Bold_19; halign:center; valign:center; clip:true; wrap:false; drop-shadow:true;"/>
 			</Children>
 			<OnMessage bind="OnMessage"/>
@@ -75,9 +71,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 		<!-- Deployable shield: name on top, current, max -->
 		<HUDFrame name="DShieldInfo" dimensions="center-x:55%; width:124; center-y:60%; height:80">
 			<Children>
-				<FocusBox id="Black10" dimensions="dock:fill;" style="visible:true">
-					<StillArt dimensions="dock:fill" style="texture:SoftPanel; region:panel;"/>
-				</FocusBox>
+				<StillArt id="Black10" dimensions="dock:fill;" style="texture:SoftPanel; region:panel; visible:true"/>
 				<Text id="DShieldLabel" dimensions="left:4%; width:92%; top:3%; height:26%" style="font:Bold_15; halign:center; valign:center; clip:true; wrap:false; drop-shadow:true;"/>
 				<Text id="DShieldLabelFrame" dimensions="left:4%; width:92%; top:29%; height:40%" style="font:Bold_26; halign:center; valign:center; clip:true; wrap:false; drop-shadow:true;"/>
 				<Text id="DShieldLabelFrameSub" dimensions="left:4%; width:92%; top:69%; height:28%" style="font:Bold_15; halign:center; valign:center; clip:true; wrap:false; drop-shadow:true;"/>
@@ -87,9 +81,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 		<!-- Deployable shield in % -->
 		<HUDFrame name="DShieldInfo2" dimensions="center-x:60%; width:90; center-y:60%; height:36">
 			<Children>
-				<FocusBox id="Black11" dimensions="dock:fill;" style="visible:true">
-					<StillArt dimensions="dock:fill" style="texture:SoftPanel; region:panel;"/>
-				</FocusBox>
+				<StillArt id="Black11" dimensions="dock:fill;" style="texture:SoftPanel; region:panel; visible:true"/>
 				<Text id="DShieldp" dimensions="left:4%; width:92%; top:0%; height:100%" style="font:Bold_19; halign:center; valign:center; clip:true; wrap:false; drop-shadow:true;"/>
 			</Children>
 			<OnMessage bind="OnMessage"/>

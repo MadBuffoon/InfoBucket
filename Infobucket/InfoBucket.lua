@@ -102,6 +102,9 @@ Target = {
 
 local Delay = 3;
 local entityId
+local LastHealthArgs = nil
+local LastWeaponArgs = nil
+local LastEnergyArgs = nil
 local Target
 local Vitals
 local Health
@@ -127,9 +130,6 @@ local COLORS = {
 	FMISSIONGIVER = Colors.Create("9EFFBB");
 	ELITELEVEL = Colors.Create("8000FF");
 };
-	GREEN = Colors.Create("33ff00");
-	DGREEN = Colors.Create("00B71B");
-	YELLOW = Colors.Create("ffff00");
 
 --#### 1.2 look: colours copied from the stock HUD
 COLORS.STOCK_BLUE = Colors.Create("70A6D0");   -- the blue of "/450" in the stock ammo display
@@ -139,13 +139,24 @@ COLORS.LOW_ORANGE = Colors.Create("FF9A2E");   -- health / ammo low
 COLORS.LOW_RED = Colors.Create("FF4040");      -- health / ammo very low (stock "damage" colour)
 COLORS.GREY = Colors.Create("B8B8B8");         -- small title / level text
 
+-- Warning levels from the options (percent). Defaults give the approved 1.2 look.
+local Warn = {
+	HealthYellow = 60,
+	HealthOrange = 30,
+	HealthRed = 15,
+	AmmoOrange = 30,
+	AmmoRed = 15,
+}
+local UseShortNumbers = true
+
 -- Colour for a health value: white while healthy, then yellow, orange and red as it drops.
 function HealthTextColor(ratio)
-	if (ratio >= 0.6) then
+	local pct = ratio * 100
+	if (pct >= Warn.HealthYellow) then
 		return COLORS.WHITE;
-	elseif (ratio >= 0.3) then
+	elseif (pct >= Warn.HealthOrange) then
 		return COLORS.LOW_YELLOW;
-	elseif (ratio >= 0.15) then
+	elseif (pct >= Warn.HealthRed) then
 		return COLORS.LOW_ORANGE;
 	end
 	return COLORS.LOW_RED;
@@ -153,11 +164,12 @@ end
 
 -- Colour for the target health bar: green, then yellow, orange and red.
 function HealthBarColor(ratio)
-	if (ratio >= 0.6) then
+	local pct = ratio * 100
+	if (pct >= Warn.HealthYellow) then
 		return COLORS.STOCK_GREEN;
-	elseif (ratio >= 0.3) then
+	elseif (pct >= Warn.HealthOrange) then
 		return COLORS.LOW_YELLOW;
-	elseif (ratio >= 0.15) then
+	elseif (pct >= Warn.HealthRed) then
 		return COLORS.LOW_ORANGE;
 	end
 	return COLORS.LOW_RED;
@@ -165,9 +177,10 @@ end
 
 -- Colour for ammo: normal colour while there is plenty, then orange and red when low.
 function AmmoTextColor(ratio, normal)
-	if (ratio > 0.3) then
+	local pct = ratio * 100
+	if (pct > Warn.AmmoOrange) then
 		return normal;
-	elseif (ratio > 0.15) then
+	elseif (pct > Warn.AmmoRed) then
 		return COLORS.LOW_ORANGE;
 	end
 	return COLORS.LOW_RED;
@@ -179,6 +192,9 @@ function ShortNumber(num)
 	num = tonumber(num)
 	if (num == nil) then
 		return ""
+	end
+	if (not UseShortNumbers) then
+		return commaformat(num)
 	end
 	local n = math.abs(num)
 	if (n >= 999950000) then
@@ -203,6 +219,100 @@ local SMALL_FONT = {
 }
 function SmallFont(font)
 	return SMALL_FONT[font] or font
+end
+
+-- Rough width of one character, as a part of the font size.
+-- Used to shorten long target names and titles with "..." so they are cut
+-- at the end instead of being clipped on both sides.
+local CHAR_WIDTH = {
+	[" "] = 0.36, ["."] = 0.36, ["-"] = 0.30, ["'"] = 0.24, [","] = 0.30,
+	i = 0.27, j = 0.25, l = 0.30, f = 0.40, t = 0.48, r = 0.50,
+	m = 0.93, w = 0.84, I = 0.32, M = 1.05, W = 1.10, N = 0.87,
+}
+local function CharWidth(ch)
+	if CHAR_WIDTH[ch] then
+		return CHAR_WIDTH[ch]
+	end
+	if string.match(ch, "%u") then
+		return 0.74   -- capital letters
+	end
+	if string.match(ch, "%d") then
+		return 0.72
+	end
+	return 0.59       -- small letters and anything else
+end
+
+local FONT_SIZE = {
+	Bold_17 = 17, Bold_19 = 19, Bold_26 = 26, Bold_15 = 15, Bold_13 = 13,
+	Demi_17 = 17, Demi_12 = 12,
+	UbuntuMedium_18 = 18, UbuntuMedium_14 = 14, UbuntuMedium_12 = 12,
+	UbuntuBold_13 = 13,
+}
+function FontSize(font)
+	return FONT_SIZE[font] or 19
+end
+
+function TextWidth(text, font)
+	local size = FontSize(font)
+	local width = 0
+	for n = 1, unicode.len(text) do
+		local ch = unicode.sub(text, n, n)
+		width = width + CharWidth(ch)
+	end
+	return width * size
+end
+
+-- Cuts text at the end and adds "..." if it is wider than maxWidth.
+function FitText(text, font, maxWidth)
+	text = tostring(text or "")
+	if TextWidth(text, font) <= maxWidth then
+		return text
+	end
+	local len = unicode.len(text)
+	while len > 1 do
+		len = len - 1
+		local short = unicode.sub(text, 1, len) .. "..."
+		if TextWidth(short, font) <= maxWidth then
+			return short
+		end
+	end
+	return "..."
+end
+
+-- Widths (in pixels, at normal frame size) of the target name and title boxes.
+TARGET_NAME_WIDTH = 320 * 0.92
+TARGET_TITLE_WIDTH = 320 * 0.66
+local LastTargetName = ""
+local LastTargetTitle = ""
+
+-- Title font chosen for each target font (same as the font option does).
+local TITLE_FONT = {
+	Bold_19 = "UbuntuBold_13",
+	UbuntuMedium_18 = "UbuntuMedium_14",
+	Bold_26 = "Bold_15",
+	Bold_17 = "UbuntuBold_13",
+	Demi_17 = "UbuntuBold_13",
+}
+function TitleFont(font)
+	return TITLE_FONT[font] or "UbuntuBold_13"
+end
+
+function RefreshTargetText()
+	UI.Target.Name:SetText(FitText(LastTargetName, UI.Target.Font or "Bold_19", TARGET_NAME_WIDTH))
+	UI.Target.Title:SetText(FitText(LastTargetTitle, TitleFont(UI.Target.Font or "Bold_19"), TARGET_TITLE_WIDTH))
+end
+
+-- Background darkness from the options (100 = the approved 1.2 look).
+function ApplyBackgroundOpacity(percent)
+	local alpha = (tonumber(percent) or 100) / 100
+	UI.Health.Black1:SetParam("alpha", alpha)
+	UI.Health2.Black6:SetParam("alpha", alpha)
+	UI.Ammo.Black2:SetParam("alpha", alpha)
+	UI.Ammo.Black7:SetParam("alpha", alpha)
+	UI.Ammo.Black8:SetParam("alpha", alpha)
+	UI.Energy.Black5:SetParam("alpha", alpha)
+	UI.Target.Black3:SetParam("alpha", alpha)
+	UI.Target.Black4:SetParam("alpha", alpha)
 end
 	
 
@@ -244,70 +354,74 @@ InterfaceOptions.NotifyOnDisplay(true)
 InterfaceOptions.NotifyOnLoaded(true)
  
 --## Health
-InterfaceOptions.StartGroup({id="HealthEnabled", label="Enable Health Display", checkbox = true, default=true, subtab = {"Health"}})
-InterfaceOptions.AddCheckBox({id="HealthHided", label="Enable Fade When Full", default=true , subtab = {"Health"}})
-InterfaceOptions.AddSlider({id="HealthDelay", label="Delay before Fading", default=1, min = 0, max = 10, inc = 0.5, suffix = "s", subtab = {"Health"}})
-InterfaceOptions.AddCheckBox({id="HealthVehicle", label="Enable When In Vehicle", default=true , subtab = {"Health"}})
-InterfaceOptions.AddChoiceMenu({id="Health_Font", label="Font Options", default="Bold_19", subtab = {"Health"}})
+InterfaceOptions.StartGroup({id="HealthEnabled", label="Show health", checkbox = true, default=true, subtab = {"Health"}})
+InterfaceOptions.AddChoiceMenu({id="HealthAltEnabled", label="Show", default="HP", subtab = {"Health"}})
+InterfaceOptions.AddChoiceEntry({menuId="HealthAltEnabled", val="HP", label="Numbers", subtab = {"Health"}})
+InterfaceOptions.AddChoiceEntry({menuId="HealthAltEnabled", val="HPp", label="Percentage", subtab = {"Health"}})
+InterfaceOptions.AddChoiceEntry({menuId="HealthAltEnabled", val="HPHPp", label="Numbers and percentage", subtab = {"Health"}})
+InterfaceOptions.AddChoiceMenu({id="Health_Font", label="Font", default="Bold_19", subtab = {"Health"}})
 InterfaceOptions.AddChoiceEntry({menuId="Health_Font", val="Bold_19", label="Eurostile Bold 19", subtab = {"Health"}})
 InterfaceOptions.AddChoiceEntry({menuId="Health_Font", val="UbuntuMedium_18", label="Ubuntu Medium 18", subtab = {"Health"}})
 InterfaceOptions.AddChoiceEntry({menuId="Health_Font", val="Bold_26", label="Eurostile Bold 26", subtab = {"Health"}})
-InterfaceOptions.AddChoiceEntry({menuId="Health_Font", val="UbuntuMedium_50", label="Ubuntu Medium 50 (Huge)", subtab = {"Health"}})
-InterfaceOptions.AddChoiceMenu({id="HealthAltEnabled", label="Health display format", default="Health", subtab = {"Health"}})
-InterfaceOptions.AddChoiceEntry({menuId="HealthAltEnabled", val="HP", label="Numbers", subtab = {"Health"}})
-InterfaceOptions.AddChoiceEntry({menuId="HealthAltEnabled", val="HPp", label="Percentage", subtab = {"Health"}})
-InterfaceOptions.AddChoiceEntry({menuId="HealthAltEnabled", val="HPHPp", label="Both", subtab = {"Health"}})
-InterfaceOptions.AddCheckBox({id="HealthBackGround", label="Enable Back Ground", default=true , subtab = {"Health"}})
+InterfaceOptions.AddCheckBox({id="HealthBackGround", label="Show background", default=true, subtab = {"Health"}})
+InterfaceOptions.AddCheckBox({id="HealthHided", label="Fade out when health is full", default=true, subtab = {"Health"}})
+InterfaceOptions.AddSlider({id="HealthDelay", label="Wait before fading", default=1, min = 0, max = 10, inc = 0.5, suffix = "s", subtab = {"Health"}})
+InterfaceOptions.AddCheckBox({id="HealthVehicle", label="Show while in a vehicle", default=true, subtab = {"Health"}})
+InterfaceOptions.AddSlider({id="HealthWarnYellow", label="Turn yellow below", default=60, min = 0, max = 100, inc = 5, suffix = "%", subtab = {"Health"}})
+InterfaceOptions.AddSlider({id="HealthWarnOrange", label="Turn orange below", default=30, min = 0, max = 100, inc = 5, suffix = "%", subtab = {"Health"}})
+InterfaceOptions.AddSlider({id="HealthWarnRed", label="Turn red below", default=15, min = 0, max = 100, inc = 5, suffix = "%", subtab = {"Health"}})
 InterfaceOptions.StopGroup()
 --## Ammo
-InterfaceOptions.StartGroup({id="AmmoEnabled", label="Enable Ammo Display", checkbox = true, default=true, subtab = {"Ammo"}})
-InterfaceOptions.AddCheckBox({id="AmmoHide", label="Enable Fade When Full", default=true, subtab = {"Ammo"}})
-InterfaceOptions.AddSlider({id="DelayTimeAmmo", label="Delay before Fading", default=1, min = 0, max = 10, inc = 0.5, suffix = "s", subtab = {"Ammo"}})
-InterfaceOptions.AddCheckBox({id="AmmoVehicle", label="Enable When In Vehicle", default=true , subtab = {"Ammo"}})
-InterfaceOptions.AddChoiceMenu({id="Ammo_Font", label="Font Options", default="Bold_17", subtab = {"Ammo"}})
+InterfaceOptions.StartGroup({id="AmmoEnabled", label="Show ammo", checkbox = true, default=true, subtab = {"Ammo"}})
+InterfaceOptions.AddChoiceMenu({id="Ammo_Font", label="Font", default="Bold_17", subtab = {"Ammo"}})
 InterfaceOptions.AddChoiceEntry({menuId="Ammo_Font", val="Bold_17", label="Eurostile Bold 17", subtab = {"Ammo"}})
 InterfaceOptions.AddChoiceEntry({menuId="Ammo_Font", val="UbuntuMedium_18", label="Ubuntu Medium 18", subtab = {"Ammo"}})
 InterfaceOptions.AddChoiceEntry({menuId="Ammo_Font", val="Bold_26", label="Eurostile Bold 26", subtab = {"Ammo"}})
-InterfaceOptions.AddChoiceEntry({menuId="Ammo_Font", val="UbuntuMedium_50", label="Ubuntu Medium 50 (Huge)", subtab = {"Ammo"}})
-InterfaceOptions.AddCheckBox({id="AmmoBackGround", label="Enable Back Ground", default=true , subtab = {"Ammo"}})
+InterfaceOptions.AddCheckBox({id="AmmoBackGround", label="Show background", default=true, subtab = {"Ammo"}})
+InterfaceOptions.AddCheckBox({id="AmmoHide", label="Fade out when ammo is full", default=true, subtab = {"Ammo"}})
+InterfaceOptions.AddSlider({id="DelayTimeAmmo", label="Wait before fading", default=1, min = 0, max = 10, inc = 0.5, suffix = "s", subtab = {"Ammo"}})
+InterfaceOptions.AddCheckBox({id="AmmoVehicle", label="Show while in a vehicle", default=true, subtab = {"Ammo"}})
+InterfaceOptions.AddSlider({id="AmmoWarnOrange", label="Turn orange below", default=30, min = 0, max = 100, inc = 5, suffix = "%", subtab = {"Ammo"}})
+InterfaceOptions.AddSlider({id="AmmoWarnRed", label="Turn red below", default=15, min = 0, max = 100, inc = 5, suffix = "%", subtab = {"Ammo"}})
 InterfaceOptions.StopGroup()
 --## Energy
-InterfaceOptions.StartGroup({id="EnergyEnabled", label="Enable Energy Display", checkbox = true, default=true, subtab = {"Energy"}})
-InterfaceOptions.AddCheckBox({id="EnergyHide", label="Enable Fade When Full", default=true, subtab = {"Energy"}})
-InterfaceOptions.AddSlider({id="EnergyDelay", label="Delay before Fading", default=1, min = 0, max = 10, inc = 0.5, suffix = "s", subtab = {"Energy"}})
-InterfaceOptions.AddCheckBox({id="EnergyVehicle", label="Enable When In Vehicle", default=true, subtab = {"Energy"}})
-InterfaceOptions.AddChoiceMenu({id="Energy_Font", label="Font Options", default="Bold_19", subtab = {"Energy"}})
+InterfaceOptions.StartGroup({id="EnergyEnabled", label="Show energy", checkbox = true, default=true, subtab = {"Energy"}})
+InterfaceOptions.AddChoiceMenu({id="Energy_Font", label="Font", default="Bold_19", subtab = {"Energy"}})
 InterfaceOptions.AddChoiceEntry({menuId="Energy_Font", val="Bold_19", label="Eurostile Bold 19", subtab = {"Energy"}})
 InterfaceOptions.AddChoiceEntry({menuId="Energy_Font", val="UbuntuMedium_18", label="Ubuntu Medium 18", subtab = {"Energy"}})
 InterfaceOptions.AddChoiceEntry({menuId="Energy_Font", val="Bold_26", label="Eurostile Bold 26", subtab = {"Energy"}})
-InterfaceOptions.AddChoiceEntry({menuId="Energy_Font", val="UbuntuMedium_50", label="Ubuntu Medium 50 (Huge)", subtab = {"Energy"}})
-InterfaceOptions.AddCheckBox({id="EnergyBackGround", label="Enable Back Ground", default=true , subtab = {"Energy"}})
+InterfaceOptions.AddCheckBox({id="EnergyBackGround", label="Show background", default=true, subtab = {"Energy"}})
+InterfaceOptions.AddCheckBox({id="EnergyHide", label="Fade out when energy is full", default=true, subtab = {"Energy"}})
+InterfaceOptions.AddSlider({id="EnergyDelay", label="Wait before fading", default=1, min = 0, max = 10, inc = 0.5, suffix = "s", subtab = {"Energy"}})
+InterfaceOptions.AddCheckBox({id="EnergyVehicle", label="Show while in a vehicle", default=true, subtab = {"Energy"}})
 InterfaceOptions.StopGroup()
 --## Target
-InterfaceOptions.StartGroup({id="TargetEnabled", label="Enable Target Display", checkbox = true, default=true, subtab = {"Target"}})
-InterfaceOptions.AddCheckBox({id="TargetHide", label="Enable Fade When Lost Target", default=true, subtab = {"Target"}})
-InterfaceOptions.AddSlider({id="TargetDelay", label="Delay before Fading", default=1, min = 0, max = 10, inc = 0.5, suffix = "s", subtab = {"Target"}})
-InterfaceOptions.AddCheckBox({id="TargetVehicle", label="Enable When In Vehicle", default=false, subtab = {"Target"}})
-InterfaceOptions.AddChoiceMenu({id="Target_Font", label="Font Options", default="Bold_19", subtab = {"Target"}})
-InterfaceOptions.AddChoiceEntry({menuId="Target_Font", val="Bold_19", label="Eurostile Bold 19", subtab = {"Target"}})-- Bold_19 
-InterfaceOptions.AddChoiceEntry({menuId="Target_Font", val="UbuntuMedium_18", label="Ubuntu Medium 18", subtab = {"Target"}})-- UbuntuMedium_18 
-InterfaceOptions.AddChoiceEntry({menuId="Target_Font", val="Bold_17", label="Eurostile Bold 26", subtab = {"Target"}})-- Bold_26 
-InterfaceOptions.AddChoiceEntry({menuId="Target_Font", val="Demi_17", label="Ubuntu Medium 50 (Huge)", subtab = {"Target"}})-- UbuntuMedium_50 
-InterfaceOptions.AddCheckBox({id="TargetBackGround", label="Enable Back Ground", default=true , subtab = {"Target"}})
-
-InterfaceOptions.AddCheckBox({id="TargetHostile", label="Enable Target Hostile", default=true, subtab = {"Target"}})
-InterfaceOptions.AddCheckBox({id="TargetNonHostile", label="Enable Target Hostile Non-Damageable Target", default=true, subtab = {"Target"}})
-InterfaceOptions.AddCheckBox({id="TargetMissionGiver", label="Enable Target Hostile MissionGiver", default=true, subtab = {"Target"}})
-InterfaceOptions.AddCheckBox({id="TargetSquad", label="Enable Target Squad", default=true, subtab = {"Target"}})
-InterfaceOptions.AddCheckBox({id="TargetPLAYER", label="Enable Target Players", default=true, subtab = {"Target"}})
-InterfaceOptions.AddCheckBox({id="TargetFriendlyNPC", label="Enable Target Friendly NPC", default=true, subtab = {"Target"}})
-InterfaceOptions.AddCheckBox({id="TargetFriendlyMissionGiver", label="Enable Target Friendly MissionGiver", default=true, subtab = {"Target"}})
-InterfaceOptions.AddCheckBox({id="TargetOther", label="Enable Target Other", default=true, subtab = {"Target"}})
-
+InterfaceOptions.StartGroup({id="TargetEnabled", label="Show target info", checkbox = true, default=true, subtab = {"Target"}})
+InterfaceOptions.AddChoiceMenu({id="Target_Font", label="Font", default="Bold_19", subtab = {"Target"}})
+InterfaceOptions.AddChoiceEntry({menuId="Target_Font", val="Bold_19", label="Eurostile Bold 19", subtab = {"Target"}})
+InterfaceOptions.AddChoiceEntry({menuId="Target_Font", val="UbuntuMedium_18", label="Ubuntu Medium 18", subtab = {"Target"}})
+InterfaceOptions.AddChoiceEntry({menuId="Target_Font", val="Bold_26", label="Eurostile Bold 26", subtab = {"Target"}})
+-- Old saved value from before 1.2 (the entry used to be labelled "Eurostile Bold 26" but used Bold_17).
+-- Kept so that saved choice still loads; it looks the same as Eurostile Bold 19.
+InterfaceOptions.AddChoiceEntry({menuId="Target_Font", val="Bold_17", label="Eurostile Bold 17", subtab = {"Target"}})
+InterfaceOptions.AddCheckBox({id="TargetBackGround", label="Show background", default=true, subtab = {"Target"}})
+InterfaceOptions.AddCheckBox({id="TargetHide", label="Fade out when there is no target", default=true, subtab = {"Target"}})
+InterfaceOptions.AddSlider({id="TargetDelay", label="Wait before fading", default=1, min = 0, max = 10, inc = 0.5, suffix = "s", subtab = {"Target"}})
+InterfaceOptions.AddCheckBox({id="TargetVehicle", label="Show while in a vehicle", default=false, subtab = {"Target"}})
+InterfaceOptions.AddCheckBox({id="TargetHostile", label="Show hostile targets", default=true, subtab = {"Target"}})
+InterfaceOptions.AddCheckBox({id="TargetNonHostile", label="Show hostile targets you can't damage", default=true, subtab = {"Target"}})
+InterfaceOptions.AddCheckBox({id="TargetMissionGiver", label="Show hostile mission givers", default=true, subtab = {"Target"}})
+InterfaceOptions.AddCheckBox({id="TargetSquad", label="Show squad members", default=true, subtab = {"Target"}})
+InterfaceOptions.AddCheckBox({id="TargetPLAYER", label="Show other players", default=true, subtab = {"Target"}})
+InterfaceOptions.AddCheckBox({id="TargetFriendlyNPC", label="Show friendly NPCs", default=true, subtab = {"Target"}})
+InterfaceOptions.AddCheckBox({id="TargetFriendlyMissionGiver", label="Show friendly mission givers", default=true, subtab = {"Target"}})
+InterfaceOptions.AddCheckBox({id="TargetOther", label="Show other targets", default=true, subtab = {"Target"}})
 InterfaceOptions.StopGroup()
-
-
-InterfaceOptions.AddCheckBox({id="ENABLED", label="ENABLED addon", default=true, subtab = {"Disable Addon"}})
+--## General
+InterfaceOptions.StartGroup({id="ENABLED", label="Enable InfoBucket", checkbox = true, default=true, subtab = {"General"}})
+InterfaceOptions.AddCheckBox({id="ShortNumbers", label="Shorten big numbers (12.3K, 1.2M)", default=true, subtab = {"General"}})
+InterfaceOptions.AddSlider({id="BackGroundOpacity", label="Background darkness", default=100, min = 10, max = 100, inc = 5, suffix = "%", subtab = {"General"}})
+InterfaceOptions.StopGroup()
 end
 --#######################################
 do
@@ -518,6 +632,8 @@ OnMessageOption.AmmoDelay =
 		UI.Ammo.Delay = message
 		UI.Ammo.UpdateVisibility()
 	end
+-- The ammo delay slider is registered as "DelayTimeAmmo" (old id kept so saved settings still load).
+OnMessageOption.DelayTimeAmmo = OnMessageOption.AmmoDelay
 OnMessageOption.Ammo_Font =
 	function (message)
 		UI.Ammo.Font = message
@@ -601,16 +717,51 @@ OnMessageOption.Target_Font =
 		UI.Target.HPmax:SetFont(SmallFont(message))
 		UI.Target.HPp:SetFont(message)
 		
-		if message == "Bold_19" then
-			UI.Target.Title:SetFont("UbuntuBold_13")
-		elseif message == "UbuntuMedium_18" then
-			UI.Target.Title:SetFont("UbuntuMedium_14")
-		elseif message == "Bold_26" then
-			UI.Target.Title:SetFont("Bold_15")
-		elseif message == "UbuntuMedium_50" then
-			UI.Target.Title:SetFont("UbuntuMedium_18")
-		end
+		UI.Target.Title:SetFont(TitleFont(message))
+		RefreshTargetText()
 		UI.Target.UpdateVisibility()
+	end
+
+--## New options (settings round)
+local function RefreshAll()
+	if LastHealthArgs ~= nil then OnHealthChange(LastHealthArgs) end
+	if LastWeaponArgs ~= nil then OnWeaponChange(LastWeaponArgs) end
+	if LastEnergyArgs ~= nil then OnEnergyChange(LastEnergyArgs) end
+	if TentityId ~= nil then TargetMain({entityId = TentityId}) end
+end
+OnMessageOption.HealthWarnYellow =
+	function (message)
+		Warn.HealthYellow = tonumber(message) or 60
+		RefreshAll()
+	end
+OnMessageOption.HealthWarnOrange =
+	function (message)
+		Warn.HealthOrange = tonumber(message) or 30
+		RefreshAll()
+	end
+OnMessageOption.HealthWarnRed =
+	function (message)
+		Warn.HealthRed = tonumber(message) or 15
+		RefreshAll()
+	end
+OnMessageOption.AmmoWarnOrange =
+	function (message)
+		Warn.AmmoOrange = tonumber(message) or 30
+		RefreshAll()
+	end
+OnMessageOption.AmmoWarnRed =
+	function (message)
+		Warn.AmmoRed = tonumber(message) or 15
+		RefreshAll()
+	end
+OnMessageOption.ShortNumbers =
+	function (message)
+		UseShortNumbers = (message == true)
+		RefreshAll()
+	end
+OnMessageOption.BackGroundOpacity =
+	function (message)
+		ApplyBackgroundOpacity(message)
 	end
 
 OnMessageOption.TargetBackGround =
@@ -724,7 +875,7 @@ function OnWeaponStateChange(args)
 			UI.Ammo.Ammo:SetTextColor(COLORS.STOCK_BLUE);
 			
 		else
-			UI.Ammo.Clip:SetText(commaformat(unicode.format("%03d", weaponState.Clip)));
+			UI.Ammo.Clip:SetText(ShortNumber(weaponState.Clip));
 
 
 			local ammoText = "";
@@ -735,7 +886,7 @@ function OnWeaponStateChange(args)
 				ammoRatio = 0;
 				UI.Ammo.Ammo:SetTextColor(COLORS.STOCK_BLUE);
 			else
-				ammoText = unicode.format("%03d", weaponState.Ammo);
+				ammoText = ShortNumber(weaponState.Ammo);
 				ammoRatio = weaponState.Ammo/weaponInfo.MaxAmmo;
 				UI.Ammo.Ammo:SetTextColor(AmmoTextColor(ammoRatio, COLORS.STOCK_BLUE));
 			end
@@ -918,6 +1069,8 @@ function TargetMain(args)
 
 			if (Vitals == nil or Vitals.Health == 0) then
 				-- No valid vitals / target has no health -- hide the window
+				LastTargetName = ""
+				LastTargetTitle = ""
 				UI.Target.Title:SetText("")
 				UI.Target.Level:SetText("")
 				UI.Target.HP:SetText("")
@@ -991,7 +1144,13 @@ function TargetMain(args)
 					target_level = target.level
 					UI.Target.Level:SetTextColor(COLORS.GREY)
 				end
-				UI.Target.Name:SetText(target.name)
+				LastTargetName = target.name or ""
+				if (target.title ~= nil) then
+					LastTargetTitle = tostring(target.title)
+				else
+					LastTargetTitle = ""
+				end
+				RefreshTargetText()
 				UI.Target.Level:SetText(target_level)
 				UI.Target.HP:SetTextColor(HealthTextColor(ratioT))
 				UI.Target.HPmax:SetTextColor(COLORS.STOCK_BLUE)
@@ -1005,11 +1164,6 @@ function TargetMain(args)
 				local hpammountpbar = math.floor(ratioT*92)
 				local fill_pct = math.min(92, (hpammountpbar))
 				UI.Target.HPbar:MaskMoveTo("left:_; width:"..fill_pct.."%", dur or 0, 0, "ease-in")
-				if (target.title ~= nil) then
-					UI.Target.Title:SetText(tostring(target.title))
-				else
-					UI.Target.Title:SetText("")
-				end
 			end
 		else
 			-- No target / lost focus -- hide the window
