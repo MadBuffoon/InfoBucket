@@ -3,6 +3,12 @@
 A Firefall UI addon by **MadBuffoon**, first released on the Firefall forums in August 2014.
 Original thread: [Addon] Info Bucket (archived) - https://web.archive.org/web/20170131150550/http://forums.firefall.com/community/threads/addon-info-bucket.4830121/
 
+## Screenshots
+
+![InfoBucket 1.2 in game, daytime](screenshots/infobucket-1.2-1.png)
+
+![InfoBucket 1.2 in game, dusk](screenshots/infobucket-1.2-2.png)
+
 ## What it shows
 
 - Your own health and max health
