@@ -38,7 +38,6 @@ Health = {
 		Alt,
 		Enabled,
 		ShowInVehicle,
-		Font,
 	},
 Health2 = {
 		Frame = Component.GetFrame("HealthInfo2"),
@@ -48,7 +47,6 @@ Health2 = {
 		Delay,
 		Enabled,
 		ShowInVehicle,
-		Font,
 	},
 Ammo = {
 		Frame = Component.GetFrame("AmmoInfo"),
@@ -64,7 +62,6 @@ Ammo = {
 		Enabled,
 		ShowInVehicle,
 		UsesAmmo = true,
-		Font,
 	},
 Energy = {
 		Frame = Component.GetFrame("EnergyInfo"),
@@ -74,7 +71,6 @@ Energy = {
 		Delay,
 		Enabled,
 		ShowInVehicle,
-		Font,
 
 	},
 Target = {
@@ -92,7 +88,6 @@ Target = {
 		Delay,
 		Enabled,
 		ShowInVehicle,
-		Font,
 	},
 
 
@@ -207,19 +202,6 @@ function ShortNumber(num)
 	return commaformat(num)
 end
 
--- The smaller font used for secondary numbers (max health, reserve ammo).
--- It follows the font picked in the options, one or two sizes smaller.
-local SMALL_FONT = {
-	Bold_17 = "Bold_13",
-	Bold_19 = "Bold_15",
-	Bold_26 = "Bold_17",
-	Demi_17 = "Demi_12",
-	UbuntuMedium_18 = "UbuntuMedium_12",
-	UbuntuMedium_50 = "UbuntuMedium_18",
-}
-function SmallFont(font)
-	return SMALL_FONT[font] or font
-end
 
 -- Rough width of one character, as a part of the font size.
 -- Used to shorten long target names and titles with "..." so they are cut
@@ -285,21 +267,10 @@ TARGET_TITLE_WIDTH = 320 * 0.66
 local LastTargetName = ""
 local LastTargetTitle = ""
 
--- Title font chosen for each target font (same as the font option does).
-local TITLE_FONT = {
-	Bold_19 = "UbuntuBold_13",
-	UbuntuMedium_18 = "UbuntuMedium_14",
-	Bold_26 = "Bold_15",
-	Bold_17 = "UbuntuBold_13",
-	Demi_17 = "UbuntuBold_13",
-}
-function TitleFont(font)
-	return TITLE_FONT[font] or "UbuntuBold_13"
-end
 
 function RefreshTargetText()
-	UI.Target.Name:SetText(FitText(LastTargetName, UI.Target.Font or "Bold_19", TARGET_NAME_WIDTH))
-	UI.Target.Title:SetText(FitText(LastTargetTitle, TitleFont(UI.Target.Font or "Bold_19"), TARGET_TITLE_WIDTH))
+	UI.Target.Name:SetText(FitText(LastTargetName, "Bold_19", TARGET_NAME_WIDTH))
+	UI.Target.Title:SetText(FitText(LastTargetTitle, "UbuntuBold_13", TARGET_TITLE_WIDTH))
 end
 
 -- Background darkness from the options (100 = the approved 1.2 look).
@@ -359,10 +330,6 @@ InterfaceOptions.AddChoiceMenu({id="HealthAltEnabled", label="Show", default="HP
 InterfaceOptions.AddChoiceEntry({menuId="HealthAltEnabled", val="HP", label="Numbers", subtab = {"Health"}})
 InterfaceOptions.AddChoiceEntry({menuId="HealthAltEnabled", val="HPp", label="Percentage", subtab = {"Health"}})
 InterfaceOptions.AddChoiceEntry({menuId="HealthAltEnabled", val="HPHPp", label="Numbers and percentage", subtab = {"Health"}})
-InterfaceOptions.AddChoiceMenu({id="Health_Font", label="Font", default="Bold_19", subtab = {"Health"}})
-InterfaceOptions.AddChoiceEntry({menuId="Health_Font", val="Bold_19", label="Eurostile Bold 19", subtab = {"Health"}})
-InterfaceOptions.AddChoiceEntry({menuId="Health_Font", val="UbuntuMedium_18", label="Ubuntu Medium 18", subtab = {"Health"}})
-InterfaceOptions.AddChoiceEntry({menuId="Health_Font", val="Bold_26", label="Eurostile Bold 26", subtab = {"Health"}})
 InterfaceOptions.AddCheckBox({id="HealthBackGround", label="Show background", default=true, subtab = {"Health"}})
 InterfaceOptions.AddCheckBox({id="HealthHided", label="Fade out when health is full", default=true, subtab = {"Health"}})
 InterfaceOptions.AddSlider({id="HealthDelay", label="Wait before fading", default=1, min = 0, max = 10, inc = 0.5, suffix = "s", subtab = {"Health"}})
@@ -373,10 +340,6 @@ InterfaceOptions.AddSlider({id="HealthWarnRed", label="Turn red below", default=
 InterfaceOptions.StopGroup()
 --## Ammo
 InterfaceOptions.StartGroup({id="AmmoEnabled", label="Show ammo", checkbox = true, default=true, subtab = {"Ammo"}})
-InterfaceOptions.AddChoiceMenu({id="Ammo_Font", label="Font", default="Bold_17", subtab = {"Ammo"}})
-InterfaceOptions.AddChoiceEntry({menuId="Ammo_Font", val="Bold_17", label="Eurostile Bold 17", subtab = {"Ammo"}})
-InterfaceOptions.AddChoiceEntry({menuId="Ammo_Font", val="UbuntuMedium_18", label="Ubuntu Medium 18", subtab = {"Ammo"}})
-InterfaceOptions.AddChoiceEntry({menuId="Ammo_Font", val="Bold_26", label="Eurostile Bold 26", subtab = {"Ammo"}})
 InterfaceOptions.AddCheckBox({id="AmmoBackGround", label="Show background", default=true, subtab = {"Ammo"}})
 InterfaceOptions.AddCheckBox({id="AmmoHide", label="Fade out when ammo is full", default=true, subtab = {"Ammo"}})
 InterfaceOptions.AddSlider({id="DelayTimeAmmo", label="Wait before fading", default=1, min = 0, max = 10, inc = 0.5, suffix = "s", subtab = {"Ammo"}})
@@ -386,10 +349,6 @@ InterfaceOptions.AddSlider({id="AmmoWarnRed", label="Turn red below", default=15
 InterfaceOptions.StopGroup()
 --## Energy
 InterfaceOptions.StartGroup({id="EnergyEnabled", label="Show energy", checkbox = true, default=true, subtab = {"Energy"}})
-InterfaceOptions.AddChoiceMenu({id="Energy_Font", label="Font", default="Bold_19", subtab = {"Energy"}})
-InterfaceOptions.AddChoiceEntry({menuId="Energy_Font", val="Bold_19", label="Eurostile Bold 19", subtab = {"Energy"}})
-InterfaceOptions.AddChoiceEntry({menuId="Energy_Font", val="UbuntuMedium_18", label="Ubuntu Medium 18", subtab = {"Energy"}})
-InterfaceOptions.AddChoiceEntry({menuId="Energy_Font", val="Bold_26", label="Eurostile Bold 26", subtab = {"Energy"}})
 InterfaceOptions.AddCheckBox({id="EnergyBackGround", label="Show background", default=true, subtab = {"Energy"}})
 InterfaceOptions.AddCheckBox({id="EnergyHide", label="Fade out when energy is full", default=true, subtab = {"Energy"}})
 InterfaceOptions.AddSlider({id="EnergyDelay", label="Wait before fading", default=1, min = 0, max = 10, inc = 0.5, suffix = "s", subtab = {"Energy"}})
@@ -397,13 +356,6 @@ InterfaceOptions.AddCheckBox({id="EnergyVehicle", label="Show while in a vehicle
 InterfaceOptions.StopGroup()
 --## Target
 InterfaceOptions.StartGroup({id="TargetEnabled", label="Show target info", checkbox = true, default=true, subtab = {"Target"}})
-InterfaceOptions.AddChoiceMenu({id="Target_Font", label="Font", default="Bold_19", subtab = {"Target"}})
-InterfaceOptions.AddChoiceEntry({menuId="Target_Font", val="Bold_19", label="Eurostile Bold 19", subtab = {"Target"}})
-InterfaceOptions.AddChoiceEntry({menuId="Target_Font", val="UbuntuMedium_18", label="Ubuntu Medium 18", subtab = {"Target"}})
-InterfaceOptions.AddChoiceEntry({menuId="Target_Font", val="Bold_26", label="Eurostile Bold 26", subtab = {"Target"}})
--- Old saved value from before 1.2 (the entry used to be labelled "Eurostile Bold 26" but used Bold_17).
--- Kept so that saved choice still loads; it looks the same as Eurostile Bold 19.
-InterfaceOptions.AddChoiceEntry({menuId="Target_Font", val="Bold_17", label="Eurostile Bold 17", subtab = {"Target"}})
 InterfaceOptions.AddCheckBox({id="TargetBackGround", label="Show background", default=true, subtab = {"Target"}})
 InterfaceOptions.AddCheckBox({id="TargetHide", label="Fade out when there is no target", default=true, subtab = {"Target"}})
 InterfaceOptions.AddSlider({id="TargetDelay", label="Wait before fading", default=1, min = 0, max = 10, inc = 0.5, suffix = "s", subtab = {"Target"}})
@@ -595,13 +547,6 @@ OnMessageOption.HealthDelay =
 		UI.Health.Delay = message
 	end
 	
-OnMessageOption.Health_Font =
-	function (message)
-		UI.Health.Font = message
-		UI.Health.HP:SetFont(message)
-		UI.Health.HPmax:SetFont(SmallFont(message))
-		UI.Health2.HPp:SetFont(message)
-	end	
 OnMessageOption.HealthBackGround =
 	function (message)
 		UI.Health.HealthBackGround = message
@@ -635,13 +580,6 @@ OnMessageOption.AmmoDelay =
 	end
 -- The ammo delay slider is registered as "DelayTimeAmmo" (old id kept so saved settings still load).
 OnMessageOption.DelayTimeAmmo = OnMessageOption.AmmoDelay
-OnMessageOption.Ammo_Font =
-	function (message)
-		UI.Ammo.Font = message
-		UI.Ammo.Clip:SetFont(message)
-		UI.Ammo.Ammo:SetFont(SmallFont(message))
-		UI.Ammo.UpdateVisibility()
-	end
 OnMessageOption.AmmoBackGround =
 	function (message)
 		UI.Ammo.AmmoBackGround = message
@@ -672,12 +610,6 @@ OnMessageOption.EnergyDelay =
 	function (message)
 		UI.Energy.Delay = message
 		UI.Energy.UpdateVisibility()
-	end
-OnMessageOption.Energy_Font =
-	function (message)
-		UI.Energy.Font = message
-		UI.Energy.Text:SetFont(message)
-	UI.Energy.UpdateVisibility()
 	end
 	
 OnMessageOption.EnergyBackGround =
@@ -712,19 +644,6 @@ end
 OnMessageOption.TargetHold =
 	function (message)
 		TargetHoldSeconds = tonumber(message) or 3
-	end
-OnMessageOption.Target_Font =
-	function (message)
-		UI.Target.Font = message
-		UI.Target.Name:SetFont(message)
-		UI.Target.Level:SetFont(SmallFont(message))
-		UI.Target.HP:SetFont(message)
-		UI.Target.HPmax:SetFont(SmallFont(message))
-		UI.Target.HPp:SetFont(message)
-		
-		UI.Target.Title:SetFont(TitleFont(message))
-		RefreshTargetText()
-		UI.Target.UpdateVisibility()
 	end
 
 --## New options (settings round)

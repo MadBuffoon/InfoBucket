@@ -39,7 +39,6 @@ Shield = {
 		Alt,
 		Enabled,
 		ShowInVehicle,
-		Font,
 	},
 Shield2 = {
 		Frame = Component.GetFrame("ShieldInfo2"),
@@ -49,7 +48,6 @@ Shield2 = {
 		Delay,
 		Enabled,
 		ShowInVehicle,
-		Font,
 	},
 DShield = {
 		Frame = Component.GetFrame("DShieldInfo"),
@@ -62,7 +60,6 @@ DShield = {
 		Alt,
 		Enabled,
 		ShowInVehicle,
-		Font,
 	},
 DShield2 = {
 		Frame = Component.GetFrame("DShieldInfo2"),
@@ -72,7 +69,6 @@ DShield2 = {
 		Delay,
 		Enabled,
 		ShowInVehicle,
-		Font,
 	},
 
 
@@ -174,17 +170,6 @@ function ShortNumber(num)
 	return commaformat(value)
 end
 
--- The smaller font used for secondary numbers (max shield, deployable name).
--- It follows the font picked in the options, one or two sizes smaller.
-local SMALL_FONT = {
-	Bold_19 = "Bold_15",
-	Bold_26 = "Bold_17",
-	UbuntuMedium_18 = "UbuntuMedium_12",
-	UbuntuMedium_50 = "UbuntuMedium_18",
-}
-function SmallFont(font)
-	return SMALL_FONT[font] or font
-end
 	
 
 
@@ -224,10 +209,6 @@ InterfaceOptions.AddChoiceMenu({id="ShieldAltEnabled", label="Show", default="HP
 InterfaceOptions.AddChoiceEntry({menuId="ShieldAltEnabled", val="HP", label="Numbers", subtab = {"Shield"}})
 InterfaceOptions.AddChoiceEntry({menuId="ShieldAltEnabled", val="HPp", label="Percentage", subtab = {"Shield"}})
 InterfaceOptions.AddChoiceEntry({menuId="ShieldAltEnabled", val="HPHPp", label="Numbers and percentage", subtab = {"Shield"}})
-InterfaceOptions.AddChoiceMenu({id="Shield_Font", label="Font", default="Bold_19", subtab = {"Shield"}})
-InterfaceOptions.AddChoiceEntry({menuId="Shield_Font", val="Bold_19", label="Eurostile Bold 19", subtab = {"Shield"}})
-InterfaceOptions.AddChoiceEntry({menuId="Shield_Font", val="UbuntuMedium_18", label="Ubuntu Medium 18", subtab = {"Shield"}})
-InterfaceOptions.AddChoiceEntry({menuId="Shield_Font", val="Bold_26", label="Eurostile Bold 26", subtab = {"Shield"}})
 InterfaceOptions.AddCheckBox({id="ShieldBackGround", label="Show background", default=true, subtab = {"Shield"}})
 InterfaceOptions.AddCheckBox({id="ShieldVehicle", label="Show while in a vehicle", default=true, subtab = {"Shield"}})
 InterfaceOptions.StopGroup()
@@ -237,10 +218,6 @@ InterfaceOptions.AddChoiceMenu({id="DShieldAltEnabled", label="Show", default="H
 InterfaceOptions.AddChoiceEntry({menuId="DShieldAltEnabled", val="HP", label="Numbers", subtab = {"Deployable Shield"}})
 InterfaceOptions.AddChoiceEntry({menuId="DShieldAltEnabled", val="HPp", label="Percentage", subtab = {"Deployable Shield"}})
 InterfaceOptions.AddChoiceEntry({menuId="DShieldAltEnabled", val="HPHPp", label="Numbers and percentage", subtab = {"Deployable Shield"}})
-InterfaceOptions.AddChoiceMenu({id="DShield_Font", label="Font", default="Bold_19", subtab = {"Deployable Shield"}})
-InterfaceOptions.AddChoiceEntry({menuId="DShield_Font", val="Bold_19", label="Eurostile Bold 19", subtab = {"Deployable Shield"}})
-InterfaceOptions.AddChoiceEntry({menuId="DShield_Font", val="UbuntuMedium_18", label="Ubuntu Medium 18", subtab = {"Deployable Shield"}})
-InterfaceOptions.AddChoiceEntry({menuId="DShield_Font", val="Bold_26", label="Eurostile Bold 26", subtab = {"Deployable Shield"}})
 InterfaceOptions.AddCheckBox({id="DShieldBackGround", label="Show background", default=true, subtab = {"Deployable Shield"}})
 InterfaceOptions.AddCheckBox({id="DShieldVehicle", label="Show while in a vehicle", default=true, subtab = {"Deployable Shield"}})
 InterfaceOptions.StopGroup()
@@ -403,13 +380,6 @@ OnMessageOption.ShieldDelay =
 		UI.Shield.Delay = message
 	end
 	
-OnMessageOption.Shield_Font =
-	function (message)
-		UI.Shield.Font = message
-		UI.Shield.HP:SetFont(message)
-		UI.Shield.HPmax:SetFont(SmallFont(message))
-		UI.Shield2.HPp:SetFont(message)
-	end	
 	
 OnMessageOption.ShieldBackGround =
 	function (message)
@@ -448,14 +418,6 @@ OnMessageOption.DShieldDelay =
 		UI.DShield.UpdateVisibility()
 	end
 	
-OnMessageOption.DShield_Font =
-	function (message)
-		UI.DShield.Font = message
-		UI.DShield.HP:SetFont(message)
-		UI.DShield.HPmax:SetFont(SmallFont(message))
-		UI.DShield2.HPp:SetFont(message)
-		UI.DShield.SLabel:SetFont(SmallFont(message))
-	end	
 OnMessageOption.DShieldBackGround =
 	function (message)
 		UI.DShield.DShieldBackGround = message

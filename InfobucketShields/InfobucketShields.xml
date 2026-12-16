@@ -54,7 +54,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 		<HUDFrame name="ShieldInfo" dimensions="center-x:44%-2; width:124; center-y:57%; height:60">
 			<Children>
 				<StillArt id="Black8" dimensions="dock:fill;" style="texture:SoftPanel; region:panel; visible:true"/>
-				<Text id="ShieldLabelFrame" dimensions="left:4%; width:92%; top:4%; height:52%" style="font:Bold_26; halign:center; valign:center; clip:true; wrap:false; drop-shadow:true;"/>
+				<Text id="ShieldLabelFrame" dimensions="left:4%; width:92%; top:4%; height:52%" style="font:Bold_19; halign:center; valign:center; clip:true; wrap:false; drop-shadow:true;"/>
 				<Text id="ShieldLabelFrameSub" dimensions="left:4%; width:92%; top:56%; height:40%" style="font:Bold_15; halign:center; valign:center; clip:true; wrap:false; drop-shadow:true;"/>
 				<Text id="ShieldLabeltime" dimensions="left:100%; width:100%; bottom:100%; height:0%" style="font:Bold_19; halign:center; valign:center; alpha:1.0"/>
 			</Children>
@@ -73,7 +73,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 			<Children>
 				<StillArt id="Black10" dimensions="dock:fill;" style="texture:SoftPanel; region:panel; visible:true"/>
 				<Text id="DShieldLabel" dimensions="left:4%; width:92%; top:3%; height:26%" style="font:Bold_15; halign:center; valign:center; clip:true; wrap:false; drop-shadow:true;"/>
-				<Text id="DShieldLabelFrame" dimensions="left:4%; width:92%; top:29%; height:40%" style="font:Bold_26; halign:center; valign:center; clip:true; wrap:false; drop-shadow:true;"/>
+				<Text id="DShieldLabelFrame" dimensions="left:4%; width:92%; top:29%; height:40%" style="font:Bold_19; halign:center; valign:center; clip:true; wrap:false; drop-shadow:true;"/>
 				<Text id="DShieldLabelFrameSub" dimensions="left:4%; width:92%; top:69%; height:28%" style="font:Bold_15; halign:center; valign:center; clip:true; wrap:false; drop-shadow:true;"/>
 			</Children>
 			<OnMessage bind="OnMessage"/>
