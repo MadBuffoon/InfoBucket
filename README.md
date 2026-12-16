@@ -26,8 +26,7 @@ The offline Meldii does not download updates by itself. To update, add the new z
 ## Update log
 
 ```
-V17/1.2 - Clean new look matching the stock HUD
-V17/1.2 - Settings regrouped with plain-English labels, new warning, short number and background darkness options; backgrounds now show behind target and energy; long target names shortened at the end; ammo without leading zeros
+V17/1.2 - Clean new look matching the stock HUD, new settings, target hold and fade fix, font options and Health2 panel removed
 V16/1.1 - Moved to GitHub, Meldii update test
 V15 - Add filter option for targets
 V14 - Add Toggle BackGround, Add Elite Rank Level to Target to see
