@@ -39,15 +39,6 @@ Health = {
 		Enabled,
 		ShowInVehicle,
 	},
-Health2 = {
-		Frame = Component.GetFrame("HealthInfo2"),
-		HPp = Component.GetWidget("HPp"),
-		Black6 = Component.GetWidget("Black6"),
-		Hide,
-		Delay,
-		Enabled,
-		ShowInVehicle,
-	},
 Ammo = {
 		Frame = Component.GetFrame("AmmoInfo"),
 		Clip = Component.GetWidget("AMMOLabelFrame"),
@@ -277,7 +268,6 @@ end
 function ApplyBackgroundOpacity(percent)
 	local alpha = (tonumber(percent) or 100) / 100
 	UI.Health.Black1:SetParam("alpha", alpha)
-	UI.Health2.Black6:SetParam("alpha", alpha)
 	UI.Ammo.Black2:SetParam("alpha", alpha)
 	UI.Ammo.Black7:SetParam("alpha", alpha)
 	UI.Ammo.Black8:SetParam("alpha", alpha)
@@ -294,11 +284,6 @@ do
 InterfaceOptions.AddMovableFrame({ --Teling the interface system that we want to let players move the frame themselfs, rather than always have it in the same spot (like the normal XP display).
 	frame = UI.Health.Frame, --Which frame are we making movable? (I believe you can add more than one frame in a lua, but I haven't really bothered trying this)
 	label = "Health Info", --Should be fairly obvious.
-	scalable = true, --So we want to let players make the frame bigger/smaller?
-})
-InterfaceOptions.AddMovableFrame({ --Teling the interface system that we want to let players move the frame themselfs, rather than always have it in the same spot (like the normal XP display).
-	frame = UI.Health2.Frame, --Which frame are we making movable? (I believe you can add more than one frame in a lua, but I haven't really bothered trying this)
-	label = "Health2 Info", --Should be fairly obvious.
 	scalable = true, --So we want to let players make the frame bigger/smaller?
 })
 InterfaceOptions.AddMovableFrame({ --Teling the interface system that we want to let players move the frame themselfs, rather than always have it in the same spot (like the normal XP display).
@@ -326,10 +311,6 @@ InterfaceOptions.NotifyOnLoaded(true)
  
 --## Health
 InterfaceOptions.StartGroup({id="HealthEnabled", label="Show health", checkbox = true, default=true, subtab = {"Health"}})
-InterfaceOptions.AddChoiceMenu({id="HealthAltEnabled", label="Show", default="HP", subtab = {"Health"}})
-InterfaceOptions.AddChoiceEntry({menuId="HealthAltEnabled", val="HP", label="Numbers", subtab = {"Health"}})
-InterfaceOptions.AddChoiceEntry({menuId="HealthAltEnabled", val="HPp", label="Percentage", subtab = {"Health"}})
-InterfaceOptions.AddChoiceEntry({menuId="HealthAltEnabled", val="HPHPp", label="Numbers and percentage", subtab = {"Health"}})
 InterfaceOptions.AddCheckBox({id="HealthBackGround", label="Show background", default=true, subtab = {"Health"}})
 InterfaceOptions.AddCheckBox({id="HealthHided", label="Fade out when health is full", default=true, subtab = {"Health"}})
 InterfaceOptions.AddSlider({id="HealthDelay", label="Wait before fading", default=1, min = 0, max = 10, inc = 0.5, suffix = "s", subtab = {"Health"}})
@@ -399,42 +380,16 @@ UI.Health.UpdateVisibility =
 		or (UI.Player.IsInVehicle and not UI.Health.ShowInVehicle)
 		or (not UI.General.HudShow)
 		or (UI.General.InterfaceShow) then
-			UI.Health2.Frame:Hide()
 			UI.Health.Frame:Hide()
 		else
-			if (UI.Health.AltEnabled == "HP" )then
-				UI.Health2.Frame:Hide()
-				UI.Health.Frame:Show()
-				if (UI.Health.HealthBackGround == true)then
-					UI.Health.Black1:Show()
-					UI.Health2.Black6:Show()
-				else
-					UI.Health.Black1:Hide()
-					UI.Health2.Black6:Hide()
-				end
-			elseif (UI.Health.AltEnabled == "HPp" )then
-				UI.Health2.Frame:Show()
-				UI.Health.Frame:Hide()
-				if (UI.Health.HealthBackGround == true)then
-					UI.Health.Black1:Show()
-					UI.Health2.Black6:Show()
-				else
-					UI.Health.Black1:Hide()
-					UI.Health2.Black6:Hide()
-				end
-			elseif (UI.Health.AltEnabled == "HPHPp" )then
-				UI.Health2.Frame:Show()
-				UI.Health.Frame:Show()
-				if (UI.Health.HealthBackGround == true)then
-					UI.Health.Black1:Show()
-					UI.Health2.Black6:Show()
-				else
-					UI.Health.Black1:Hide()
-					UI.Health2.Black6:Hide()
-				end
+			UI.Health.Frame:Show()
+			if (UI.Health.HealthBackGround == true)then
+				UI.Health.Black1:Show()
+			else
+				UI.Health.Black1:Hide()
 			end
+		end
 	end
-end
 
 UI.Ammo.UpdateVisibility = 
 	function (message)
@@ -521,11 +476,6 @@ OnMessageOption.ENABLED =
 OnMessageOption.HealthEnabled =
 	function (message)
 		UI.Health.Enabled = (message)
-		UI.Health.UpdateVisibility()
-	end
-OnMessageOption.HealthAltEnabled =
-	function (message)
-		UI.Health.AltEnabled = (message)
 		UI.Health.UpdateVisibility()
 	end
 
@@ -891,9 +841,6 @@ function OnHealthChange(args)
 			ratio = player_health.Health / player_health.MaxHealth;
 		end
 		
-		hpp = math.floor(ratio*100)
-		UI.Health2.HPp:SetTextColor(HealthTextColor(ratio):toRGB());
-		UI.Health2.HPp:SetText(tostring(hpp.."%"));
 
 		-- shade hp text
 		UI.Health.HP:SetText(ShortNumber(player_health.Health));
@@ -906,15 +853,12 @@ function OnHealthChange(args)
 		amount1 = (player_health.Health/player_health.MaxHealth)*100;
 		if amount1 >= 99.9 then
 			UI.Health.Frame:ParamTo("alpha", 0, 1, UI.Health.Delay)
-			UI.Health2.Frame:ParamTo("alpha", 0, 1, UI.Health.Delay)
 		else
 			UI.Health.Frame:ParamTo("alpha", 1, 0.01, 0)
-			UI.Health2.Frame:ParamTo("alpha", 1, 0.01, 0)
 
 		end
 	else
 		UI.Health.Frame:ParamTo("alpha", 1, 0.01, 0)
-		UI.Health2.Frame:ParamTo("alpha", 1, 0.01, 0)
 	end
 end
 end
@@ -1242,7 +1186,6 @@ function SetOptionsAvailability() --This is used for a sort of main override.
 	--=-- Be sure not to "disable" your Enable/Disable addon option, otherwise you'd never be able to re-enable it! --=--
 	InterfaceOptions.DisableFrameMobility(UI.Health.Frame, not UI.Health.Enabled)
 
-	InterfaceOptions.DisableFrameMobility(UI.Health2.Frame, not UI.Health2.Enabled)
 
 	InterfaceOptions.DisableFrameMobility(UI.Ammo.Frame, not UI.Ammo.Enabled)
 

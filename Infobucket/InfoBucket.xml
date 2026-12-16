@@ -88,14 +88,6 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 			</Children>
 			<OnMessage bind="OnMessage"/>
 		</HUDFrame>
-		<!-- Your health in % -->
-		<HUDFrame name="HealthInfo2" dimensions="center-x:44%; width:90; center-y:45%+2; height:36">
-			<Children>
-				<StillArt id="Black6" dimensions="dock:fill;" style="texture:SoftPanel; region:panel; visible:true"/>
-				<Text id="HPp" dimensions="left:4%; width:92%; top:0%; height:100%" style="font:Bold_19; halign:center; valign:center; clip:true; wrap:false; drop-shadow:true;"/>
-			</Children>
-			<OnMessage bind="OnMessage"/>
-		</HUDFrame>
 		<!-- Ammo: clip on top (white), reserve below (blue), thin bars on the left (clip) and right (reserve) -->
 		<HUDFrame name="AmmoInfo" dimensions="center-x:55%; width:108; center-y:50%; height:62">
 			<Children>
