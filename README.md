@@ -24,6 +24,7 @@ The offline Meldii does not download updates by itself. To update, add the new z
 ## Update log
 
 ```
+V16/1.1 - Moved to GitHub, Meldii update test
 V15 - Add filter option for targets
 V14 - Add Toggle BackGround, Add Elite Rank Level to Target to see
 V13 - Fix the bastion Deployable Shield, now updates when it loses health
