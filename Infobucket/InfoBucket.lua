@@ -407,6 +407,7 @@ InterfaceOptions.AddChoiceEntry({menuId="Target_Font", val="Bold_17", label="Eur
 InterfaceOptions.AddCheckBox({id="TargetBackGround", label="Show background", default=true, subtab = {"Target"}})
 InterfaceOptions.AddCheckBox({id="TargetHide", label="Fade out when there is no target", default=true, subtab = {"Target"}})
 InterfaceOptions.AddSlider({id="TargetDelay", label="Wait before fading", default=1, min = 0, max = 10, inc = 0.5, suffix = "s", subtab = {"Target"}})
+InterfaceOptions.AddSlider({id="TargetHold", label="Keep last target (seconds)", default=3, min = 0, max = 10, inc = 0.5, suffix = "s", subtab = {"Target"}})
 InterfaceOptions.AddCheckBox({id="TargetVehicle", label="Show while in a vehicle", default=false, subtab = {"Target"}})
 InterfaceOptions.AddCheckBox({id="TargetHostile", label="Show hostile targets", default=true, subtab = {"Target"}})
 InterfaceOptions.AddCheckBox({id="TargetNonHostile", label="Show hostile targets you can't damage", default=true, subtab = {"Target"}})
@@ -708,6 +709,10 @@ OnMessageOption.TargetDelay =
 		UI.Target.Delay = message
 		UI.Target.UpdateVisibility()
 end
+OnMessageOption.TargetHold =
+	function (message)
+		TargetHoldSeconds = tonumber(message) or 3
+	end
 OnMessageOption.Target_Font =
 	function (message)
 		UI.Target.Font = message
@@ -1052,7 +1057,25 @@ end
 -- With "Fade out when there is no target" on, it fades out over the delay,
 -- otherwise it hides straight away. It never fades in an empty panel.
 local TargetFrameShown = false
+-- "Keep last target (seconds)" option. 0 = hide right away.
+local TargetHoldSeconds = 3
+-- While holding the last target, the timer below is running.
+local TargetHolding = false
+-- Goes up every time the hold starts or is cancelled, so an old timer can't
+-- hide a target that was picked after it started.
+local TargetHoldToken = 0
+local TargetHoldTimer = nil
+
+function CancelTargetHold()
+	TargetHoldToken = TargetHoldToken + 1
+	TargetHolding = false
+	if TargetHoldTimer ~= nil then
+		TargetHoldTimer:Cancel()
+	end
+end
+
 function HideTargetFrame()
+	CancelTargetHold()
 	LastTargetName = ""
 	LastTargetTitle = ""
 	UI.Target.Name:SetText("")
@@ -1071,6 +1094,66 @@ function HideTargetFrame()
 	TentityId = nil
 end
 
+-- Called when the hold time is over.
+function OnTargetHoldDone(token)
+	if token ~= TargetHoldToken or not TargetHolding then
+		return -- an old timer: a new target came in or the hold was cancelled
+	end
+	TargetHolding = false
+	HideTargetFrame()
+end
+
+-- The target was lost (or has no name). Keep showing the last valid target
+-- for the hold time, then hide it. If nothing is showing, stay hidden.
+function LoseTarget()
+	if TargetHolding then
+		return -- already holding: don't restart or extend the hold
+	end
+	if (TargetFrameShown and TargetHoldSeconds > 0) then
+		TargetHoldToken = TargetHoldToken + 1
+		TargetHolding = true
+		if TargetHoldTimer == nil then
+			TargetHoldTimer = Callback2.Create()
+		end
+		local token = TargetHoldToken
+		TargetHoldTimer:Bind(function () OnTargetHoldDone(token) end)
+		TargetHoldTimer:Schedule(TargetHoldSeconds)
+		-- The held target is no longer the live target.
+		TentityId = nil
+	else
+		HideTargetFrame()
+	end
+end
+
+-- True if the name is missing, empty or only spaces.
+function IsBlankName(name)
+	if name == nil then
+		return true
+	end
+	local text = tostring(name)
+	return string.match(text, "^%s*$") ~= nil
+end
+
+-- Shows a target's health numbers and bar.
+function ShowTargetHealth(Vitals)
+	local ratioT = 0
+	if (Vitals.MaxHealth and Vitals.MaxHealth > 0) then
+		ratioT = Vitals.Health / Vitals.MaxHealth
+	end
+	if ratioT < 0 then ratioT = 0 end
+	UI.Target.HP:SetTextColor(HealthTextColor(ratioT))
+	UI.Target.HPmax:SetTextColor(COLORS.STOCK_BLUE)
+	UI.Target.HP:SetText(ShortNumber(Vitals.Health))
+	UI.Target.HPmax:SetText("/"..ShortNumber(Vitals.MaxHealth))
+	local hpammountp = math.floor(ratioT*100)
+	UI.Target.HPp:SetText((hpammountp).."%")
+	UI.Target.HPp:SetTextColor(HealthTextColor(ratioT))
+	local thpbarcolor = (HealthBarColor(ratioT):toRGB())
+	UI.Target.HPbar:ParamTo("tint", thpbarcolor, 0.5, 0)
+	local fill_pct = math.min(92, math.floor(ratioT*92))
+	UI.Target.HPbar:MaskMoveTo("left:_; width:"..fill_pct.."%", dur or 0, 0, "ease-in")
+end
+
 function OnEntityVitalsChanged(args)
 	if args ~= nil and TentityId ~= nil and (args.entityId) == TentityId then
 		TargetMain(args)
@@ -1086,6 +1169,9 @@ function TargetMain(args)
 	if (args == nil) then
 		-- Called with no data (options screen): re-check the current target, if any.
 		args = {}
+		if TargetHolding then
+			return -- keep showing the held last target
+		end
 		Temp_TentityId = TentityId
 	else
 		Temp_TentityId = args.entityId
@@ -1094,20 +1180,15 @@ function TargetMain(args)
 	if Temp_TentityId then
 		Temp_Target = Game.GetTargetInfo(Temp_TentityId)
 	end
-	local hasValidTarget = Temp_Target and Temp_Target.name and Temp_Target.name ~= "" and Temp_Target.type and not args.no_focus
+	local hasValidTarget = Temp_Target and Temp_Target.type and not args.no_focus and not IsBlankName(Temp_Target.name)
 	if not hasValidTarget then
-		-- No target / lost focus / target gone -- hide the window
-		HideTargetFrame()
+		-- No target / lost focus / target gone / target has no name
+		LoseTarget()
 		return
 	end
 
 	local target = Temp_Target
 	local Vitals = Game.GetTargetVitals(Temp_TentityId)
-	if (Vitals == nil or Vitals.Health == nil or Vitals.Health == 0) then
-		-- No valid vitals / target has no health (dead or despawned) -- hide the window
-		HideTargetFrame()
-		return
-	end
 
 	-- Work out the name colour and whether this kind of target is filtered out.
 	local filtered = false
@@ -1140,18 +1221,29 @@ function TargetMain(args)
 		filtered = (TargetOther == false)
 	end
 	if filtered then
+		-- Filtered-out target types hide as before (no hold).
 		HideTargetFrame()
 		return
 	end
 
+	if (Vitals == nil or Vitals.Health == nil or Vitals.Health <= 0) then
+		-- Target has no health (dead or despawned).
+		if (TargetHolding) then
+			return -- already holding the last target
+		end
+		if (TargetFrameShown and TentityId == Temp_TentityId and Vitals ~= nil and Vitals.Health ~= nil) then
+			-- The target we were showing died: show it at 0 while it is held.
+			ShowTargetHealth(Vitals)
+		end
+		LoseTarget()
+		return
+	end
+
 	-- Valid target with vitals -- show and update
+	CancelTargetHold()
 	TentityId = Temp_TentityId
 	TargetFrameShown = true
 	UI.Target.Frame:SetParam("alpha", 1)
-	local ratioT = 0
-	if (Vitals.MaxHealth and Vitals.MaxHealth > 0) then
-		ratioT = Vitals.Health / Vitals.MaxHealth
-	end
 	local target_level
 	if target.battleframeMaxLevel then
 		target_level = target.elite_level
@@ -1172,17 +1264,7 @@ function TargetMain(args)
 	else
 		UI.Target.Level:SetText("")
 	end
-	UI.Target.HP:SetTextColor(HealthTextColor(ratioT))
-	UI.Target.HPmax:SetTextColor(COLORS.STOCK_BLUE)
-	UI.Target.HP:SetText(ShortNumber(Vitals.Health))
-	UI.Target.HPmax:SetText("/"..ShortNumber(Vitals.MaxHealth))
-	local hpammountp = math.floor(ratioT*100)
-	UI.Target.HPp:SetText((hpammountp).."%")
-	UI.Target.HPp:SetTextColor(HealthTextColor(ratioT))
-	local thpbarcolor = (HealthBarColor(ratioT):toRGB())
-	UI.Target.HPbar:ParamTo("tint", thpbarcolor, 0.5, 0)
-	local fill_pct = math.min(92, math.floor(ratioT*92))
-	UI.Target.HPbar:MaskMoveTo("left:_; width:"..fill_pct.."%", dur or 0, 0, "ease-in")
+	ShowTargetHealth(Vitals)
 end
 
 HP_LERP_BEGIN_BAR = 0.0
