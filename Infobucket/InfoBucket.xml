@@ -53,6 +53,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 		<Event name="ON_WHEEL_EXIT"					bind="OnSquadsEscape"/>
 		<Event name="ON_ENTER_ZONE"					bind="OnSquadsEnterZone"/>
 		<Event name="ON_SQUAD_INVITE_RECEIVED"		bind="OnSquadsInviteReceived"/>
+		<Event name="ON_CHARACTER_INFO_CHANGED"		bind="SquadsOnEntityInfoChanged"/>
 	</Events>
 	<Textures>
 		<Texture name="Plate" src="./textures/EntityPlates.dds" premultiplied="true">

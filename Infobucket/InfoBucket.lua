@@ -2485,6 +2485,9 @@ function SquadsScanNearby()
 			SquadsDebug("scan: available target " .. tostring(id) .. " " .. SquadsDescribe(Game.GetTargetInfo(id)))
 		end
 		SquadsState.Nearby[tostring(id)] = id
+		if SquadsState.Known[tostring(id)] == nil then
+			SquadsCheckEntity(tostring(id), id)
+		end
 	end
 end
 
@@ -3305,9 +3308,32 @@ function SquadsOnEntityAvailable(args)
 	-- keep every entity; the Nearby tab checks later whether it is a real player
 	if args ~= nil and args.entityId ~= nil then
 		SquadsState.Nearby[tostring(args.entityId)] = args.entityId
+		-- Same as the stock nameplates: read the info right when the entity becomes available
+		SquadsCheckEntity(tostring(args.entityId), args.entityId)
 		SquadsDebug("available: " .. tostring(args.entityId) .. " eventType=" .. tostring(args.type) .. " " .. SquadsDescribe(Game.GetTargetInfo(args.entityId)))
 	end
 end
+-- Reads an entity's info now and remembers it if it is a player (like the stock nameplates do on available)
+function SquadsCheckEntity(key, id)
+	local info = Game.GetTargetInfo(id)
+	if info ~= nil and SquadsIsPlayerInfo(info) then
+		SquadsRemember(key, id, info)
+		SquadsDebug("remember: " .. key .. " " .. tostring(info.name))
+	end
+end
+
+-- Info changed (name, frame, level): update the saved info, like the nameplates update their plate
+function SquadsOnEntityInfoChanged(args)
+	if args ~= nil and args.entityId ~= nil then
+		local key = tostring(args.entityId)
+		if SquadsState.Nearby[key] == nil and SquadsState.Known[key] == nil then
+			SquadsState.Nearby[key] = args.entityId
+		end
+		SquadsCheckEntity(key, args.entityId)
+		SquadsDebug("info changed: " .. key .. " " .. SquadsDescribe(Game.GetTargetInfo(args.entityId)))
+	end
+end
+
 function SquadsOnEntityLost(args)
 	if args ~= nil and args.entityId ~= nil then
 		local key = tostring(args.entityId)
