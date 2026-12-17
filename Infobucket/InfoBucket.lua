@@ -1289,8 +1289,8 @@ UI.Thumper =
 	ShowDistance = true,     -- show how far away each thumper is
 	ShowOthers = true,       -- also show other players' thumpers (not just yours and your squad's)
 	MaxShown = 3,
-	FrameHeight = 174,       -- full height of the ThumperInfo frame in the XML
-	RowHeight = 56,          -- height of one thumper row in the XML
+	FrameHeight = 198,       -- full height of the ThumperInfo frame in the XML
+	RowHeight = 64,          -- height of one thumper row in the XML
 	BarWidth = 148,          -- width of the health and capacity bars in pixels
 	ArrowSign = 1,           -- 1 = arrow turns clockwise when the thumper is to the right; flip to -1 if it turns the wrong way
 	LayoutShown = false,     -- true while layout mode is on
@@ -1385,7 +1385,7 @@ function UI.Thumper.ShortName(raw, kind, knownTier)
 	end
 
 	if tier == nil then
-		return who .. " Thumper"   -- unknown tier: keep it short anyway
+		return who .. " Thumper"   -- tier not in the name (other players' thumpers): do not guess
 	end
 	return who .. " " .. tier
 end
