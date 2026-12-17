@@ -3874,7 +3874,8 @@ local Settings = {
 	HideStock = true,        -- hide the stock bottom bar (UBar) and the stock Charge Bar
 	Debug = false,           -- write "[InfoActionBar]" lines to console.log
 	ChargeDisplay = "both",  -- slot 4 charge: "ring", "percent" or "both"
-	ChargeRingColor = {tint = "5AE332", alpha = 1, exposure = 0},  -- slot 4 charge ring color; exposure = brightness (-1..1)
+	ChargeRingColor = {tint = "5AE332", alpha = 1},  -- slot 4 charge ring color (alpha = Color Picker Alpha slider)
+	ChargeRingBrightness = 100,  -- slot 4 charge ring brightness, 25..200%
 }
 
 local KEY_LABELS = {[187] = "=", [189] = "-", [220] = "\\"}
@@ -3970,9 +3971,12 @@ InterfaceOptions.AddChoiceEntry({menuId = "ActionBarChargeDisplay", val = "perce
 InterfaceOptions.AddChoiceEntry({menuId = "ActionBarChargeDisplay", val = "both", label = "Both", subtab = {"Skill Slots"}})
 -- color of the slot 4 charge ring (green by default)
 if InterfaceOptions.AddColorPicker then
-	InterfaceOptions.AddColorPicker({id = "ActionBarChargeRingColor", label = "Charge ring color", default = {tint = "5AE332", alpha = 1, exposure = 0}, subtab = {"Skill Slots"},
-		tooltip = "Color of the slot 4 charge ring while it is charging. When the H.K.M. is full the ring uses a brighter version of this color. The EXPOSURE slider in the color picker makes the ring dimmer (below 0) or brighter (above 0)."})
+	InterfaceOptions.AddColorPicker({id = "ActionBarChargeRingColor", label = "Charge ring color", default = {tint = "5AE332", alpha = 1}, subtab = {"Skill Slots"},
+		tooltip = "Color of the slot 4 charge ring while it is charging. When the H.K.M. is full the ring uses a brighter version of this color. The Alpha slider in the color picker makes the ring see-through."})
 end
+-- brightness of the slot 4 charge ring: below 100% fades it, above 100% makes it glow brighter
+InterfaceOptions.AddSlider({id = "ActionBarChargeRingBrightness", label = "Charge ring brightness", default = Settings.ChargeRingBrightness, min = 25, max = 200, inc = 5, suffix = "%", subtab = {"Skill Slots"},
+	tooltip = "Below 100% the charge ring fades. Above 100% extra copies of the ring are drawn on top so it glows brighter."})
 -- Reset button (made from a tick box, because this client has no option buttons)
 InterfaceOptions.AddCheckBox({id = "ResetActionBarPos", label = "Reset position and scale", default = false, subtab = {"Skill Slots"},
 	tooltip = "Tick this box to put all 5 skill slots back where they started, at 100% size. Click it again to untick it; every click resets."})
@@ -3985,6 +3989,7 @@ local OPTION_NAMES = {
 	ActionBarDebug = "Debug",
 	ActionBarChargeDisplay = "ChargeDisplay",
 	ActionBarChargeRingColor = "ChargeRingColor",
+	ActionBarChargeRingBrightness = "ChargeRingBrightness",
 }
 
 -- ----------------------------------------------------------------------------
@@ -4597,31 +4602,27 @@ local lastSuperLog = nil
 
 -- Slot 4 charge ring: a StillArt showing one frame of chargeCircleSheet.
 -- Frame n (region "c<n>") shows the white chromeCircle ring filled n% clockwise from the top.
-local ensureChargeExposure   -- set further down (adds the EXPOSURE value to an older saved color)
-
 local function hideChargeRing(SLOT)
 	if SLOT.CHARGE_RING then SLOT.CHARGE_RING:Show(false) end
 	for _, b in ipairs(SLOT.CHARGE_BOOST or {}) do if b then b:Show(false) end end
 end
 
--- Brightness and see-through come from the "Charge ring color" picker itself:
--- its popup shows EXPOSURE (-1..1) and ALPHA (0..100%) sliders when the color has those values.
--- exposure 0 = normal. Below 0 = dimmer (the ring's alpha goes down toward 0 at -1).
--- Above 0 = brighter: extra copies of the ring are drawn on top (1 copy up to 0.5, 2 copies up to 1).
+-- Brightness of the slot 4 charge ring.
+-- alpha: the Color Picker's Alpha slider (0..1), times the brightness slider when it is below 100%.
+-- boost: 0 at brightness 100% or less, up to 1 at 200%. Copy 1 fades in from 100% to 150%,
+-- copy 2 from 150% to 200%.
 local function chargeRingBrightness()
 	local c = Settings.ChargeRingColor
-	local exposure, alpha = 0, 1
-	if type(c) == "table" then
-		exposure = tonumber(c.exposure) or 0
-		alpha = tonumber(c.alpha) or 1
-	end
-	if exposure < -1 then exposure = -1 end
-	if exposure > 1 then exposure = 1 end
+	local alpha = 1
+	if type(c) == "table" then alpha = tonumber(c.alpha) or 1 end
 	if alpha < 0 then alpha = 0 end
 	if alpha > 1 then alpha = 1 end
-	if exposure < 0 then alpha = alpha * (1 + exposure) end
+	local bright = tonumber(Settings.ChargeRingBrightness) or 100
+	if bright < 25 then bright = 25 end
+	if bright > 200 then bright = 200 end
+	if bright < 100 then alpha = alpha * bright / 100 end
 	local boost = 0
-	if exposure > 0 then boost = exposure end
+	if bright > 100 then boost = (bright - 100) / 100 end
 	return alpha, boost
 end
 
@@ -4725,7 +4726,7 @@ local function drawChargeRingFrame(SLOT, pct, showRing, full)
 		ring:SetParam("alpha", 1)
 	end
 	ring:Show(true)
-	-- brighter: stack extra copies. Copy 1 fades in from exposure 0 to 0.5, copy 2 from 0.5 to 1.
+	-- brighter: stack extra copies. Copy 1 fades in from brightness 100% to 150%, copy 2 from 150% to 200%.
 	local boosts = SLOT.CHARGE_BOOST or {}
 	for i, b in ipairs(boosts) do
 		if b then
@@ -4927,7 +4928,6 @@ local function onOption(id, value)
 	if OPTION_NAMES[id] then id = OPTION_NAMES[id] end
 	if id == "__LOADED" then
 		debugLog("options loaded")
-		ensureChargeExposure()
 		updateVisibility()
 		rehideStockSoon("options loaded")
 		requestRedraw()
@@ -4954,23 +4954,12 @@ local function onOption(id, value)
 	if id == "ChargeRingColor" then
 		if ready and slots[4] then drawChargeRing() end   -- recolor the ring right away
 	end
+	if id == "ChargeRingBrightness" then
+		Settings.ChargeRingBrightness = tonumber(value) or 100
+		if ready and slots[4] then drawChargeRing() end   -- apply brightness right away
+	end
 end
 
--- A color saved before the brightness tweak has no "exposure" value, and the color
--- picker popup only shows its EXPOSURE slider when the color has one. Add exposure = 0
--- (normal brightness) to the options screen's copy so the slider appears.
-ensureChargeExposure = function()
-	local c = Settings.ChargeRingColor
-	if type(c) == "string" and jsontotable ~= nil then c = jsontotable(c) end
-	if type(c) ~= "table" then c = {tint = "5AE332", alpha = 1} end
-	if c.exposure ~= nil then Settings.ChargeRingColor = c return end
-	local tint = type(c.tint) == "string" and (string.gsub(c.tint, "#", "")) or "5AE332"
-	local alpha = tonumber(c.alpha) or 1
-	c.exposure = 0
-	Settings.ChargeRingColor = c
-	Component.PostMessage(Component.GetInfo() .. ":_Liaison", "SetOption",
-		'{"id":"ActionBarChargeRingColor","value":{"tint":"' .. tint .. '","alpha":' .. tostring(alpha) .. ',"exposure":0}}')
-end
 function ActionBarOnComponentLoad()
 	-- build the 5 slots
 	for index = 1, SLOTS do
@@ -5147,13 +5136,18 @@ end
 -- Put the slot 4 charge ring color back to the default green (used by the
 -- Skill Slots reset box and General "Reset all positions and scales").
 ResetChargeRingColor = function()
-	Settings.ChargeRingColor = {tint = "5AE332", alpha = 1, exposure = 0}
+	Settings.ChargeRingColor = {tint = "5AE332", alpha = 1}
+	Settings.ChargeRingBrightness = 100
 	-- forget the saved color, so it stays green after /reloadui
 	Component.SaveSetting("Option-colorpicker:ActionBarChargeRingColor", nil)
 	Component.SaveSetting("option-colorpicker:ActionBarChargeRingColor", nil)
+	-- brightness back to 100%
+	Component.SaveSetting("Option-slider:ActionBarChargeRingBrightness", nil)
+	Component.SaveSetting("option-slider:ActionBarChargeRingBrightness", nil)
+	Component.PostMessage(Component.GetInfo() .. ":_Liaison", "SetOption", '{"id":"ActionBarChargeRingBrightness","value":100}')
 	-- tell the options screen, so the color picker shows green again too
 	Component.PostMessage(Component.GetInfo() .. ":_Liaison", "SetOption",
-		'{"id":"ActionBarChargeRingColor","value":{"tint":"5AE332","alpha":1,"exposure":0}}')
+		'{"id":"ActionBarChargeRingColor","value":{"tint":"5AE332","alpha":1}}')
 	if ready and slots[4] then drawChargeRing() end
 end
 
