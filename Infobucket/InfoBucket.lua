@@ -392,6 +392,24 @@ InterfaceOptions.AddSlider({id="BackGroundOpacity", label="Background darkness",
 	InterfaceOptions.AddCheckBox({id="ResetAllPos", label="Reset all positions and scales", default=false, subtab = {"General"},
 		tooltip = "Tick this box to put every InfoBucket frame back where it started, at 100% size. Click it again to untick it; every click resets."})
 InterfaceOptions.StopGroup()
+-- Show / Hide Sections: one bordered box in the General tab with a tick box for
+-- every section. Each tick box follows the section's own "Show ..." tick box, both ways.
+InterfaceOptions.StartGroup({label = "Show / Hide Sections", subtab = {"General"}})
+	InterfaceOptions.AddCheckBox({id="GeneralToggleHealth", label="Show health", default=true, subtab = {"General"},
+		tooltip = "Turns the Health section on or off. Same as \"Show health\" in the Health tab."})
+	InterfaceOptions.AddCheckBox({id="GeneralToggleAmmo", label="Show ammo", default=true, subtab = {"General"},
+		tooltip = "Turns the Ammo section on or off. Same as \"Show ammo\" in the Ammo tab."})
+	InterfaceOptions.AddCheckBox({id="GeneralToggleEnergy", label="Show energy", default=true, subtab = {"General"},
+		tooltip = "Turns the Energy section on or off. Same as \"Show energy\" in the Energy tab."})
+	InterfaceOptions.AddCheckBox({id="GeneralToggleTarget", label="Show target info", default=true, subtab = {"General"},
+		tooltip = "Turns the Target section on or off. Same as \"Show target info\" in the Target tab."})
+	InterfaceOptions.AddCheckBox({id="GeneralToggleThumper", label="Show Thumper Monitor", default=true, subtab = {"General"},
+		tooltip = "Turns the Thumper Monitor on or off. Same as \"Show Thumper Monitor\" in the Thumper tab."})
+	InterfaceOptions.AddCheckBox({id="GeneralToggleSquads", label="Show squad", default=true, subtab = {"General"},
+		tooltip = "Turns the Squads section on or off. Same as \"Show squad\" in the Squads tab."})
+	InterfaceOptions.AddCheckBox({id="GeneralToggleSkillSlots", label="Show skill slots", default=true, subtab = {"General"},
+		tooltip = "Turns the Skill Slots on or off. Same as \"Show skill slots\" in the Skill Slots tab."})
+InterfaceOptions.StopGroup()
 end
 --#######################################
 do
@@ -5167,4 +5185,82 @@ OnMessageOption.__DISPLAY = function(message)
 	if ActionBarOldDisplay ~= nil then ActionBarOldDisplay(message) end
 	onOption("__DISPLAY", message)
 end
+end
+
+-- ##########################################################################
+-- Show / Hide Sections in the General tab, and HUD Editor boxes
+-- ##########################################################################
+do
+	-- section id (the section's own "Show ..." tick box) -> tick box in General
+	local SECTION_TOGGLES = {
+		{section = "HealthEnabled", general = "GeneralToggleHealth", frames = {"HealthInfo"}},
+		{section = "AmmoEnabled", general = "GeneralToggleAmmo", frames = {"AmmoInfo"}},
+		{section = "EnergyEnabled", general = "GeneralToggleEnergy", frames = {"EnergyInfo"}},
+		{section = "TargetEnabled", general = "GeneralToggleTarget", frames = {"TargetInfo"}},
+		{section = "ThumperEnabled", general = "GeneralToggleThumper", frames = {"ThumperInfo"}},
+		{section = "SquadsShow", general = "GeneralToggleSquads", frames = {"SquadFrames"}},
+		{section = "ActionBarEnabled", general = "GeneralToggleSkillSlots",
+			frames = {"ActionBarSlot1", "ActionBarSlot2", "ActionBarSlot3", "ActionBarSlot4", "ActionBarSlot5"}},
+	}
+		local sectionState = {}     -- last known on/off value of each section
+	local togglesLoaded = false -- true after all saved options have been sent
+
+	local function toOnOff(value)
+		return value == true or value == "true" or value == 1
+	end
+
+	-- Change another tick box through our own options Liaison. The library only
+	-- acts when the value is different, saves it, and tells us about the change.
+	local function setOptionValue(id, value)
+		local text = "false"
+		if value then text = "true" end
+		Component.PostMessage(Component.GetInfo() .. ":_Liaison", "SetOption",
+			'{"id":"' .. id .. '","value":' .. text .. '}')
+	end
+
+	-- Hide a section's box in the HUD Editor while the section is off.
+	-- This only hides the outline box; the saved position and scale stay as they are.
+	local function updateEditorBoxes(item)
+		local off = not sectionState[item.section]
+		for _, name in ipairs(item.frames) do
+			InterfaceOptions.DisableFrameMobility(name, off)
+		end
+	end
+
+	-- A section's own tick box changed (or was loaded)
+	for _, item in ipairs(SECTION_TOGGLES) do
+		local old = OnMessageOption[item.section]
+		OnMessageOption[item.section] = function(message)
+			if old ~= nil then old(message) end
+			sectionState[item.section] = toOnOff(message)
+			updateEditorBoxes(item)
+			if togglesLoaded then
+				setOptionValue(item.general, sectionState[item.section])
+			end
+		end
+	end
+
+	-- A tick box in General -> Show / Hide Sections changed
+	for _, item in ipairs(SECTION_TOGGLES) do
+		OnMessageOption[item.general] = function(message)
+			-- while loading, the section's own saved value decides, not this copy
+			if not togglesLoaded then return end
+			local want = toOnOff(message)
+			if sectionState[item.section] ~= want then
+				setOptionValue(item.section, want)
+			end
+		end
+	end
+
+	local TogglesOldLoaded = OnMessageOption.__LOADED
+	OnMessageOption.__LOADED = function(message)
+		if TogglesOldLoaded ~= nil then TogglesOldLoaded(message) end
+		togglesLoaded = true
+		-- the section's own saved value is the real one: copy it to the General tick box
+		for _, item in ipairs(SECTION_TOGGLES) do
+			if sectionState[item.section] == nil then sectionState[item.section] = true end
+			updateEditorBoxes(item)
+			setOptionValue(item.general, sectionState[item.section])
+		end
+	end
 end
