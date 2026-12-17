@@ -46,6 +46,8 @@ The **Thumper** tab in the Interface Options has these options:
 
 New in 1.4. The Squads part (merged from the InfoSquads addon) adds squad frames to the HUD and a Squad Menu window.
 
+![InfoBucket 1.4 squad frames on the HUD](screenshots/infobucket-1.4-squads.png)
+
 **Squad frames on the HUD**
 
 - One row per squad member: battleframe icon, leader star, name, voice icon, a slim health bar and the health numbers under the bar.
