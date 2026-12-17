@@ -329,7 +329,7 @@ InterfaceOptions.AddSlider({id="HealthWarnOrange", label="Turn orange below", de
 InterfaceOptions.AddSlider({id="HealthWarnRed", label="Turn red below", default=15, min = 0, max = 100, inc = 5, suffix = "%", subtab = {"Health"}})
 	-- Reset button (made from a tick box, because this client has no option buttons)
 	InterfaceOptions.AddCheckBox({id="ResetHealthPos", label="Reset position and scale", default=false, subtab = {"Health"}, tooltip = "Tick this box to put this frame back where it started, at 100% size. Click it again to untick it; every click resets."})
-InterfaceOptions.StopGroup()
+InterfaceOptions.StopGroup({subtab = {"Health"}})
 --## Ammo
 InterfaceOptions.StartGroup({id="AmmoEnabled", label="Show ammo", checkbox = true, default=true, subtab = {"Ammo"}})
 InterfaceOptions.AddCheckBox({id="AmmoBackGround", label="Show background", default=true, subtab = {"Ammo"}})
@@ -340,7 +340,7 @@ InterfaceOptions.AddSlider({id="AmmoWarnOrange", label="Turn orange below", defa
 InterfaceOptions.AddSlider({id="AmmoWarnRed", label="Turn red below", default=15, min = 0, max = 100, inc = 5, suffix = "%", subtab = {"Ammo"}})
 	-- Reset button (made from a tick box, because this client has no option buttons)
 	InterfaceOptions.AddCheckBox({id="ResetAmmoPos", label="Reset position and scale", default=false, subtab = {"Ammo"}, tooltip = "Tick this box to put this frame back where it started, at 100% size. Click it again to untick it; every click resets."})
-InterfaceOptions.StopGroup()
+InterfaceOptions.StopGroup({subtab = {"Ammo"}})
 --## Energy
 InterfaceOptions.StartGroup({id="EnergyEnabled", label="Show energy", checkbox = true, default=true, subtab = {"Energy"}})
 InterfaceOptions.AddCheckBox({id="EnergyBackGround", label="Show background", default=true, subtab = {"Energy"}})
@@ -349,7 +349,7 @@ InterfaceOptions.AddSlider({id="EnergyDelay", label="Wait before fading", defaul
 InterfaceOptions.AddCheckBox({id="EnergyVehicle", label="Show while in a vehicle", default=true, subtab = {"Energy"}})
 	-- Reset button (made from a tick box, because this client has no option buttons)
 	InterfaceOptions.AddCheckBox({id="ResetEnergyPos", label="Reset position and scale", default=false, subtab = {"Energy"}, tooltip = "Tick this box to put this frame back where it started, at 100% size. Click it again to untick it; every click resets."})
-InterfaceOptions.StopGroup()
+InterfaceOptions.StopGroup({subtab = {"Energy"}})
 --## Target
 InterfaceOptions.StartGroup({id="TargetEnabled", label="Show target info", checkbox = true, default=true, subtab = {"Target"}})
 InterfaceOptions.AddCheckBox({id="TargetBackGround", label="Show background", default=true, subtab = {"Target"}})
@@ -367,7 +367,7 @@ InterfaceOptions.AddCheckBox({id="TargetFriendlyMissionGiver", label="Show frien
 InterfaceOptions.AddCheckBox({id="TargetOther", label="Show other targets", default=true, subtab = {"Target"}})
 	-- Reset button (made from a tick box, because this client has no option buttons)
 	InterfaceOptions.AddCheckBox({id="ResetTargetPos", label="Reset position and scale", default=false, subtab = {"Target"}, tooltip = "Tick this box to put this frame back where it started, at 100% size. Click it again to untick it; every click resets."})
-InterfaceOptions.StopGroup()
+InterfaceOptions.StopGroup({subtab = {"Target"}})
 --## General
 -- Thumper Monitor (1.3)
 InterfaceOptions.StartGroup({id="ThumperEnabled", label="Show Thumper Monitor", checkbox = true, default=true, subtab = {"Thumper"}})
@@ -378,7 +378,7 @@ InterfaceOptions.AddCheckBox({id="ThumperVehicle", label="Show while in a vehicl
 InterfaceOptions.AddSlider({id="ThumperMax", label="Most thumpers to show", default=3, min = 1, max = 3, inc = 1, subtab = {"Thumper"}})
 	-- Reset button (made from a tick box, because this client has no option buttons)
 	InterfaceOptions.AddCheckBox({id="ResetThumperPos", label="Reset position and scale", default=false, subtab = {"Thumper"}, tooltip = "Tick this box to put this frame back where it started, at 100% size. Click it again to untick it; every click resets."})
-InterfaceOptions.StopGroup()
+InterfaceOptions.StopGroup({subtab = {"Thumper"}})
 
 InterfaceOptions.StartGroup({id="ENABLED", label="Enable InfoBucket", checkbox = true, default=true, subtab = {"General"}})
 InterfaceOptions.AddCheckBox({id="ShortNumbers", label="Shorten big numbers (12.3K, 1.2M)", default=true, subtab = {"General"}})
@@ -3316,7 +3316,7 @@ InterfaceOptions.AddCheckBox({ id = "SquadsShowSelf", label = "Show yourself", d
 InterfaceOptions.AddCheckBox({ id = "SquadsHideStock", label = "Hide stock squad frame", default = true, subtab = {"Squads"}})
 	-- Reset button (made from a tick box, because this client has no option buttons)
 	InterfaceOptions.AddCheckBox({id="ResetSquadsPos", label="Reset position and scale", default=false, subtab = {"Squads"}, tooltip = "Tick this box to put this frame back where it started, at 100% size. Click it again to untick it; every click resets."})
-InterfaceOptions.StopGroup()
+InterfaceOptions.StopGroup({subtab = {"Squads"}})
 InterfaceOptions.AddCheckBox({ id = "SquadsAutoAccept", label = "Auto Accept squad invites (only while not in a squad)", default = false, subtab = {"Squads"}})
 InterfaceOptions.AddCheckBox({ id = "SquadsAutoDecline", label = "Auto Decline squad invites", default = false, subtab = {"Squads"}})
 InterfaceOptions.AddCheckBox({ id = "SquadsAllowFriends", label = "Allow friends' invites (Auto Decline never declines friends)", default = true, subtab = {"Squads"}})
@@ -3998,7 +3998,7 @@ InterfaceOptions.AddSlider({id = "ActionBarChargeRingBrightness", label = "Charg
 -- Reset button (made from a tick box, because this client has no option buttons)
 InterfaceOptions.AddCheckBox({id = "ResetActionBarPos", label = "Reset position and scale", default = false, subtab = {"Skill Slots"},
 	tooltip = "Tick this box to put all 5 skill slots back where they started, at 100% size. Click it again to untick it; every click resets."})
-InterfaceOptions.StopGroup()
+InterfaceOptions.StopGroup({subtab = {"Skill Slots"}})
 
 -- Option ids in InfoBucket -> the names the InfoActionBar code uses
 local OPTION_NAMES = {
@@ -5193,14 +5193,16 @@ end
 do
 	-- section id (the section's own "Show ..." tick box) -> tick box in General
 	local SECTION_TOGGLES = {
-		{section = "HealthEnabled", general = "GeneralToggleHealth", frames = {"HealthInfo"}},
-		{section = "AmmoEnabled", general = "GeneralToggleAmmo", frames = {"AmmoInfo"}},
-		{section = "EnergyEnabled", general = "GeneralToggleEnergy", frames = {"EnergyInfo"}},
-		{section = "TargetEnabled", general = "GeneralToggleTarget", frames = {"TargetInfo"}},
-		{section = "ThumperEnabled", general = "GeneralToggleThumper", frames = {"ThumperInfo"}},
-		{section = "SquadsShow", general = "GeneralToggleSquads", frames = {"SquadFrames"}},
+		{section = "HealthEnabled", general = "GeneralToggleHealth", frames = {UI.Health.Frame}},
+		{section = "AmmoEnabled", general = "GeneralToggleAmmo", frames = {UI.Ammo.Frame}},
+		{section = "EnergyEnabled", general = "GeneralToggleEnergy", frames = {UI.Energy.Frame}},
+		{section = "TargetEnabled", general = "GeneralToggleTarget", frames = {UI.Target.Frame}},
+		{section = "ThumperEnabled", general = "GeneralToggleThumper", frames = {Component.GetFrame("ThumperInfo")}},
+		{section = "SquadsShow", general = "GeneralToggleSquads", frames = {Component.GetFrame("SquadFrames")}},
 		{section = "ActionBarEnabled", general = "GeneralToggleSkillSlots",
-			frames = {"ActionBarSlot1", "ActionBarSlot2", "ActionBarSlot3", "ActionBarSlot4", "ActionBarSlot5"}},
+			frames = {Component.GetFrame("ActionBarSlot1"), Component.GetFrame("ActionBarSlot2"),
+				Component.GetFrame("ActionBarSlot3"), Component.GetFrame("ActionBarSlot4"),
+				Component.GetFrame("ActionBarSlot5")}},
 	}
 		local sectionState = {}     -- last known on/off value of each section
 	local togglesLoaded = false -- true after all saved options have been sent
@@ -5222,15 +5224,22 @@ do
 	-- This only hides the outline box; the saved position and scale stay as they are.
 	local function updateEditorBoxes(item)
 		local off = not sectionState[item.section]
-		for _, name in ipairs(item.frames) do
-			InterfaceOptions.DisableFrameMobility(name, off)
+		for _, frame in ipairs(item.frames) do
+			-- pass the frame itself (not its name): the library looks the box up
+			-- by the frame, the same way it was added
+			if frame ~= nil then
+				InterfaceOptions.DisableFrameMobility(frame, off)
+			end
 		end
 	end
+
+	-- the section handlers, so a General tick box can run them directly
+	local sectionHandler = {}
 
 	-- A section's own tick box changed (or was loaded)
 	for _, item in ipairs(SECTION_TOGGLES) do
 		local old = OnMessageOption[item.section]
-		OnMessageOption[item.section] = function(message)
+		local handler = function(message)
 			if old ~= nil then old(message) end
 			sectionState[item.section] = toOnOff(message)
 			updateEditorBoxes(item)
@@ -5238,6 +5247,8 @@ do
 				setOptionValue(item.general, sectionState[item.section])
 			end
 		end
+		sectionHandler[item.section] = handler
+		OnMessageOption[item.section] = handler
 	end
 
 	-- A tick box in General -> Show / Hide Sections changed
@@ -5247,6 +5258,9 @@ do
 			if not togglesLoaded then return end
 			local want = toOnOff(message)
 			if sectionState[item.section] ~= want then
+				-- turn the section on/off right away (show/hide + HUD Editor box)
+				sectionHandler[item.section](want)
+				-- and save it as the section's own setting, so it stays after /reloadui
 				setOptionValue(item.section, want)
 			end
 		end
