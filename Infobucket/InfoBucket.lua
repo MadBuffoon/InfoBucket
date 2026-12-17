@@ -391,7 +391,7 @@ InterfaceOptions.AddSlider({id="BackGroundOpacity", label="Background darkness",
 	-- Reset button (made from a tick box, because this client has no option buttons)
 	InterfaceOptions.AddCheckBox({id="ResetAllPos", label="Reset all positions and scales", default=false, subtab = {"General"},
 		tooltip = "Tick this box to put every InfoBucket frame back where it started, at 100% size. Click it again to untick it; every click resets."})
-InterfaceOptions.StopGroup()
+InterfaceOptions.StopGroup({subtab = {"General"}})
 -- Show / Hide Sections: one bordered box in the General tab with a tick box for
 -- every section. Each tick box follows the section's own "Show ..." tick box, both ways.
 InterfaceOptions.StartGroup({label = "Show / Hide Sections", subtab = {"General"}})
@@ -409,7 +409,7 @@ InterfaceOptions.StartGroup({label = "Show / Hide Sections", subtab = {"General"
 		tooltip = "Turns the Squads section on or off. Same as \"Show squad\" in the Squads tab."})
 	InterfaceOptions.AddCheckBox({id="GeneralToggleSkillSlots", label="Show skill slots", default=true, subtab = {"General"},
 		tooltip = "Turns the Skill Slots on or off. Same as \"Show skill slots\" in the Skill Slots tab."})
-InterfaceOptions.StopGroup()
+InterfaceOptions.StopGroup({subtab = {"General"}})
 end
 --#######################################
 do
