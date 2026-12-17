@@ -278,6 +278,9 @@ function ApplyBackgroundOpacity(percent)
 	UI.Energy.Black5:SetParam("alpha", alpha)
 	UI.Target.Black3:SetParam("alpha", alpha)
 	UI.Target.Black4:SetParam("alpha", alpha)
+	if UI.Thumper ~= nil and UI.Thumper.Black12 ~= nil then
+		UI.Thumper.Black12:SetParam("alpha", alpha)
+	end
 end
 	
 
@@ -356,6 +359,15 @@ InterfaceOptions.AddCheckBox({id="TargetFriendlyMissionGiver", label="Show frien
 InterfaceOptions.AddCheckBox({id="TargetOther", label="Show other targets", default=true, subtab = {"Target"}})
 InterfaceOptions.StopGroup()
 --## General
+-- Thumper Monitor (1.3)
+InterfaceOptions.StartGroup({id="ThumperEnabled", label="Show Thumper Monitor", checkbox = true, default=true, subtab = {"Thumper"}})
+InterfaceOptions.AddCheckBox({id="ThumperBackGround", label="Show background", default=true, subtab = {"Thumper"}})
+InterfaceOptions.AddCheckBox({id="ThumperDistance", label="Show distance", default=true, subtab = {"Thumper"}})
+InterfaceOptions.AddCheckBox({id="ThumperOthers", label="Show other players' thumpers", default=true, subtab = {"Thumper"}})
+InterfaceOptions.AddCheckBox({id="ThumperVehicle", label="Show while in a vehicle", default=true, subtab = {"Thumper"}})
+InterfaceOptions.AddSlider({id="ThumperMax", label="Most thumpers to show", default=3, min = 1, max = 3, inc = 1, subtab = {"Thumper"}})
+InterfaceOptions.StopGroup()
+
 InterfaceOptions.StartGroup({id="ENABLED", label="Enable InfoBucket", checkbox = true, default=true, subtab = {"General"}})
 InterfaceOptions.AddCheckBox({id="ShortNumbers", label="Shorten big numbers (12.3K, 1.2M)", default=true, subtab = {"General"}})
 InterfaceOptions.AddSlider({id="BackGroundOpacity", label="Background darkness", default=100, min = 10, max = 100, inc = 5, suffix = "%", subtab = {"General"}})
@@ -365,6 +377,10 @@ end
 do
 function OnComponentLoad() --Starter
 	-- Start with target window hidden (no target yet)
+	-- Thumper Monitor starts hidden until a thumper is nearby
+	if Component.GetFrame("ThumperInfo") then
+		Component.GetFrame("ThumperInfo"):Hide()
+	end
 	if UI.Target and UI.Target.Frame then
 		UI.Target.Frame:SetParam("alpha", 0)
 	end
@@ -463,6 +479,9 @@ UI.General.UpdateVisibility =
 		UI.Health.UpdateVisibility()
 		UI.Energy.UpdateVisibility()
 		UI.Target.UpdateVisibility()
+		if UI.Thumper ~= nil then
+			UI.Thumper.UpdateVisibility()
+		end
 	end
 
 --############ Inputs ####################################################
@@ -691,6 +710,43 @@ OnMessageOption.__DISPLAY =
 		TargetMain()
 	end
 
+-- Thumper Monitor (1.3) options
+OnMessageOption.ThumperEnabled =
+	function (message)
+		UI.Thumper.Info.Enabled = (message == true)
+		UI.Thumper.Refresh()
+	end
+
+OnMessageOption.ThumperBackGround =
+	function (message)
+		UI.Thumper.ShowBackground = (message == true)
+		UI.Thumper.UpdateVisibility()
+	end
+
+OnMessageOption.ThumperDistance =
+	function (message)
+		UI.Thumper.ShowDistance = (message == true)
+		UI.Thumper.Refresh()
+	end
+
+OnMessageOption.ThumperOthers =
+	function (message)
+		UI.Thumper.ShowOthers = (message == true)
+		UI.Thumper.Refresh()
+	end
+
+OnMessageOption.ThumperVehicle =
+	function (message)
+		UI.Thumper.Info.ShowInVehicle = (message == true)
+		UI.Thumper.UpdateVisibility()
+	end
+
+OnMessageOption.ThumperMax =
+	function (message)
+		UI.Thumper.MaxShown = math.max(1, math.min(3, tonumber(message) or 3))
+		UI.Thumper.Refresh()
+	end
+
 OnMessageOption.__LOADED =
 	function (message)
 		--Component.GenerateEvent("MY_CHAT_MESSAGE", {channel="system", text="miniBAR loaded."})
@@ -715,6 +771,7 @@ function OnPlayerReady(args)
 		UI.General.InterfaceShow = false
 		UI.General.UpdateVisibility()
 	end
+	UI.Thumper.Scan()
 end
 
 function MyHudShow(args)
@@ -1197,7 +1254,390 @@ function SetOptionsAvailability() --This is used for a sort of main override.
 
 	InterfaceOptions.DisableFrameMobility(UI.Target.Frame, not UI.Target.Enabled)
 
+	InterfaceOptions.DisableFrameMobility(Component.GetFrame("ThumperInfo"), not UI.Thumper.Info.Enabled)
+
 end
 
 
 
+
+
+--------------------------------------------------------------------------------
+-- Thumper Monitor (added in 1.3)
+-- Shows a small panel for the thumpers that are near you.
+-- For each thumper it shows: name (and who owns it), distance, health %,
+-- capacity % and what it is doing (landing, thumping, packing up, leaving).
+-- The panel is hidden when there is no thumper nearby.
+--
+-- How the game tells us about thumpers (same way the stock Activity Tracker
+-- and the stock thumper SIN card do it):
+--   * Thumpers are entities of type "resourcenode".
+--   * ON_UI_ENTITY_AVAILABLE / ON_UI_ENTITY_LOST tell us when one comes into
+--     range or goes out of range.
+--   * ON_RESOURCENODE_VITALS_CHANGED / _STATUS_CHANGED / _INFO_CHANGED tell us
+--     when a thumper's health, progress or name/owner changed.
+--   * Game.GetTargetInfo(id)   -> thumper_name, ownerId, hostile, damageable
+--   * Game.GetTargetVitals(id) -> health_pct (0 to 1)
+--   * Game.GetTargetStatus(id) -> state, progress (0 to 1), durationSec
+--   * Game.GetTargetBounds(id) and Player.GetPosition() -> distance
+--------------------------------------------------------------------------------
+
+UI.Thumper =
+{
+	Info = { Enabled = true, Movable = true },
+	ShowBackground = true,   -- soft black panel behind the text
+	ShowDistance = true,     -- show how far away each thumper is
+	ShowOthers = true,       -- also show other players' thumpers (not just yours and your squad's)
+	MaxShown = 3,
+	FrameHeight = 126,       -- full height of the ThumperInfo frame in the XML
+	RowHeight = 40,          -- height of one thumper row in the XML
+	LayoutShown = false,     -- true while layout mode is on
+	List = {},               -- thumper id -> { id = ..., seen = ... } for every thumper in range
+	Timer = nil              -- refreshes the panel about once a second
+}
+local NextThumperNumber = 0
+
+-- Which kind of thumper is this?
+-- "mine", "squad", "hostile" or "other" (another player's thumper)
+function UI.Thumper.GetKind(info)
+	if info.hostile or info.damageable then
+		return "hostile"
+	end
+	if info.ownerId ~= nil then
+		if info.ownerId == Player.GetTargetId() then
+			return "mine"
+		end
+		local roster = Squad.GetRoster()
+		if roster ~= nil and roster.members ~= nil then
+			for _, member in pairs(roster.members) do
+				if member.entityId == info.ownerId then
+					return "squad"
+				end
+			end
+		end
+	end
+	return "other"
+end
+
+-- Distance from you to the thumper, in metres (nil if it cannot be worked out)
+function UI.Thumper.GetDistance(id)
+	-- Both of these give a position table with x, y and z (same as the stock EntityPlates)
+	local me = Player.GetPosition()
+	local at = Game.GetTargetBounds(id)
+	if me == nil or at == nil or me.x == nil or at.x == nil then
+		return nil
+	end
+	local dx, dy, dz = me.x - at.x, me.y - at.y, me.z - at.z
+	return math.sqrt(dx * dx + dy * dy + dz * dz)
+end
+
+-- Seconds left -> "3:05"
+function UI.Thumper.FormatTime(seconds)
+	seconds = math.max(0, math.floor(seconds + 0.5))
+	return string.format("%d:%02d", math.floor(seconds / 60), seconds % 60)
+end
+
+-- Looks at one thumper and collects everything the panel needs.
+-- Returns nil if the thumper is gone or is not one we want to show.
+function UI.Thumper.Read(entry)
+	local info = Game.GetTargetInfo(entry.id)
+	if info == nil then
+		return nil
+	end
+	local kind = UI.Thumper.GetKind(info)
+	if kind == "other" and not UI.Thumper.ShowOthers then
+		return nil
+	end
+
+	local data = { id = entry.id, seen = entry.seen, kind = kind }
+
+	-- Name: the thumper's name, plus who it belongs to
+	local name = info.thumper_name
+	if name == nil or name == "" then
+		name = "Thumper"
+	end
+	if kind == "mine" then
+		name = name .. " (You)"
+	elseif info.ownerId ~= nil then
+		local owner = Game.GetTargetInfo(info.ownerId)
+		if owner ~= nil and owner.name ~= nil and owner.name ~= "" then
+			name = name .. " (" .. owner.name .. ")"
+		end
+	end
+	if kind == "hostile" then
+		name = "Hostile " .. name
+	end
+	data.name = name
+
+	-- Health (a percentage, the game does not give the real numbers)
+	local vitals = Game.GetTargetVitals(entry.id)
+	if vitals ~= nil then
+		data.health = vitals.health_pct
+	end
+
+	-- State, capacity and time left
+	local status = Game.GetTargetStatus(entry.id)
+	if status ~= nil then
+		data.state = status.state
+		data.capacity = status.progress
+		data.seconds = status.durationSec
+	end
+
+	data.distance = UI.Thumper.GetDistance(entry.id)
+	return data
+end
+
+-- Shows or hides the bits of one row
+function UI.Thumper.ShowRow(comp, n, show, showBars)
+	local ids = { "ThumperName", "ThumperDist", "ThumperHpText", "ThumperCapText" }
+	for _, base in ipairs(ids) do
+		Component.GetWidget(base .. n):Show(show)
+	end
+	local bars = { "ThumperHpTrack", "ThumperHpBar", "ThumperCapTrack", "ThumperCapBar" }
+	for _, base in ipairs(bars) do
+		Component.GetWidget(base .. n):Show(show and showBars)
+	end
+end
+
+-- Fills in one row with the data of one thumper
+function UI.Thumper.FillRow(comp, n, d)
+	-- Name colour shows whose thumper it is
+	local nameColour = COLORS.STOCK_GREEN
+	if d.kind == "squad" then
+		nameColour = COLORS.STOCK_BLUE
+	elseif d.kind == "other" then
+		nameColour = COLORS.GREY
+	elseif d.kind == "hostile" then
+		nameColour = COLORS.LOW_RED
+	end
+	local nameLabel = Component.GetWidget("ThumperName" .. n)
+	nameLabel:SetText(d.name)
+	nameLabel:SetTextColor(nameColour:toRGB())
+
+	-- Distance on the right of the name
+	local distLabel = Component.GetWidget("ThumperDist" .. n)
+	if UI.Thumper.ShowDistance and d.distance ~= nil then
+		distLabel:SetText(math.floor(d.distance + 0.5) .. "m")
+	else
+		distLabel:SetText("")
+	end
+
+	-- Health bar and %
+	local hp = math.max(0, math.min(1, d.health or 0))
+	local hpColour = HealthTextColor(hp)
+	Component.GetWidget("ThumperHpBar" .. n):SetMaskDims("left:5%; width:" .. (hp * 64) .. "%")
+	Component.GetWidget("ThumperHpBar" .. n):SetParam("tint", hpColour:toRGB())
+	local hpText = Component.GetWidget("ThumperHpText" .. n)
+	hpText:SetText(math.floor(hp * 100 + 0.5) .. "%")
+	hpText:SetTextColor(hpColour:toRGB())
+
+	-- Capacity bar and % (or the state, if it is not thumping yet / any more)
+	local cap = math.max(0, math.min(1, d.capacity or 0))
+	Component.GetWidget("ThumperCapBar" .. n):SetMaskDims("left:5%; width:" .. (cap * 64) .. "%")
+	local capText = Component.GetWidget("ThumperCapText" .. n)
+	local time = ""
+	if d.seconds ~= nil and d.seconds > 0 then
+		time = " " .. UI.Thumper.FormatTime(d.seconds)
+	end
+	if d.state == "incoming" then
+		capText:SetText("Landing" .. time)
+	elseif d.state == "closing" then
+		capText:SetText("Packing" .. time)
+	elseif d.state == "leaving" then
+		capText:SetText("Leaving" .. time)
+	else
+		capText:SetText(math.floor(cap * 100 + 0.5) .. "%" .. time)
+	end
+end
+
+-- In layout mode, show example thumpers so the panel can be found and moved
+function UI.Thumper.PreviewRows()
+	return {
+		{ name = "Thumper (You)", kind = "mine", health = 0.82, capacity = 0.45, state = "thumping", seconds = 125, distance = 35 },
+		{ name = "Thumper (Squadmate)", kind = "squad", health = 0.40, capacity = 0.70, state = "thumping", seconds = 60, distance = 120 },
+		{ name = "Thumper", kind = "other", health = 1.0, capacity = 0, state = "incoming", seconds = 20, distance = 300 }
+	}
+end
+
+-- Redraws the whole panel and hides it when there is nothing to show
+function UI.Thumper.Refresh()
+	local comp = Component.GetFrame("ThumperInfo")
+	if comp == nil then
+		return
+	end
+
+	-- Build the list of thumpers to show, closest first
+	local rows = {}
+	if UI.Thumper.LayoutShown then
+		rows = UI.Thumper.PreviewRows()
+	else
+		for id, entry in pairs(UI.Thumper.List) do
+			local d = UI.Thumper.Read(entry)
+			if d ~= nil then
+				table.insert(rows, d)
+			elseif Game.GetTargetInfo(id) == nil then
+				UI.Thumper.List[id] = nil   -- it is gone
+			end
+		end
+		table.sort(rows, function (a, b)
+			if a.distance ~= nil and b.distance ~= nil and a.distance ~= b.distance then
+				return a.distance < b.distance
+			end
+			return a.seen < b.seen
+		end)
+	end
+
+	local count = math.min(#rows, UI.Thumper.MaxShown)
+	if UI.Thumper.LayoutShown then
+		count = 1   -- one example row is enough to find and move the panel
+	end
+	for n = 1, 3 do   -- always clear the rows that are not used
+		if n <= count then
+			UI.Thumper.FillRow(comp, n, rows[n])
+			UI.Thumper.ShowRow(comp, n, true, true)
+		else
+			UI.Thumper.ShowRow(comp, n, false, false)
+		end
+	end
+
+	-- Make the panel only as tall as the rows it shows
+	local height = UI.Thumper.FrameHeight
+	if count > 0 then
+		height = count * UI.Thumper.RowHeight + 6
+	end
+	comp:SetDims("height:" .. height)
+
+	UI.Thumper.UpdateVisibility()
+end
+
+-- Same rules as the other InfoBucket panels, plus: hidden when no thumper is nearby
+function UI.Thumper.UpdateVisibility()
+	local comp = Component.GetFrame("ThumperInfo")
+	if comp == nil then
+		return
+	end
+	local anyNearby = false
+	for id, entry in pairs(UI.Thumper.List) do
+		if UI.Thumper.Read(entry) ~= nil then
+			anyNearby = true
+		end
+	end
+	local show = UI.General.Enabled
+		
+			and UI.Thumper.Info.Enabled
+		and not (UI.Player.IsInVehicle and not UI.Thumper.Info.ShowInVehicle)
+		and UI.General.HudShow
+		and not UI.General.InterfaceShow
+	Component.GetWidget("Black12"):Show(UI.Thumper.ShowBackground and (show or UI.Thumper.LayoutShown))
+	if UI.Thumper.LayoutShown then
+		comp:Show(UI.Thumper.Info.Enabled)   -- show it so it can be moved
+		return
+	end
+	comp:Show(show and anyNearby)
+end
+
+-- Starts the once-a-second refresh while there are thumpers around
+function UI.Thumper.StartTimer()
+	if UI.Thumper.Timer == nil then
+		UI.Thumper.Timer = Callback2.Create()
+	end
+	UI.Thumper.Timer:Cancel()
+	UI.Thumper.Timer:Bind(UI.Thumper.Tick)
+	UI.Thumper.Timer:Schedule(1)
+end
+
+function UI.Thumper.Tick()
+	UI.Thumper.Refresh()
+	if next(UI.Thumper.List) ~= nil then
+		UI.Thumper.StartTimer()
+	end
+end
+
+-- Remember a thumper if it really is one
+function UI.Thumper.Add(id)
+	if id == nil or UI.Thumper.List[id] ~= nil then
+		return
+	end
+	local info = Game.GetTargetInfo(id)
+	if info == nil then
+		return
+	end
+	NextThumperNumber = NextThumperNumber + 1
+	UI.Thumper.List[id] = { id = id, seen = NextThumperNumber }
+	UI.Thumper.Refresh()
+	UI.Thumper.StartTimer()
+end
+
+-- Look through everything around us for thumpers (used on login and /reloadui)
+function UI.Thumper.Scan()
+	local targets = Game.GetAvailableTargets()
+	if targets == nil then
+		return
+	end
+	for _, id in pairs(targets) do
+		local info = Game.GetTargetInfo(id)
+		if info ~= nil and info.thumper_name ~= nil then
+			UI.Thumper.Add(id)
+		end
+	end
+	UI.Thumper.Refresh()
+end
+
+--------------------------------------------------------------------------------
+-- Thumper events (bound in InfoBucket.xml)
+--------------------------------------------------------------------------------
+
+function OnThumperAvailable(args)
+	if args ~= nil and args.type == "resourcenode" then
+		UI.Thumper.Add(args.entityId)
+	end
+end
+
+function OnThumperLost(args)
+	if args ~= nil and args.type == "resourcenode" then
+		UI.Thumper.List[args.entityId] = nil
+		UI.Thumper.Refresh()
+	end
+end
+
+function OnThumperVitalsChanged(args)
+	UI.Thumper.Refresh()
+end
+
+function OnThumperStatusChanged(args)
+	UI.Thumper.Refresh()
+end
+
+function OnThumperInfoChanged(args)
+	UI.Thumper.Refresh()
+end
+
+-- Squad changed: a thumper may now count as a squad thumper
+function OnThumperSquadUpdate(args)
+	UI.Thumper.Refresh()
+end
+
+-- The Thumper Monitor panel can be moved and resized in layout mode
+InterfaceOptions.AddMovableFrame({
+	frame = Component.GetFrame("ThumperInfo"),
+	label = "Thumper Monitor",
+	scalable = true,
+})
+
+-- While the interface options are open, show an example thumper so the panel
+-- can be found and moved even when no thumper is nearby.
+local ThumperOldDisplay = OnMessageOption.__DISPLAY
+OnMessageOption.__DISPLAY =
+	function (message)
+		ThumperOldDisplay(message)
+		UI.Thumper.LayoutShown = (message == true)
+		UI.Thumper.Refresh()
+	end
+
+local ThumperOldLoaded = OnMessageOption.__LOADED
+OnMessageOption.__LOADED =
+	function (message)
+		ThumperOldLoaded(message)
+		UI.Thumper.Black12 = Component.GetWidget("Black12")
+		UI.Thumper.Refresh()
+	end
