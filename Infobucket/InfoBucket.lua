@@ -2551,7 +2551,10 @@ end
 
 -- Nearby players, nearest first. Each: { name, battleframe, level, distance, inSquad }
 -- A real player: a character that is not an NPC, not a deployable, and whose
--- name has no "|" (NPCs and objects like "3|Sunken Harbor|A45 ~" use that).
+-- name has no "|" (objects like "3|Sunken Harbor|A45 ~" use that).
+-- Wildlife (Aranha, Culex, Hisser, Chosen Drone, Skiver...) report isNpc=false,
+-- but they never have a battleframe, while every real player has one.
+-- So a player must also have a battleframe.
 function SquadsIsPlayerInfo(info)
 	if info == nil or info.type ~= "character" or info.name == nil then
 		return false
@@ -2562,7 +2565,15 @@ function SquadsIsPlayerInfo(info)
 	if string.find(info.name, "|", 1, true) ~= nil then
 		return false
 	end
+	if info.battleframe == nil or info.battleframe == "" then
+		return false
+	end
 	return true
+end
+
+-- Same check for a remembered player, used when the game no longer gives its info
+local function SquadsKnownIsPlayer(k)
+	return k ~= nil and k.battleframe ~= nil and k.battleframe ~= ""
 end
 
 -- Level shown in the Nearby tab: the effective level if the game gives one,
@@ -2652,21 +2663,26 @@ function SquadsGetNearbyPlayers()
 		local info = Game.GetTargetInfo(id)
 		local k = SquadsState.Known[key]
 		local lost = (SquadsState.Nearby[key] == nil)
-		if info ~= nil and not lost then
+		if info ~= nil then
+			-- info can be read (also for some "lost" entities): trust it
 			if SquadsIsPlayerInfo(info) then
 				SquadsRemember(key, id, info)
 				k = SquadsState.Known[key]
 			else
-				-- readable, but not a player (NPC, deployable, object)
+				-- readable, but not a player (NPC, wildlife, deployable, object)
 				if k ~= nil then
 					SquadsDebug("filter: " .. key .. " no longer a player: " .. SquadsDescribe(info))
 				end
 				SquadsState.Known[key] = nil
 				k = nil
 			end
-		elseif info ~= nil and lost and SquadsIsPlayerInfo(info) then
-			SquadsRemember(key, id, info)
-			k = SquadsState.Known[key]
+		elseif not SquadsKnownIsPlayer(k) then
+			-- info can't be read and the saved entry is not a known player: drop it
+			if k ~= nil then
+				SquadsDebug("filter: " .. key .. " remembered without a battleframe: " .. tostring(k.name))
+			end
+			SquadsState.Known[key] = nil
+			k = nil
 		end
 
 		if k ~= nil then
