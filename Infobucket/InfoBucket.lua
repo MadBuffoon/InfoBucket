@@ -1289,8 +1289,10 @@ UI.Thumper =
 	ShowDistance = true,     -- show how far away each thumper is
 	ShowOthers = true,       -- also show other players' thumpers (not just yours and your squad's)
 	MaxShown = 3,
-	FrameHeight = 126,       -- full height of the ThumperInfo frame in the XML
-	RowHeight = 40,          -- height of one thumper row in the XML
+	FrameHeight = 174,       -- full height of the ThumperInfo frame in the XML
+	RowHeight = 56,          -- height of one thumper row in the XML
+	BarWidth = 176,          -- width of the health and capacity bars in pixels
+	ArrowSign = -1,          -- -1 = positive rotation turns counter-clockwise; flip to 1 if the arrow turns the wrong way
 	LayoutShown = false,     -- true while layout mode is on
 	List = {},               -- thumper id -> { id = ..., seen = ... } for every thumper in range
 	Timer = nil              -- refreshes the panel about once a second
@@ -1331,6 +1333,71 @@ function UI.Thumper.GetDistance(id)
 	return math.sqrt(dx * dx + dy * dy + dz * dz)
 end
 
+-- Short name for a thumper, like "Personal T2" or "Squad Stock".
+-- The game's thumper names look like "Stock Squad Thumper", "Squad Thumper II",
+-- "Personal Thumper III" or (on this server) "MEDIUM Squad Thumper".
+-- Tier: Stock = the free default thumper. I / Small = T1, II / Medium = T2, III / Large = T3.
+-- Who:  "Squad" if the name says squad, or if it belongs to a squadmate.
+--       "Personal" if it is my own (personal) thumper.
+--       "Other" for another player's thumper, "Hostile" for one we can attack.
+function UI.Thumper.ShortName(raw, kind)
+	local s = string.lower(raw or "")
+	-- pad with spaces so we can look for whole words
+	local w = " " .. string.gsub(s, "[^%a%d]", " ") .. " "
+
+	local tier = nil
+	if string.find(w, " stock ", 1, true) then
+		tier = "Stock"
+	elseif string.find(w, " iii ", 1, true) or string.find(w, " large ", 1, true) then
+		tier = "T3"
+	elseif string.find(w, " ii ", 1, true) or string.find(w, " medium ", 1, true) then
+		tier = "T2"
+	elseif string.find(w, " i ", 1, true) or string.find(w, " small ", 1, true) then
+		tier = "T1"
+	end
+
+	local who
+	if kind == "hostile" then
+		who = "Hostile"
+	elseif kind == "other" then
+		who = "Other"
+	elseif kind == "squad" or string.find(w, " squad ", 1, true) then
+		who = "Squad"
+	else
+		who = "Personal"
+	end
+
+	if tier == nil then
+		return who .. " Thumper"   -- unknown tier: keep it short anyway
+	end
+	return who .. " " .. tier
+end
+
+-- Which way is the thumper, compared with where we are looking?
+-- Returns degrees: 0 = straight ahead, 90 = to the right, 180 = behind, -90 = to the left.
+-- Player.GetAim() gives the aim direction (yaw) in radians, the same value the stock
+-- resource scan and world map use. Yaw 0 looks along +Y, and turning right increases it.
+function UI.Thumper.GetRelativeAngle(id)
+	local me = Player.GetPosition()
+	local at = Game.GetTargetBounds(id)
+	if me == nil or at == nil or me.x == nil or at.x == nil then
+		return nil
+	end
+	local pitch, yaw = Player.GetAim()
+	if yaw == nil then
+		return nil
+	end
+	local bearing = math.atan2(at.x - me.x, at.y - me.y)
+	local rel = bearing - yaw
+	local deg = rel * 180 / math.pi
+	-- bring it into -180 .. 180
+	deg = math.fmod(deg + 180, 360)
+	if deg < 0 then
+		deg = deg + 360
+	end
+	return deg - 180
+end
+
 -- Seconds left -> "3:05"
 function UI.Thumper.FormatTime(seconds)
 	seconds = math.max(0, math.floor(seconds + 0.5))
@@ -1351,23 +1418,8 @@ function UI.Thumper.Read(entry)
 
 	local data = { id = entry.id, seen = entry.seen, kind = kind }
 
-	-- Name: the thumper's name, plus who it belongs to
-	local name = info.thumper_name
-	if name == nil or name == "" then
-		name = "Thumper"
-	end
-	if kind == "mine" then
-		name = name .. " (You)"
-	elseif info.ownerId ~= nil then
-		local owner = Game.GetTargetInfo(info.ownerId)
-		if owner ~= nil and owner.name ~= nil and owner.name ~= "" then
-			name = name .. " (" .. owner.name .. ")"
-		end
-	end
-	if kind == "hostile" then
-		name = "Hostile " .. name
-	end
-	data.name = name
+	-- Short name, like "Personal Stock" or "Squad T2"
+	data.name = UI.Thumper.ShortName(info.thumper_name, kind)
 
 	-- Health (a percentage, the game does not give the real numbers)
 	local vitals = Game.GetTargetVitals(entry.id)
@@ -1384,12 +1436,13 @@ function UI.Thumper.Read(entry)
 	end
 
 	data.distance = UI.Thumper.GetDistance(entry.id)
+	data.angle = UI.Thumper.GetRelativeAngle(entry.id)
 	return data
 end
 
 -- Shows or hides the bits of one row
 function UI.Thumper.ShowRow(comp, n, show, showBars)
-	local ids = { "ThumperName", "ThumperDist", "ThumperHpText", "ThumperCapText" }
+	local ids = { "ThumperName", "ThumperDist", "ThumperArrow", "ThumperHpText", "ThumperCapText" }
 	for _, base in ipairs(ids) do
 		Component.GetWidget(base .. n):Show(show)
 	end
@@ -1425,7 +1478,7 @@ function UI.Thumper.FillRow(comp, n, d)
 	-- Health bar and %
 	local hp = math.max(0, math.min(1, d.health or 0))
 	local hpColour = HealthTextColor(hp)
-	Component.GetWidget("ThumperHpBar" .. n):SetMaskDims("left:5%; width:" .. (hp * 64) .. "%")
+	Component.GetWidget("ThumperHpBar" .. n):SetMaskDims("left:8; width:" .. math.floor(hp * UI.Thumper.BarWidth + 0.5))
 	Component.GetWidget("ThumperHpBar" .. n):SetParam("tint", hpColour:toRGB())
 	local hpText = Component.GetWidget("ThumperHpText" .. n)
 	hpText:SetText(math.floor(hp * 100 + 0.5) .. "%")
@@ -1433,7 +1486,7 @@ function UI.Thumper.FillRow(comp, n, d)
 
 	-- Capacity bar and % (or the state, if it is not thumping yet / any more)
 	local cap = math.max(0, math.min(1, d.capacity or 0))
-	Component.GetWidget("ThumperCapBar" .. n):SetMaskDims("left:5%; width:" .. (cap * 64) .. "%")
+	Component.GetWidget("ThumperCapBar" .. n):SetMaskDims("left:8; width:" .. math.floor(cap * UI.Thumper.BarWidth + 0.5))
 	local capText = Component.GetWidget("ThumperCapText" .. n)
 	local time = ""
 	if d.seconds ~= nil and d.seconds > 0 then
@@ -1448,14 +1501,29 @@ function UI.Thumper.FillRow(comp, n, d)
 	else
 		capText:SetText(math.floor(cap * 100 + 0.5) .. "%" .. time)
 	end
+
+	-- Direction circle: turn it so the arrow points toward the thumper
+	UI.Thumper.SetArrow(n, d.angle)
+end
+
+-- Turns the circle of row n so its arrow points at the thumper
+function UI.Thumper.SetArrow(n, angle)
+	local arrow = Component.GetWidget("ThumperArrow" .. n)
+	if arrow == nil then
+		return
+	end
+	if angle == nil then
+		angle = 0   -- unknown direction: point straight ahead
+	end
+	arrow:SetParam("rotation", { axis = { x = 0, y = 0, z = 1 }, angle = UI.Thumper.ArrowSign * angle })
 end
 
 -- In layout mode, show example thumpers so the panel can be found and moved
 function UI.Thumper.PreviewRows()
 	return {
-		{ name = "Thumper (You)", kind = "mine", health = 0.82, capacity = 0.45, state = "thumping", seconds = 125, distance = 35 },
-		{ name = "Thumper (Squadmate)", kind = "squad", health = 0.40, capacity = 0.70, state = "thumping", seconds = 60, distance = 120 },
-		{ name = "Thumper", kind = "other", health = 1.0, capacity = 0, state = "incoming", seconds = 20, distance = 300 }
+		{ name = "Personal T2", kind = "mine", health = 0.82, capacity = 0.45, state = "thumping", seconds = 125, distance = 35, angle = 0 },
+		{ name = "Squad T1", kind = "squad", health = 0.40, capacity = 0.70, state = "thumping", seconds = 60, distance = 120, angle = 90 },
+		{ name = "Other Stock", kind = "other", health = 1.0, capacity = 0, state = "incoming", seconds = 20, distance = 300, angle = 180 }
 	}
 end
 
@@ -1505,9 +1573,21 @@ function UI.Thumper.Refresh()
 	if count > 0 then
 		height = count * UI.Thumper.RowHeight + 6
 	end
-	comp:SetDims("height:" .. height)
+	UI.Thumper.SetHeightKeepTop(comp, height)
 
 	UI.Thumper.UpdateVisibility()
+end
+
+-- Changes the panel height without moving its top edge.
+-- (If the panel is placed by its middle or bottom, a new height would move the top,
+-- so we read where the top is now and place the panel by its top edge.)
+function UI.Thumper.SetHeightKeepTop(comp, height)
+	local b = comp:GetBounds()
+	if b ~= nil and b.top ~= nil and b.height ~= height then
+		comp:SetDims("top:" .. math.floor(b.top + 0.5) .. "; height:" .. height)
+	elseif b == nil then
+		comp:SetDims("height:" .. height)
+	end
 end
 
 -- Same rules as the other InfoBucket panels, plus: hidden when no thumper is nearby
@@ -1536,14 +1616,15 @@ function UI.Thumper.UpdateVisibility()
 	comp:Show(show and anyNearby)
 end
 
--- Starts the once-a-second refresh while there are thumpers around
+-- Refreshes the panel 10 times a second while there are thumpers around,
+-- so the direction arrows turn smoothly. Only a few rows, so this is cheap.
 function UI.Thumper.StartTimer()
 	if UI.Thumper.Timer == nil then
 		UI.Thumper.Timer = Callback2.Create()
 	end
 	UI.Thumper.Timer:Cancel()
 	UI.Thumper.Timer:Bind(UI.Thumper.Tick)
-	UI.Thumper.Timer:Schedule(1)
+	UI.Thumper.Timer:Schedule(0.1)
 end
 
 function UI.Thumper.Tick()
