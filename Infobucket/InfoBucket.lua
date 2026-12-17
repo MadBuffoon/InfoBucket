@@ -1851,6 +1851,7 @@ local SquadsSettings = {
 	AllowFriends = true,     -- Auto Decline never declines friends
 	ShowBackground = true,   -- soft dark background
 	MenuKey = "P",           -- key that opens the Squad Menu
+	Debug = false,           -- temporary: write Nearby tab debug lines to console.log
 }
 
 -- What is going on right now
@@ -1863,7 +1864,9 @@ local SquadsState = {
 	MyId = nil,              -- my own entity id (Player.GetTargetId)
 	Members = {},            -- squad members, in roster order (see SquadsReadSquad)
 	Vitals = {},             -- name (lower case) -> vitals from Squad.GetVitals
-	Nearby = {},             -- entityId -> true, for characters the game told us about
+	Nearby = {},             -- entityId -> true, for entities the game told us about
+	Known = {},              -- entityId -> last info of a player we saw (kept when the game stops giving info)
+	LostMisses = {},         -- entityId -> how many menu refreshes a "lost" known player had no position
 	MenuOpen = false,
 	MenuTab = "Squad",       -- "Squad" or "Nearby"
 	Selected = nil,          -- name of the selected squad member in the menu
@@ -2449,18 +2452,38 @@ end
 
 function SquadsMenuTick()
 	if SquadsState.MenuOpen then
+		SquadsScanNearby()
 		SquadsDrawMenu()
 		SquadsStartMenuTimer()
 	end
 end
 
 -- Looks at every target the game currently knows about, to fill the Nearby list
+-- Temporary debug log (option "Squads debug log")
+function SquadsDebug(text)
+	if SquadsSettings.Debug then
+		log("[InfoBucket Squads] " .. text)
+	end
+end
+
+local function SquadsDescribe(info)
+	if info == nil then
+		return "info=nil"
+	end
+	return "type=" .. tostring(info.type) .. " name=" .. tostring(info.name) .. " isNpc=" .. tostring(info.isNpc)
+		.. " deployable=" .. tostring(info.deployableType) .. " level=" .. tostring(info.level)
+		.. " effLevel=" .. tostring(info.effective_level) .. " frame=" .. tostring(info.battleframe)
+end
+
 function SquadsScanNearby()
 	local targets = Game.GetAvailableTargets()
 	if targets == nil then
 		return
 	end
 	for _, id in pairs(targets) do
+		if SquadsState.Nearby[tostring(id)] == nil then
+			SquadsDebug("scan: available target " .. tostring(id) .. " " .. SquadsDescribe(Game.GetTargetInfo(id)))
+		end
 		SquadsState.Nearby[tostring(id)] = id
 	end
 end
@@ -2496,27 +2519,106 @@ function SquadsNearbyLevel(info)
 	return "-"
 end
 
+-- Remembers a player we could read, so they stay listed while the game
+-- stops giving their info (for example while they are not targeted).
+local function SquadsRemember(key, id, info)
+	local k = SquadsState.Known[key]
+	if k == nil then
+		k = { id = id }
+		SquadsState.Known[key] = k
+	end
+	k.name = info.name
+	k.battleframe = info.battleframe
+	k.level = SquadsNearbyLevel(info)
+	k.squadMember = (info.squad_member == true)
+	k.hostile = (info.hostile == true)
+end
+
 function SquadsGetNearbyPlayers()
 	local list = {}
 	local myId = Player.GetTargetId()
+	local seen = {}
+	local function AddPlayer(id, name, battleframe, level, squadFlag, hostile)
+		if seen[string.lower(name)] then
+			return
+		end
+		if SquadsSameName(name, SquadsState.MyName) or tostring(id) == tostring(myId) then
+			return
+		end
+		seen[string.lower(name)] = true
+		local at = SquadsGetMemberPosition(id)
+		table.insert(list, {
+			name = name,
+			battleframe = battleframe,
+			level = level,
+			distance = SquadsDistanceTo(at),
+			hostile = hostile,
+			inSquad = (Squad.GetIndexOf(name) ~= nil) or squadFlag,
+		})
+	end
+
+	-- nearby entities, plus known players the game reported as "lost"
+	-- (the game can report "lost" when a player is no longer targeted)
+	local candidates = {}
 	for key, id in pairs(SquadsState.Nearby) do
-		local info = Game.GetTargetInfo(id)
-		if info == nil then
-			-- gone: forget it
-			SquadsState.Nearby[key] = nil
-		elseif SquadsIsPlayerInfo(info)
-			and not SquadsSameName(info.name, SquadsState.MyName) and tostring(id) ~= tostring(myId) then
-			local at = SquadsGetMemberPosition(id)
-			table.insert(list, {
-				name = info.name,
-				battleframe = info.battleframe,
-				level = SquadsNearbyLevel(info),
-				distance = SquadsDistanceTo(at),
-				hostile = (info.hostile == true),
-				inSquad = (Squad.GetIndexOf(info.name) ~= nil) or (info.squad_member == true),
-			})
+		candidates[key] = id
+	end
+	for key, k in pairs(SquadsState.Known) do
+		if candidates[key] == nil then
+			candidates[key] = k.id
 		end
 	end
+
+	for key, id in pairs(candidates) do
+		local info = Game.GetTargetInfo(id)
+		local gone = (SquadsState.Nearby[key] == nil)
+		if gone and SquadsState.Known[key] ~= nil then
+			-- reported lost: keep while a position can still be read, drop after a few refreshes without one
+			local k = SquadsState.Known[key]
+			if SquadsGetMemberPosition(id) ~= nil then
+				SquadsState.LostMisses[key] = nil
+				if info ~= nil and SquadsIsPlayerInfo(info) then
+					SquadsRemember(key, id, info)
+				end
+				AddPlayer(id, k.name, k.battleframe, k.level, k.squadMember, k.hostile)
+			else
+				local misses = (SquadsState.LostMisses[key] or 0) + 1
+				SquadsState.LostMisses[key] = misses
+				if misses > 6 then
+					SquadsDebug("drop: " .. key .. " " .. tostring(k.name) .. " lost and no position for " .. misses .. " refreshes")
+					SquadsState.Known[key] = nil
+					SquadsState.LostMisses[key] = nil
+				else
+					AddPlayer(id, k.name, k.battleframe, k.level, k.squadMember, k.hostile)
+				end
+			end
+		elseif info ~= nil then
+			if SquadsIsPlayerInfo(info) then
+				SquadsRemember(key, id, info)
+				AddPlayer(id, info.name, info.battleframe, SquadsNearbyLevel(info), info.squad_member == true, info.hostile == true)
+			else
+				-- readable, but not a player (NPC, deployable, object)
+				if SquadsState.Known[key] ~= nil then
+					SquadsDebug("filter: " .. key .. " no longer a player: " .. SquadsDescribe(info))
+				end
+				SquadsState.Known[key] = nil
+			end
+		elseif SquadsState.Known[key] ~= nil then
+			-- info not readable right now: keep the last known player info and retry next refresh
+			local k = SquadsState.Known[key]
+			SquadsDebug("keep: " .. key .. " " .. tostring(k.name) .. " info=nil, using last known info")
+			AddPlayer(id, k.name, k.battleframe, k.level, k.squadMember, k.hostile)
+		end
+		-- info nil and never seen as a player: keep the id and check again later
+	end
+
+	-- squad members are always known from the squad roster, even when not loaded nearby
+	for _, m in ipairs(SquadsState.Members) do
+		if not m.isMe and m.name ~= nil and m.entityId ~= nil and not seen[string.lower(m.name)] then
+			AddPlayer(m.entityId, m.name, m.battleframe, (m.battleframe ~= nil and m.battleframe ~= "") and tostring(m.battleframe) or "-", true, false)
+		end
+	end
+
 	-- nearest first (unknown distance goes last)
 	table.sort(list, function(a, b)
 		local da = a.distance or 999999
@@ -3067,6 +3169,7 @@ InterfaceOptions.StopGroup()
 InterfaceOptions.AddCheckBox({ id = "SquadsAutoAccept", label = "Auto Accept squad invites (only while not in a squad)", default = false, subtab = {"Squads"}})
 InterfaceOptions.AddCheckBox({ id = "SquadsAutoDecline", label = "Auto Decline squad invites", default = false, subtab = {"Squads"}})
 InterfaceOptions.AddCheckBox({ id = "SquadsAllowFriends", label = "Allow friends' invites (Auto Decline never declines friends)", default = true, subtab = {"Squads"}})
+InterfaceOptions.AddCheckBox({ id = "SquadsDebug", label = "Squads debug log (temporary)", default = false, subtab = {"Squads"}})
 InterfaceOptions.AddTextInput({ id = "SquadsMenuKey", label = "Squad Menu key (letter, number or F1-F12)", default = "P", maxlen = 3, whitespace = false, subtab = {"Squads"}})
 
 OnMessageOption.SquadsShow = function(value)
@@ -3138,6 +3241,12 @@ OnMessageOption.SquadsShowBackground = function(value)
 	SquadsSettings.ShowBackground = (value == true)
 	SquadsUpdateHudVisibility()
 end
+OnMessageOption.SquadsDebug = function(value)
+	SquadsSettings.Debug = (value == true)
+	if SquadsSettings.Debug then
+		log("[InfoBucket Squads] debug log on")
+	end
+end
 OnMessageOption.SquadsMenuKey = function(value)
 	SquadsBindMenuKey(value)
 end
@@ -3196,17 +3305,30 @@ function SquadsOnEntityAvailable(args)
 	-- keep every entity; the Nearby tab checks later whether it is a real player
 	if args ~= nil and args.entityId ~= nil then
 		SquadsState.Nearby[tostring(args.entityId)] = args.entityId
+		SquadsDebug("available: " .. tostring(args.entityId) .. " eventType=" .. tostring(args.type) .. " " .. SquadsDescribe(Game.GetTargetInfo(args.entityId)))
 	end
 end
-
 function SquadsOnEntityLost(args)
 	if args ~= nil and args.entityId ~= nil then
-		SquadsState.Nearby[tostring(args.entityId)] = nil
+		local key = tostring(args.entityId)
+		SquadsDebug("lost: " .. key .. " eventType=" .. tostring(args.type) .. " " .. SquadsDescribe(Game.GetTargetInfo(args.entityId))
+			.. " known=" .. tostring(SquadsState.Known[key] ~= nil and SquadsState.Known[key].name))
+		SquadsState.Nearby[key] = nil
+		-- a known player is not forgotten right away: the draw keeps them while
+		-- their position can still be read (see SquadsGetNearbyPlayers)
+		if SquadsState.Known[key] == nil then
+			SquadsState.LostMisses[key] = nil
+		else
+			SquadsState.LostMisses[key] = 0
+		end
 	end
 end
 
 -- Zone change: hide the stock frame again in case it came back
 function OnSquadsEnterZone(args)
+	SquadsState.Nearby = {}
+	SquadsState.Known = {}
+	SquadsState.LostMisses = {}
 	SquadsRefreshAll()
 	SquadsApplyStockFrame()
 end
