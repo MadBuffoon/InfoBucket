@@ -1503,7 +1503,7 @@ function UI.Thumper.FillRow(comp, n, d)
 	end
 
 	-- Direction circle: turn it so the arrow points toward the thumper
-	pcall(UI.Thumper.SetArrow, n, d.angle)
+	UI.Thumper.SetArrow(n, d.angle)
 end
 
 -- Turns the circle of row n so its arrow points at the thumper
@@ -1564,8 +1564,9 @@ function UI.Thumper.Refresh()
 	end
 	for n = 1, 3 do   -- always clear the rows that are not used
 		if n <= count then
-			UI.Thumper.FillRow(comp, n, rows[n])
+			-- Show the row first, so it is visible even if filling it in hits a problem
 			UI.Thumper.ShowRow(comp, n, true, true)
+			UI.Thumper.FillRow(comp, n, rows[n])
 		else
 			UI.Thumper.ShowRow(comp, n, false, false)
 		end
