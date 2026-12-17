@@ -3621,6 +3621,8 @@ OnMessageOption.HideStockEnergy = function(message)
 	end
 end
 
+local ResetChargeRingColor   -- set further down (puts the slot 4 charge ring color back to green)
+
 -- ---------------------------------------------------------------------------
 -- Reset position and scale.
 -- The options library keeps each movable frame's position and scale in its own
@@ -3794,6 +3796,10 @@ for id, frameName in pairs(ResetBoxes) do
 		else
 			ResetOneFrame(frameName)
 		end
+		-- Skill Slots reset and General "Reset all" also put the charge ring color back to default
+		if (id == "ResetActionBarPos" or id == "ResetAllPos") and ResetChargeRingColor then
+			ResetChargeRingColor()
+		end
 	end
 end
 
@@ -3868,6 +3874,7 @@ local Settings = {
 	HideStock = true,        -- hide the stock bottom bar (UBar) and the stock Charge Bar
 	Debug = false,           -- write "[InfoActionBar]" lines to console.log
 	ChargeDisplay = "both",  -- slot 4 charge: "ring", "percent" or "both"
+	ChargeRingColor = {tint = "5AE332", alpha = 1},  -- slot 4 charge ring color while charging
 }
 
 local KEY_LABELS = {[187] = "=", [189] = "-", [220] = "\\"}
@@ -3961,6 +3968,11 @@ InterfaceOptions.AddChoiceMenu({id = "ActionBarChargeDisplay", label = "Slot 4 c
 InterfaceOptions.AddChoiceEntry({menuId = "ActionBarChargeDisplay", val = "ring", label = "Charge Ring", subtab = {"Skill Slots"}})
 InterfaceOptions.AddChoiceEntry({menuId = "ActionBarChargeDisplay", val = "percent", label = "Percent", subtab = {"Skill Slots"}})
 InterfaceOptions.AddChoiceEntry({menuId = "ActionBarChargeDisplay", val = "both", label = "Both", subtab = {"Skill Slots"}})
+-- color of the slot 4 charge ring (green by default)
+if InterfaceOptions.AddColorPicker then
+	InterfaceOptions.AddColorPicker({id = "ActionBarChargeRingColor", label = "Charge ring color", default = {tint = "5AE332", alpha = 1}, subtab = {"Skill Slots"},
+		tooltip = "Color of the slot 4 charge ring while it is charging. When the H.K.M. is full the ring uses a brighter version of this color."})
+end
 -- Reset button (made from a tick box, because this client has no option buttons)
 InterfaceOptions.AddCheckBox({id = "ResetActionBarPos", label = "Reset position and scale", default = false, subtab = {"Skill Slots"},
 	tooltip = "Tick this box to put all 5 skill slots back where they started, at 100% size. Click it again to untick it; every click resets."})
@@ -3972,6 +3984,7 @@ local OPTION_NAMES = {
 	ActionBarHideStock = "HideStock",
 	ActionBarDebug = "Debug",
 	ActionBarChargeDisplay = "ChargeDisplay",
+	ActionBarChargeRingColor = "ChargeRingColor",
 }
 
 -- ----------------------------------------------------------------------------
@@ -4579,12 +4592,35 @@ end
 local superCharge = nil
 local lastSuperLog = nil
 
-local chargeStableValue, chargeStableSince = nil, nil
 
 -- Slot 4 charge ring: a StillArt showing one frame of chargeCircleSheet.
 -- Frame n (region "c<n>") shows the white chromeCircle ring filled n% clockwise from the top.
 local function hideChargeRing(SLOT)
 	if SLOT.CHARGE_RING then SLOT.CHARGE_RING:Show(false) end
+end
+
+-- Charge ring colors. The chosen color is used while charging; when full the ring
+-- uses a brighter version (35% closer to white), or the old #A6FF6B for the default green.
+local CHARGE_DEFAULT_TINT = "5AE332"
+local function chargeRingTint()
+	local c = Settings.ChargeRingColor
+	local tint = type(c) == "table" and c.tint or c
+	if type(tint) ~= "string" then return CHARGE_DEFAULT_TINT end
+	tint = string.upper((string.gsub(tint, "#", "")))
+	if string.len(tint) == 8 then tint = string.sub(tint, 3) end   -- AARRGGBB
+	if string.len(tint) ~= 6 or string.find(tint, "[^0-9A-F]") then return CHARGE_DEFAULT_TINT end
+	return tint
+end
+local function chargeRingColors()
+	local tint = chargeRingTint()
+	if tint == CHARGE_DEFAULT_TINT then return "#5AE332", "#A6FF6B" end
+	local full = "#"
+	for i = 1, 5, 2 do
+		local v = tonumber(string.sub(tint, i, i + 1), 16)
+		v = math.floor(v + (255 - v) * 0.35 + 0.5)
+		full = full .. string.format("%02X", v)
+	end
+	return "#" .. tint, full
 end
 
 local function drawChargeRingFrame(SLOT, pct, showRing, full)
@@ -4597,7 +4633,8 @@ local function drawChargeRingFrame(SLOT, pct, showRing, full)
 	end
 	if frame > 100 then frame = 100 end
 	ring:SetRegion("c" .. frame)
-	ring:SetParam("tint", full and "#A6FF6B" or "#5AE332")
+	local chargingColor, fullColor = chargeRingColors()
+	ring:SetParam("tint", full and fullColor or chargingColor)
 	ring:Show(true)
 end
 
@@ -4612,22 +4649,13 @@ local function slot4AbilityReady()
 	return not (cd and cd > 0.05)
 end
 
--- The HKM charge sometimes stops just under 100 (98-99) although it is ready.
--- Show it as full when it is at least 98% and slot 4 is usable, or when a value
--- of at least 98% has not changed for about 1 second.
+-- The HKM charge often never reports 100: the last ON_SUPERCHARGE_CHANGED amount
+-- before the H.K.M. becomes ready is often 85-97 (for example 93), and no further
+-- amount is sent. The game's own isReady for slot 4 is false while it charges
+-- (requirements{super=100}) and true once the H.K.M. can be used.
+-- So whenever slot 4 is ready (and not on cooldown) show 100%.
 local function fullChargePct(pct)
-	if pct >= 0.999 or pct < 0.98 then
-		chargeStableValue, chargeStableSince = nil, nil
-		return pct
-	end
-	local t = now()
-	if chargeStableValue == nil or math.abs(pct - chargeStableValue) > 0.001 then
-		chargeStableValue = pct
-		chargeStableSince = t
-	end
-	if slot4AbilityReady() or (t - chargeStableSince) >= 1 then
-		return 1
-	end
+	if slot4AbilityReady() then return 1 end
 	return pct
 end
 
@@ -4643,10 +4671,13 @@ local function drawChargeRing()
 	-- the first event arrives (the log showed requirements{super=100} for slot 4).
 	local super = superCharge
 	if super == nil then
+		-- No ON_SUPERCHARGE_CHANGED yet. requirements.super is the charge the H.K.M.
+		-- NEEDS (always 100), not the current charge, so only use it to know slot 4 is an H.K.M.
 		local slot4 = Player.GetAbilities() or {}
 		local info4 = type(slot4.slotted) == "table" and slot4.slotted[4] or nil
 		local st4 = info4 and info4.abilityId and Player.GetAbilityState(info4.abilityId) or nil
-		super = type(st4) == "table" and type(st4.requirements) == "table" and tonumber(st4.requirements.super) or nil
+		local needs = type(st4) == "table" and type(st4.requirements) == "table" and tonumber(st4.requirements.super) or nil
+		if needs or slot4AbilityReady() then super = 0 end
 	end
 	if super then
 		active = true
@@ -4666,7 +4697,6 @@ local function drawChargeRing()
 	if not active then
 		hideChargeRing(SLOT)
 		showPercent(SLOT, false)
-		chargeStableValue, chargeStableSince = nil, nil
 		return
 	end
 	if super then
@@ -4681,7 +4711,8 @@ local function drawChargeRing()
 	showPercent(SLOT, showPct)
 	SLOT.pctShown = showPct
 	placePercent(SLOT)
-	SLOT.PCT:SetTextColor(pct >= 0.999 and "#A6FF6B" or "#FFFFFF")
+	local _, fullTextColor = chargeRingColors()
+	SLOT.PCT:SetTextColor(pct >= 0.999 and fullTextColor or "#FFFFFF")
 	local full = pct >= 0.999
 	drawChargeRingFrame(SLOT, pct, showRing, full)
 end
@@ -4802,12 +4833,18 @@ local function onOption(id, value)
 	end
 	if Settings[id] == nil then return end
 	if type(Settings[id]) == "boolean" then value = toBool(value) end
+	if id == "ChargeRingColor" and type(value) == "string" and jsontotable ~= nil then
+		value = jsontotable(value) or value
+	end
 	Settings[id] = value
 	debugLog("option " .. tostring(id) .. " = " .. tostring(value))
 	if id == "Enabled" then updateVisibility() end
 	if id == "HideStock" then updateVisibility() end
 	if id == "Debug" and value then debugLog("debug log on") end
 	if id == "ChargeDisplay" then requestRedraw() end   -- apply the new choice right away
+	if id == "ChargeRingColor" then
+		if ready and slots[4] then drawChargeRing() end   -- recolor the ring right away
+	end
 end
 function ActionBarOnComponentLoad()
 	-- build the 5 slots
@@ -4982,6 +5019,19 @@ function ActionBarOnSuperChargeChanged(args)
 	end
 	if ready and slots[4] then drawChargeRing() end
 end
+-- Put the slot 4 charge ring color back to the default green (used by the
+-- Skill Slots reset box and General "Reset all positions and scales").
+ResetChargeRingColor = function()
+	Settings.ChargeRingColor = {tint = "5AE332", alpha = 1}
+	-- forget the saved color, so it stays green after /reloadui
+	Component.SaveSetting("Option-colorpicker:ActionBarChargeRingColor", nil)
+	Component.SaveSetting("option-colorpicker:ActionBarChargeRingColor", nil)
+	-- tell the options screen, so the color picker shows green again too
+	Component.PostMessage(Component.GetInfo() .. ":_Liaison", "SetOption",
+		'{"id":"ActionBarChargeRingColor","value":{"tint":"5AE332","alpha":1}}')
+	if ready and slots[4] then drawChargeRing() end
+end
+
 	-- InfoBucket sends every option change to OnMessageOption. Pass ours on.
 for optionId in pairs(OPTION_NAMES) do
 	OnMessageOption[optionId] = function(message)
