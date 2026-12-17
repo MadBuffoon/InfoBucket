@@ -4671,12 +4671,32 @@ local function hashColor(tint)
 	return "#" .. tint
 end
 
+-- Value 0-255 of the two hex digits starting at position i.
+-- Uses a character map instead of tonumber(x, 16), because in Firefall's Lua
+-- tonumber(x, 16) does not read hex, so every channel became 0 and the full color
+-- was black brightened 35% = #595959.
+local HEX_VALUE = {
+	["0"] = 0, ["1"] = 1, ["2"] = 2, ["3"] = 3, ["4"] = 4, ["5"] = 5, ["6"] = 6, ["7"] = 7,
+	["8"] = 8, ["9"] = 9, ["A"] = 10, ["B"] = 11, ["C"] = 12, ["D"] = 13, ["E"] = 14, ["F"] = 15,
+	["a"] = 10, ["b"] = 11, ["c"] = 12, ["d"] = 13, ["e"] = 14, ["f"] = 15,
+}
+local function hexPairValue(text, i)
+	local hi = HEX_VALUE[string.sub(text, i, i)]
+	local lo = HEX_VALUE[string.sub(text, i + 1, i + 1)]
+	if hi == nil or lo == nil then return nil end
+	return hi * 16 + lo
+end
+
 local function chargeRingColors()
 	local tint = chargeRingTint()
 	if tint == CHARGE_DEFAULT_TINT then return "#5AE332", "#A6FF6B" end
 	local full = "#"
 	for i = 1, 5, 2 do
-		local v = tonumber(string.sub(tint, i, i + 1), 16) or 0
+		local v = hexPairValue(tint, i)
+		if v == nil then
+			-- could not read the color: use the charging color instead of grey/black
+			return hashColor(tint), hashColor(tint)
+		end
 		v = math.floor(v + (255 - v) * 0.35 + 0.5)
 		full = full .. hexByte(v)
 	end
