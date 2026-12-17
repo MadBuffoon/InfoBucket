@@ -50,6 +50,14 @@ New in 1.4. The Squads part (merged from the InfoSquads addon) adds squad frames
 
 ![InfoBucket 1.4 Squad Menu, Squad tab](screenshots/infobucket-1.4-squad-menu.png)
 
+New in 1.5: the Squad frames start where the stock squad list sits (top left), and the direction arrows follow the camera while you are in a vehicle or on a bike.
+
+![InfoBucket 1.5 squad list, you are leader](screenshots/infobucket-1.5-squad-list.png)
+
+![InfoBucket 1.5 squad list with a low-health member and a downed member](screenshots/infobucket-1.5-squad-downed.png)
+
+![InfoBucket 1.5 Squad Menu, Squad tab](screenshots/infobucket-1.5-squad-menu.png)
+
 **Squad frames on the HUD**
 
 - One row per squad member: battleframe icon, leader star, name, voice icon, a slim health bar and the health numbers under the bar.
@@ -86,6 +94,8 @@ If you used the separate InfoSquads addon, remove it so the two don't run togeth
 ## Skill Slots
 
 New in 1.5. The Skill Slots part (merged from the InfoActionBar addon) shows your abilities as 5 round slots.
+
+![InfoBucket 1.5 skill slots: Multi Turret charges, cooldown ring and H.K.M. 46% charge](screenshots/infobucket-1.5-skill-slots.png)
 
 - Slots 1-4 show your 4 battleframe abilities, with the key for each one under the slot. Slot 5 shows the calldown in your calldown slot (it only shows it, it never uses it).
 - Each slot can be moved and scaled on its own in layout mode.
