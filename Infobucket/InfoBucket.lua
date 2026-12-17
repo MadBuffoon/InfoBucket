@@ -4000,7 +4000,8 @@ local function makeSlot(index)
 		CD_ARC = focus:GetChild("cd_arc"),
 		RING = focus:GetChild("ring"),
 		CHROME = focus:GetChild("chrome"),
-		CHOSEN = focus:GetChild("chosen"),
+		-- the selection ring is drawn 3 times on top of itself to look brighter
+		CHOSEN = { focus:GetChild("chosen"), focus:GetChild("chosen2"), focus:GetChild("chosen3") },
 		CD_TEXT = focus:GetChild("cd_text"),
 		CD_OUTLINE = {                         -- black copies behind the cooldown countdown
 			focus:GetChild("cd_o1"), focus:GetChild("cd_o2"), focus:GetChild("cd_o3"), focus:GetChild("cd_o4"),
@@ -4545,7 +4546,9 @@ end
 local function drawSelected()
 	local selected = Player.GetSelectedAbility and tonumber(Player.GetSelectedAbility()) or nil
 	for index = 1, SLOTS do
-		slots[index].CHOSEN:SetParam("alpha", index == selected and 1 or 0)
+		for _, ring in ipairs(slots[index].CHOSEN) do
+			ring:SetParam("alpha", index == selected and 1 or 0)
+		end
 	end
 end
 

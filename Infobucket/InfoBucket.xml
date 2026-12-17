@@ -197,11 +197,13 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 				<Arc name="cd_arc" dimensions="center-x:50%; center-y:50%; width:108%; height:108%" style="texture:IAB3d; region:Actionbar_Cooldown; thickness:7; tessellation:33; tint:#FF9A2E; start-angle:180; end-angle:179; offset:180; shadow:0; visible:false; eatsmice:false"/>
 				<StillArt name="ring" dimensions="center-x:50%; center-y:50%; width:118%; height:118%" style="texture:IAB3d; region:circle_consumable; tint:#70A6D0; alpha:0.75; eatsmice:false"/>
 				<StillArt name="chrome" dimensions="center-x:50%; center-y:50%; width:118%; height:118%" style="texture:IABChrome; alpha:0.9; eatsmice:false; visible:false"/>
-				<!-- "selected" ring: what Activate Selected Ability (Z) will fire.
-				     chromeCircle at 140% (84 px, the frame width), so its ring is about as big as
-				     the slot 4 charge ring. Drawn before the charge pieces, so on slot 4 the green
-				     charge ring stays on top and visible. Shown only on the selected slot. -->
-				<StillArt name="chosen" dimensions="center-x:50%; center-y:50%; width:140%; height:140%" style="texture:IABChrome; alpha:0; eatsmice:false"/>
+				<!-- "selected" ring: what Activate Selected Ability (Z) will fire. The old thin
+				     circle.png ring at 132%. circle.png is faint by itself (its strongest pixel is
+				     only about 40% opaque), so it is drawn 3 times on top of itself, tinted white,
+				     to make it clearly brighter while staying thin. Shown only on the selected slot. -->
+				<StillArt name="chosen" dimensions="center-x:50%; center-y:50%; width:132%; height:132%" style="texture:IABOuter; tint:#FFFFFF; alpha:0; eatsmice:false"/>
+				<StillArt name="chosen2" dimensions="center-x:50%; center-y:50%; width:132%; height:132%" style="texture:IABOuter; tint:#FFFFFF; alpha:0; eatsmice:false"/>
+				<StillArt name="chosen3" dimensions="center-x:50%; center-y:50%; width:132%; height:132%" style="texture:IABOuter; tint:#FFFFFF; alpha:0; eatsmice:false"/>
 				<!-- slot 4 charge: chromeCircle style, 4 green quarter segments with gaps on the
 				     diagonals, filling clockwise from the top. The top segment is split in two
 				     halves (pieces 1 and 5) because the fill starts at the top.
