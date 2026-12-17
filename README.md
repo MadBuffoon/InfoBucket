@@ -100,7 +100,7 @@ New in 1.5. The Skill Slots part (merged from the InfoActionBar addon) shows you
 - Slots 1-4 show your 4 battleframe abilities, with the key for each one under the slot. Slot 5 shows the calldown in your calldown slot (it only shows it, it never uses it).
 - Each slot can be moved and scaled on its own in layout mode.
 - Cooldown: an orange ring goes around the slot and the seconds left are shown in the middle, in white with a black outline.
-- Slot 4 (H.K.M.): a green ring fills up as the H.K.M. charges, and the charge % is shown above the slot.
+- Slot 4 (H.K.M.): a ring fills up clockwise as the H.K.M. charges, over a dark background track, and the charge % is shown above the slot. When the H.K.M. is ready the ring and the % show 100%.
 - Multi Turret: the number of charges left (up to 3) is shown above the slot. When no charges are left, the cooldown is shown in the middle instead. Used charges recharge one after another.
 - By default the slots sit where the stock ability bar sits, a little above the bottom of the screen.
 
@@ -110,6 +110,8 @@ The **Skill Slots** tab in the Interface Options has these options:
 - Hide the stock bottom bar and charge bar (on by default): also hides the other things on the stock bottom bar, like health, ammo and energy
 - Debug log (console.log)
 - Slot 4 charge display: Charge Ring, Percent or Both (default Both)
+- Charge ring color: color picker for the slot 4 charge ring (default green #5AE332). The Alpha slider makes it see-through.
+- Charge ring brightness: 25% to 200% (default 100%). Below 100% the ring fades, above 100% it glows brighter.
 - Reset position and scale: puts all 5 slots back to their default spot and size
 
 If you used the separate InfoActionBar addon, remove it so you don't get two sets of slots.
@@ -134,6 +136,7 @@ The offline Meldii does not download updates by itself. To update, add the new z
 ## Update log
 
 ```
+V21/1.6 - Nearby tab lists only players, brighter thin selection circle, slot 4 charge ring made from chromeCircle with a dark background track, shows 100% when the H.K.M. is ready, Charge ring color and Charge ring brightness options
 V20/1.5 - Merged the InfoActionBar skill slots as the Skill Slots section, options to hide the stock health and energy bars, Reset position and scale for each section, vehicle arrow fix, new default spots
 V19/1.4 - Merged the InfoSquads addon as the Squads module (Squads tab, master "Show squad" option)
 V18/1.3 - Added the Thumper Monitor
