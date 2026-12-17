@@ -54,6 +54,24 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 		<Event name="ON_ENTER_ZONE"					bind="OnSquadsEnterZone"/>
 		<Event name="ON_SQUAD_INVITE_RECEIVED"		bind="OnSquadsInviteReceived"/>
 		<Event name="ON_CHARACTER_INFO_CHANGED"		bind="SquadsOnEntityInfoChanged"/>
+		<!-- Skill slots (from InfoActionBar) -->
+		<Event name="ON_EXIT_ZONE" bind="ActionBarOnExitZone"/>
+		<Event name="ON_ABILITIES_CHANGED" bind="ActionBarOnAbilitiesChanged"/>
+		<Event name="ON_ABILITY_USED" bind="ActionBarOnAbilityUsed"/>
+		<Event name="ON_ABILITY_READY" bind="ActionBarOnAbilityEvent"/>
+		<Event name="ON_ABILITY_FAILED" bind="ActionBarOnAbilityEvent"/>
+		<Event name="ON_ABILITY_SELECTED" bind="ActionBarOnAbilityEvent"/>
+		<Event name="ON_ABILITY_STATE" bind="ActionBarOnAbilityEvent"/>
+		<Event name="ON_CACHE_INVENTORY_CHANGED" bind="ActionBarOnInventoryChanged"/>
+		<Event name="ON_CONSUMABLE_AUTOSELECT" bind="ActionBarOnInventoryChanged"/>
+		<Event name="ON_KEYBINDINGS_CHANGE" bind="ActionBarOnKeybindingsChanged"/>
+		<Event name="ON_WEAPON_CHARGEUP_CHANGED" bind="ActionBarOnWeaponChargeChanged"/>
+		<Event name="ON_WEAPON_MODE_CHANGED" bind="ActionBarOnWeaponChargeChanged"/>
+		<Event name="ON_SUPERCHARGE_CHANGED" bind="ActionBarOnSuperChargeChanged"/>
+		<Event name="MY_VEHICLE_MODE_SHOW" bind="ActionBarOnVehicleModeShow"/>
+		<Event name="ON_INPUT_MODE_CHANGED" bind="ActionBarOnInputModeChanged"/>
+		<Event name="ON_SPECTATOR_MODE" bind="ActionBarOnSpectatorMode"/>
+		<Event name="ON_SPECTATE_PLAYER" bind="ActionBarOnSpectatorMode"/>
 	</Events>
 	<Textures>
 		<Texture name="Plate" src="./textures/EntityPlates.dds" premultiplied="true">
@@ -74,6 +92,21 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 			<Region name="column_header_divider" top="402" bottom="435" left="369" right="374"/>
 			<Region name="nav_header" top="447" bottom="485" left="56" right="61"/>
 		</Texture>
+		<!-- Skill slots (from InfoActionBar): Steam 3dActionBar art -->
+		<!-- Steam 3dActionBar atlas (regions copied from the Steam 3dActionBar.xml) -->
+		<Texture name="IAB3d" src="./textures/3dactionbar.dds" premultiplied="false">
+			<Region name="Actionbar_Selector" top="25" bottom="156" left="689" right="820"/>
+			<Region name="circle" top="170" bottom="210" left="596" right="636"/>
+			<Region name="hkm_glow" top="25" bottom="160" left="451" right="586"/>
+			<Region name="Actionbar_Cooldown" top="4" bottom="15" left="451" right="679"/>
+			<Region name="burst" top="4" bottom="237" left="4" right="441"/>
+			<Region name="circle_consumable" top="25" bottom="151" left="830" right="956"/>
+		</Texture>
+		<Texture name="IABBackplate" src="./textures/backplate.png" premultiplied="false"/>
+		<Texture name="IABChrome" src="./textures/chromeCircle.png" premultiplied="false"/>
+		<Texture name="IABOuter" src="./textures/circle.png" premultiplied="false"/>
+		<Texture name="IABInner" src="./textures/innerCircle.png" premultiplied="false"/>
+		<Texture name="IABCooldown" src="./textures/CooldownCircle.png" premultiplied="false"/>
 	</Textures>
 	<Styles>
 		<StyleSheet name="health_fill" parent="#StillArt">
@@ -152,6 +185,55 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 		* The StillArt ids (Black1, Black2, ...) are the backgrounds. The Lua shows and
 		  hides them with the "Enable Back Ground" options, so the ids stay the same.
 	-->
+	<BluePrints>
+		<!-- One slot. 60x60. Rings are 118% (71 px) so they never touch the next slot (74 px away). -->
+		<BluePrint name="IABSlot" instantiable="true">
+			<FocusBox name="focus" dimensions="dock:fill" style="eatsmice:true">
+				<StillArt name="plate" dimensions="center-x:50%; center-y:50%; width:100%; height:100%" style="texture:IAB3d; region:circle; tint:#000000; alpha:0.7; eatsmice:false"/>
+				<StillArt name="inner" dimensions="center-x:50%; center-y:50%; width:90%; height:90%" style="texture:IABInner; alpha:0.85; eatsmice:false; visible:false"/>
+				<Icon name="icon" dimensions="center-x:50%; center-y:50%; width:72%; height:72%" style="eatsmice:false"/>
+				<WebImage name="web" dimensions="center-x:50%; center-y:50%; width:70%; height:70%" style="fixed-bounds:true; eatsmice:false; visible:false"/>
+				<Arc name="cd_back" dimensions="center-x:50%; center-y:50%; width:108%; height:108%" style="texture:IAB3d; region:Actionbar_Cooldown; thickness:7; tessellation:33; tint:#2A0300; alpha:0.5; start-angle:180; end-angle:-180; offset:180; shadow:0; visible:false; eatsmice:false"/>
+				<Arc name="cd_arc" dimensions="center-x:50%; center-y:50%; width:108%; height:108%" style="texture:IAB3d; region:Actionbar_Cooldown; thickness:7; tessellation:33; tint:#FF9A2E; start-angle:180; end-angle:179; offset:180; shadow:0; visible:false; eatsmice:false"/>
+				<StillArt name="ring" dimensions="center-x:50%; center-y:50%; width:118%; height:118%" style="texture:IAB3d; region:circle_consumable; tint:#70A6D0; alpha:0.75; eatsmice:false"/>
+				<StillArt name="chrome" dimensions="center-x:50%; center-y:50%; width:118%; height:118%" style="texture:IABChrome; alpha:0.9; eatsmice:false; visible:false"/>
+				<!-- "selected" ring: what Activate Selected Ability (Z) will fire. Light cyan. -->
+				<StillArt name="chosen" dimensions="center-x:50%; center-y:50%; width:132%; height:132%" style="texture:IABOuter; tint:#7FE8FF; alpha:0; eatsmice:false"/>
+				<!-- slot 4 charge: soft glow behind, green ring that fills clockwise from the top.
+				     Placed after the slot ring art so the ring art cannot cover the green fill. -->
+				<Arc name="charge_glow" dimensions="center-x:50%; center-y:50%; width:126%; height:126%" style="texture:colors; region:white; thickness:7; tessellation:33; tint:#A6FF6B; alpha:0.3; start-angle:180; end-angle:-180; offset:180; shadow:0; visible:false; eatsmice:false"/>
+				<Arc name="charge_arc" dimensions="center-x:50%; center-y:50%; width:124%; height:124%" style="texture:colors; region:white; thickness:4; tessellation:33; tint:#5AE332; start-angle:180; end-angle:180; offset:180; shadow:0; visible:false; eatsmice:false"/>
+				<TextTimer name="cd_o1" dimensions="left:1; right:100%+1; top:1; bottom:100%+1" style="font:Demi_20; halign:center; valign:center; padding:0; format:%.1s; color:#000000; alpha:0; clip:false; eatsmice:false"/>
+				<TextTimer name="cd_o2" dimensions="left:-1; right:100%-1; top:1; bottom:100%+1" style="font:Demi_20; halign:center; valign:center; padding:0; format:%.1s; color:#000000; alpha:0; clip:false; eatsmice:false"/>
+				<TextTimer name="cd_o3" dimensions="left:1; right:100%+1; top:-1; bottom:100%-1" style="font:Demi_20; halign:center; valign:center; padding:0; format:%.1s; color:#000000; alpha:0; clip:false; eatsmice:false"/>
+				<TextTimer name="cd_o4" dimensions="left:-1; right:100%-1; top:-1; bottom:100%-1" style="font:Demi_20; halign:center; valign:center; padding:0; format:%.1s; color:#000000; alpha:0; clip:false; eatsmice:false"/>
+				<TextTimer name="cd_text" dimensions="center-x:50%; center-y:50%; width:100%; height:100%" style="font:Demi_20; halign:center; valign:center; padding:0; format:%.1s; color:#FFFFFF; alpha:0; drop-shadow:true; clip:false; eatsmice:false"/>
+				<!-- charges left: big number in the middle of the slot -->
+				<Text name="charge_num_o1" dimensions="left:1; right:100%+1; top:-31; height:22" style="font:Demi_20; color:#000000; halign:center; valign:center; padding:0; clip:false; wrap:false; eatsmice:false; visible:false"/>
+				<Text name="charge_num_o2" dimensions="left:-1; right:100%-1; top:-31; height:22" style="font:Demi_20; color:#000000; halign:center; valign:center; padding:0; clip:false; wrap:false; eatsmice:false; visible:false"/>
+				<Text name="charge_num_o3" dimensions="left:1; right:100%+1; top:-33; height:22" style="font:Demi_20; color:#000000; halign:center; valign:center; padding:0; clip:false; wrap:false; eatsmice:false; visible:false"/>
+				<Text name="charge_num_o4" dimensions="left:-1; right:100%-1; top:-33; height:22" style="font:Demi_20; color:#000000; halign:center; valign:center; padding:0; clip:false; wrap:false; eatsmice:false; visible:false"/>
+				<Text name="charge_num" dimensions="left:0; right:100%; top:-32; height:22" style="font:Demi_20; color:#FFFFFF; halign:center; valign:center; padding:0; clip:false; wrap:false; drop-shadow:true; eatsmice:false; visible:false"/>
+				<!-- slot 4 charge percent (always at the top of the slot) -->
+				<!-- dark backing disc so the percent reads over the icon -->
+				<StillArt name="charge_pct_bg" dimensions="center-x:50%; center-y:50%; width:80%; height:80%" style="texture:IAB3d; region:circle; tint:#000000; alpha:0.6; eatsmice:false; visible:false"/>
+				<!-- percent: drawn 4 times in black, 1 px offset, as a dark outline, then the coloured text on top -->
+				<Text name="charge_pct_o1" dimensions="left:1; right:100%+1; top:-31; height:22" style="font:Demi_20; color:#000000; halign:center; valign:center; padding:0; clip:false; wrap:false; eatsmice:false; visible:false"/>
+				<Text name="charge_pct_o2" dimensions="left:-1; right:100%-1; top:-31; height:22" style="font:Demi_20; color:#000000; halign:center; valign:center; padding:0; clip:false; wrap:false; eatsmice:false; visible:false"/>
+				<Text name="charge_pct_o3" dimensions="left:1; right:100%+1; top:-33; height:22" style="font:Demi_20; color:#000000; halign:center; valign:center; padding:0; clip:false; wrap:false; eatsmice:false; visible:false"/>
+				<Text name="charge_pct_o4" dimensions="left:-1; right:100%-1; top:-33; height:22" style="font:Demi_20; color:#000000; halign:center; valign:center; padding:0; clip:false; wrap:false; eatsmice:false; visible:false"/>
+				<Text name="charge_pct" dimensions="left:0; right:100%+0; top:-32; height:22" style="font:Demi_20; color:#FFFFFF; halign:center; valign:center; padding:0; clip:false; wrap:false; drop-shadow:true; eatsmice:false; visible:false"/>
+				<Text name="count" dimensions="center-x:76%; center-y:78%; width:30; height:16" style="font:Wide_10B; halign:center; valign:center; padding:0; color:#FFFF00; drop-shadow:true; clip:false; wrap:false; eatsmice:false"/>
+				<Group name="keybox" dimensions="center-x:50%; top:100%+4; width:28; height:16" style="eatsmice:false">
+					<StillArt dimensions="dock:fill" style="texture:colors; region:white; tint:#000000; alpha:0.55; eatsmice:false"/>
+					<StillArt dimensions="left:0; right:100%; bottom:100%; height:1" style="texture:colors; region:white; tint:#70A6D0; alpha:0.8; eatsmice:false"/>
+					<Text name="key" dimensions="dock:fill" style="font:Demi_12; halign:center; valign:center; padding:0; color:#FFFFFF; clip:false; wrap:false; eatsmice:false"/>
+				</Group>
+			</FocusBox>
+		</BluePrint>
+
+	</BluePrints>
+
 	<Frames>
 		<!-- Your health: current on top (white), max below (blue) -->
 		<HUDFrame name="HealthInfo" dimensions="center-x:44%; width:124; center-y:50%; height:60">
@@ -689,6 +771,12 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 			<OnClose bind="OnSquadsEscape"/>
 			<OnMessage bind="OnMessage"/>
 		</PanelFrame>
+		<!-- Skill slots (from InfoActionBar): one frame per slot, each movable on its own -->
+		<PanelFrame name="ActionBarSlot1" dimensions="center-x:50%-168; bottom:100%-314; width:84; height:118" visible="false" depth="-6" nofocus="true" permanent="true"/>
+		<PanelFrame name="ActionBarSlot2" dimensions="center-x:50%-84; bottom:100%-314; width:84; height:118" visible="false" depth="-6" nofocus="true" permanent="true"/>
+		<PanelFrame name="ActionBarSlot3" dimensions="center-x:50%; bottom:100%-314; width:84; height:118" visible="false" depth="-6" nofocus="true" permanent="true"/>
+		<PanelFrame name="ActionBarSlot4" dimensions="center-x:50%+84; bottom:100%-314; width:84; height:118" visible="false" depth="-6" nofocus="true" permanent="true"/>
+		<PanelFrame name="ActionBarSlot5" dimensions="center-x:50%+168; bottom:100%-314; width:84; height:92" visible="false" depth="-6" nofocus="true" permanent="true"/>
 	</Frames>
 
 </Component>

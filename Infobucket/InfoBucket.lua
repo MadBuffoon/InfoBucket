@@ -408,6 +408,7 @@ InterfaceOptions.SetCallbackFunc(function(id, val)--These three lines are part o
 		OnMessage({type=id, data=val})
 		end)
 	SquadsInit()
+	ActionBarOnComponentLoad()   -- Skill slots
 end
 function OnMessage(args)
 	local option, message = args.type, args.data
@@ -794,6 +795,7 @@ function OnPlayerReady(args)
 	end
 	UI.Thumper.Scan()
 	SquadsOnPlayerReady()
+	ActionBarOnPlayerReady()   -- Skill slots
 end
 
 function MyHudShow(args)
@@ -802,6 +804,7 @@ function MyHudShow(args)
 	end
 	UI.General.UpdateVisibility()
 	SquadsMyHudShow(args)
+	ActionBarOnHudShow(args)   -- Skill slots
 end
 
 function OnWeaponChange()
@@ -1806,6 +1809,7 @@ function OnThumperAvailable(args)
 		UI.Thumper.Add(args.entityId)
 	end
 	SquadsOnEntityAvailable(args)   -- Squads (1.4): remember nearby characters for the Nearby tab
+	ActionBarOnDeployEntityAvailable(args)   -- Skill slots
 end
 
 function OnThumperLost(args)
@@ -3462,8 +3466,11 @@ function OnSquadsEnterZone(args)
 	SquadsState.SentInvites = {}
 	SquadsRefreshAll()
 	SquadsApplyStockFrame()
+	ActionBarOnEnterZone()   -- Skill slots
 end
 end
+
+BottomBarWant = BottomBarWant or { health = false, actionbar = false }
 
 -- ##########################################################################
 -- Stock health/energy hiding and "Reset position and scale" (added after 1.4)
@@ -3510,6 +3517,7 @@ end
 -- ---------------------------------------------------------------------------
 
 local function ApplyStockHealth(turnOff)
+	BottomBarWant.health = HideStockHealth
 	if HideStockHealth then
 		if not InVehicle() then
 			Component.GenerateEvent("MY_VEHICLE_MODE_SHOW", {show = true, fake = true})
@@ -3518,7 +3526,8 @@ local function ApplyStockHealth(turnOff)
 	elseif turnOff then
 		-- our option was just turned off: show the bottom bar again,
 		-- unless we are in a vehicle (then the game keeps it hidden)
-		if not InVehicle() then
+		if not InVehicle() and not BottomBarWant.actionbar then
+			-- show again, unless the skill slots still want the bottom bar hidden
 			Component.GenerateEvent("MY_VEHICLE_MODE_SHOW", {show = false, fake = true})
 		end
 		-- The Health Bar arc goes back to its own saved "Show Health Bar" setting.
@@ -3633,6 +3642,11 @@ local FrameList = {
 	{name = "TargetInfo", frame = UI.Target.Frame},
 	{name = "ThumperInfo", frame = Component.GetFrame("ThumperInfo")},
 	{name = "SquadFrames", frame = Component.GetFrame("SquadFrames")},
+	{name = "ActionBarSlot1", frame = Component.GetFrame("ActionBarSlot1")},
+	{name = "ActionBarSlot2", frame = Component.GetFrame("ActionBarSlot2")},
+	{name = "ActionBarSlot3", frame = Component.GetFrame("ActionBarSlot3")},
+	{name = "ActionBarSlot4", frame = Component.GetFrame("ActionBarSlot4")},
+	{name = "ActionBarSlot5", frame = Component.GetFrame("ActionBarSlot5")},
 }
 
 -- Read a saved setting. It may come back as text (JSON) or as a table/number.
@@ -3683,10 +3697,16 @@ end
 --        frames until /reloadui, so scrolling one of them before that can
 --        make it jump back to 100%.
 local function ResetOneFrame(frameName)
-	local wanted = string.lower(frameName)
+	-- frameName can be one frame name, or a list of frame names (the skill slots)
+	local wantedSet = {}
+	if type(frameName) == "table" then
+		for _, n in ipairs(frameName) do wantedSet[string.lower(n)] = true end
+	else
+		wantedSet[string.lower(frameName)] = true
+	end
 	if LibFrames ~= nil and Lib ~= nil then
 		for name, frame in pairs(LibFrames) do
-			if string.lower(name) == wanted then
+			if wantedSet[string.lower(name)] then
 				if frame.scalable then
 					frame.currentScale = 100
 					frame.savedScale = 100
@@ -3697,16 +3717,15 @@ local function ResetOneFrame(frameName)
 				frame.savedDims = frame.currentDims
 				Component.SaveSetting("FrameScale:" .. name, nil)
 				Component.SaveSetting("FrameDims:" .. name, nil)
-				return true
 			end
 		end
-		return false
+		return true
 	end
 
 	-- Way 2
 	local others = {}
 	for _, entry in ipairs(FrameList) do
-		if string.lower(entry.name) ~= wanted then
+		if not wantedSet[string.lower(entry.name)] then
 			table.insert(others, {
 				entry = entry,
 				dims = ReadSaved("FrameDims:" .. entry.name),
@@ -3744,6 +3763,8 @@ local ResetBoxes = {
 	ResetThumperPos = "ThumperInfo",
 	ResetSquadsPos = "SquadFrames",
 	ResetAllPos = "*",
+	-- the Skill slots section: all 5 slot frames together
+	ResetActionBarPos = { "ActionBarSlot1", "ActionBarSlot2", "ActionBarSlot3", "ActionBarSlot4", "ActionBarSlot5" },
 }
 
 for id, frameName in pairs(ResetBoxes) do
@@ -3806,4 +3827,1121 @@ OnSeatChange = function(args)
 	RehideStockSoon()
 end
 
+end
+
+-- ##########################################################################
+-- Skill slots module (merged from InfoActionBar 0.1, commit 91c65db)
+-- 5 Steam-style action slots: abilities 1-4 plus the display-only calldown slot 5.
+-- Kept in its own block so its local names cannot clash with the rest of InfoBucket.
+-- ##########################################################################
+do
+require "lib/lib_Slash"            -- the /iab chat command (debug only)
+
+-- Steam calls it "Tooltip", ARES calls it "ToolTip". Same thing.
+Tooltip = Tooltip or ToolTip
+
+-- Who wants the stock bottom bar (UBar) hidden? Shared with InfoBucket's
+-- "Hide the stock health bar" option, so one of them showing the bar again
+-- does not undo the other one's hiding.
+BottomBarWant = BottomBarWant or { health = false, actionbar = false }
+-- ----------------------------------------------------------------------------
+-- Settings you can change in the options tab (these are the defaults)
+-- ----------------------------------------------------------------------------
+local Settings = {
+	Enabled = true,          -- master switch
+	HideStock = true,        -- hide the stock bottom bar (UBar) and the stock Charge Bar
+	Debug = false,           -- write "[InfoActionBar]" lines to console.log
+	ChargeDisplay = "both",  -- slot 4 charge: "ring", "percent" or "both"
+}
+
+local KEY_LABELS = {[187] = "=", [189] = "-", [220] = "\\"}
+local SLOTS = 5
+local SLOT_SIZE = 60     -- one slot circle (the slot frame is bigger, see InfoActionBar.xml)
+
+-- ----------------------------------------------------------------------------
+-- Widgets and state
+-- ----------------------------------------------------------------------------
+local frames = {}         -- the 5 slot frames (each one is movable on its own)
+for i = 1, SLOTS do frames[i] = Component.GetFrame("ActionBarSlot" .. i) end
+
+local slots = {}          -- the 5 slot widgets (1-4 abilities, 5 calldown)
+local inZone, hudVisible, ready = false, true, false
+local inVehicle, spectating = false, false
+local stockHidden = false    -- true while WE keep the stock UBar hidden
+
+local refreshTimer = Callback2.Create()
+local tickTimer = Callback2.Create()
+
+-- ----------------------------------------------------------------------------
+-- Small helpers
+-- ----------------------------------------------------------------------------
+local function debugLog(text)
+	if Settings.Debug then log("[InfoActionBar] " .. tostring(text)) end
+end
+
+-- Options can hand us true/false or the text "true"/"false". Text "false" counts as yes in Lua,
+-- so turn it into a real true/false.
+local function toBool(v)
+	return not (v == false or v == nil or v == "false" or v == 0 or v == "0")
+end
+
+local function tell(text)
+	Component.GenerateEvent("MY_SYSTEM_MESSAGE", {text = "[InfoActionBar] " .. text})
+end
+
+-- Turns a key code into the text shown on the slot.
+local function keyLabel(code)
+	code = tonumber(code) or 0
+	if KEY_LABELS[code] then return KEY_LABELS[code] end
+	if code >= 48 and code <= 57 then return tostring(code - 48) end       -- 0-9
+	if code >= 65 and code <= 90 then return string.char(code) end         -- A-Z
+	if code >= 96 and code <= 105 then return "N" .. (code - 96) end       -- numpad 0-9
+	if code >= 112 and code <= 123 then return "F" .. (code - 111) end     -- F1-F12
+	if System and System.GetKeycodeString then
+		return System.GetKeycodeString(code) or ("#" .. code)
+	end
+	return "#" .. code
+end
+
+-- Text for a key code: the game's own name if we can get it, else our table.
+local function bindLabel(code)
+	code = tonumber(code)
+	if not code or code <= 0 then return nil end
+	if System and System.GetKeycodeString and not KEY_LABELS[code] then
+		local name = System.GetKeycodeString(code)
+		if type(name) == "string" and name ~= "" then return name end
+	end
+	return keyLabel(code)
+end
+
+local function spectatingNow()
+	if spectating then return true end
+	return Player.IsSpectating ~= nil and Player.IsSpectating() == true
+end
+
+local function playable()
+	return Settings.Enabled and ready and inZone and hudVisible and not inVehicle
+		and not spectatingNow() and Player.IsReady()
+end
+
+-- ----------------------------------------------------------------------------
+-- Options tab. Each slot frame is movable and remembers where you put it.
+-- ----------------------------------------------------------------------------
+InterfaceOptions.NotifyOnLoaded(true)
+InterfaceOptions.NotifyOnDisplay(true)   -- tell us when the Interface options tab opens/closes
+for i = 1, SLOTS do
+	local label = "Skill slot " .. i
+	if i == 5 then label = "Skill slot 5 (calldown)" end
+	InterfaceOptions.AddMovableFrame({frame = frames[i], label = label, scalable = true})
+end
+
+-- Skill slots section in InfoBucket's Interface options (ActionBar prefix keeps the ids unique)
+InterfaceOptions.StartGroup({id = "ActionBarEnabled", label = "Show skill slots", checkbox = true, default = Settings.Enabled, subtab = {"Skill Slots"}})
+InterfaceOptions.AddCheckBox({id = "ActionBarHideStock", label = "Hide the stock bottom bar and charge bar", default = Settings.HideStock, subtab = {"Skill Slots"},
+	tooltip = "Also hides the other widgets on the stock bottom bar: health, ammo and energy. Turn this off to bring them back."})
+InterfaceOptions.AddCheckBox({id = "ActionBarDebug", label = "Debug log (console.log)", default = Settings.Debug, subtab = {"Skill Slots"}})
+-- slot 4 (H.K.M.) charge: show the green ring, the percent, or both
+InterfaceOptions.AddChoiceMenu({id = "ActionBarChargeDisplay", label = "Slot 4 charge display", default = Settings.ChargeDisplay, subtab = {"Skill Slots"}})
+InterfaceOptions.AddChoiceEntry({menuId = "ActionBarChargeDisplay", val = "ring", label = "Charge Ring", subtab = {"Skill Slots"}})
+InterfaceOptions.AddChoiceEntry({menuId = "ActionBarChargeDisplay", val = "percent", label = "Percent", subtab = {"Skill Slots"}})
+InterfaceOptions.AddChoiceEntry({menuId = "ActionBarChargeDisplay", val = "both", label = "Both", subtab = {"Skill Slots"}})
+-- Reset button (made from a tick box, because this client has no option buttons)
+InterfaceOptions.AddCheckBox({id = "ResetActionBarPos", label = "Reset position and scale", default = false, subtab = {"Skill Slots"},
+	tooltip = "Tick this box to put all 5 skill slots back where they started, at 100% size. Click it again to untick it; every click resets."})
+InterfaceOptions.StopGroup()
+
+-- Option ids in InfoBucket -> the names the InfoActionBar code uses
+local OPTION_NAMES = {
+	ActionBarEnabled = "Enabled",
+	ActionBarHideStock = "HideStock",
+	ActionBarDebug = "Debug",
+	ActionBarChargeDisplay = "ChargeDisplay",
+}
+
+-- ----------------------------------------------------------------------------
+-- Slot drawing
+-- ----------------------------------------------------------------------------
+local function makeSlot(index)
+	-- the slot circle sits in the middle of its frame, with room around it for the rings
+	local root = Component.CreateWidget("IABSlot", frames[index])
+	-- slot 4's frame is 26 px taller at the top (room for the percent above the circle),
+	-- so its circle starts 26 px lower inside the frame and stays in the same place on screen
+	local top = 12
+	-- slots 1-4 have 26 px extra room at the top for the percent or charge number
+	if index <= 4 then top = 38 end
+	root:SetDims("center-x:50%; top:" .. top .. "; width:" .. SLOT_SIZE .. "; height:" .. SLOT_SIZE)
+	local focus = root:GetChild("focus") or root
+	local SLOT = {
+		index = index,
+		isCalldown = index > 4,
+		ROOT = root,
+		FOCUS = focus,
+		PLATE = focus:GetChild("plate"),
+		INNER = focus:GetChild("inner"),
+		ICON = focus:GetChild("icon"),
+		WEB = focus:GetChild("web"),
+		CD_BACK = focus:GetChild("cd_back"),
+		CD_ARC = focus:GetChild("cd_arc"),
+		RING = focus:GetChild("ring"),
+		CHROME = focus:GetChild("chrome"),
+		CHOSEN = focus:GetChild("chosen"),
+		CD_TEXT = focus:GetChild("cd_text"),
+		CD_OUTLINE = {                         -- black copies behind the cooldown countdown
+			focus:GetChild("cd_o1"), focus:GetChild("cd_o2"), focus:GetChild("cd_o3"), focus:GetChild("cd_o4"),
+		},
+		COUNT = focus:GetChild("count"),
+		KEY = focus:GetChild("keybox"):GetChild("key"),
+		CHARGE = focus:GetChild("charge_arc"),
+		CHARGE_GLOW = focus:GetChild("charge_glow"),
+		NUM = focus:GetChild("charge_num"),    -- charges left, big, in the middle
+		NUM_OUTLINE = {                        -- black copies behind the charge number
+			focus:GetChild("charge_num_o1"), focus:GetChild("charge_num_o2"),
+			focus:GetChild("charge_num_o3"), focus:GetChild("charge_num_o4"),
+		},
+		PCT = focus:GetChild("charge_pct"),    -- slot 4 charge percent
+		PCT_BG = focus:GetChild("charge_pct_bg"),
+		PCT_OUTLINE = {                        -- black copies behind the percent (dark outline)
+			focus:GetChild("charge_pct_o1"),
+			focus:GetChild("charge_pct_o2"),
+			focus:GetChild("charge_pct_o3"),
+			focus:GetChild("charge_pct_o4"),
+		},
+	}
+	-- The calldown slot uses the chrome ring from the Steam mission icons,
+	-- ability slots use the Steam action bar ring.
+	SLOT.CHROME:Show(SLOT.isCalldown)
+	SLOT.INNER:Show(SLOT.isCalldown)
+	SLOT.RING:Show(not SLOT.isCalldown)
+	return SLOT
+end
+
+-- Show or hide the cooldown countdown together with its black outline
+local function showCooldownText(SLOT, alpha)
+	SLOT.CD_TEXT:SetParam("alpha", alpha)
+	for _, w in ipairs(SLOT.CD_OUTLINE) do w:SetParam("alpha", alpha) end
+end
+
+-- Show or hide the charge number together with its black outline
+local function showChargeNumber(SLOT, show)
+	SLOT.NUM:Show(show)
+	for _, w in ipairs(SLOT.NUM_OUTLINE) do w:Show(show) end
+end
+
+-- Start or stop the cooldown circle on a slot
+local function setCooldown(SLOT, remaining, total)
+	remaining, total = tonumber(remaining) or 0, tonumber(total) or 0
+	if remaining > 0.05 and total > 0 then
+		-- Only restart the animation when the cooldown really changed
+		if SLOT.cdTotal ~= total or not SLOT.inCooldown or math.abs((SLOT.cdRemaining or 0) - remaining) > 1 then
+			local pct = 1 - remaining / total
+			SLOT.CD_ARC:Show(true)
+			SLOT.CD_BACK:Show(true)
+			SLOT.CD_ARC:SetParam("end-angle", -180 + pct * 360)
+			SLOT.CD_ARC:ParamTo("end-angle", 180, remaining)
+			SLOT.CD_TEXT:StartTimer(remaining, true)
+			for _, w in ipairs(SLOT.CD_OUTLINE) do w:StartTimer(remaining, true) end
+			showCooldownText(SLOT, 1)
+			SLOT.ICON:SetParam("saturation", 0.2)
+			SLOT.WEB:SetParam("alpha", 0.45)
+		end
+		SLOT.inCooldown, SLOT.cdTotal, SLOT.cdRemaining = true, total, remaining
+	elseif SLOT.inCooldown then
+		SLOT.inCooldown, SLOT.cdTotal, SLOT.cdRemaining = false, nil, nil
+		SLOT.CD_ARC:Show(false)
+		SLOT.CD_BACK:Show(false)
+		showCooldownText(SLOT, 0)
+		SLOT.ICON:SetParam("saturation", 1)
+		SLOT.WEB:SetParam("alpha", 1)
+	end
+end
+
+local function cooldownFor(abilityId)
+	if not abilityId then return 0, 0 end
+	local state = Player.GetAbilityState(abilityId)
+	if type(state) ~= "table" or type(state.requirements) ~= "table" then return 0, 0 end
+	return state.requirements.remainingCooldown, state.requirements.totalCooldown
+end
+
+local function setWebIcon(SLOT, url)
+	if SLOT.url == url then return end
+	SLOT.url = url
+	if url then
+		SLOT.WEB:SetUrl(url)
+		SLOT.WEB:Show(true)
+	else
+		SLOT.WEB:ClearUrl()
+		SLOT.WEB:Show(false)
+	end
+end
+
+-- ----------------------------------------------------------------------------
+-- Ability charges. Some abilities (like the Multi Turret) have more than one charge.
+-- The charges left are in Player.GetAbilityState(abilityId).requirements.chargeCount
+-- (the same field the Steam 3dActionBar shows as a number). The game does not give
+-- the maximum, so we remember the highest count seen for each ability. An ability
+-- is treated as multi-charge once its count has been above 1 at least once.
+-- The charges left are shown as a big number in the middle of the slot. When all
+-- charges are used (0), the cooldown countdown stays in the middle instead.
+-- ----------------------------------------------------------------------------
+local multiCharge = {}    -- [abilityId] = true once the ability had more than 1 charge
+local lastChargeLog = {}  -- [slot] = last debug text, so the log is not spammed
+
+local function chargesLeft(abilityId)
+	if not abilityId then return nil end
+	local state = Player.GetAbilityState(abilityId)
+	if type(state) ~= "table" or type(state.requirements) ~= "table" then return nil end
+	return tonumber(state.requirements.chargeCount)
+end
+
+-- Debug: write the whole Player.GetAbilityState table (one level deep) once per ability,
+-- so we can see which field holds the charges on this client.
+local dumpedState = {}
+local function dumpAbilityState(SLOT, abilityId)
+	abilityId = tonumber(abilityId) or abilityId
+	if not Settings.Debug or not abilityId or dumpedState[abilityId] then return end
+	dumpedState[abilityId] = true
+	local state = Player.GetAbilityState(abilityId)
+	local parts = {}
+	if type(state) == "table" then
+		for k, v in pairs(state) do
+			if type(v) == "table" then
+				local inner = {}
+				for k2, v2 in pairs(v) do inner[#inner + 1] = tostring(k2) .. "=" .. tostring(v2) end
+				table.sort(inner)
+				parts[#parts + 1] = tostring(k) .. "={" .. table.concat(inner, ", ") .. "}"
+			else
+				parts[#parts + 1] = tostring(k) .. "=" .. tostring(v)
+			end
+		end
+	else
+		parts[#parts + 1] = "state is " .. type(state)
+	end
+	table.sort(parts)
+	debugLog("dump slot " .. SLOT.index .. " ability " .. tostring(abilityId) .. ": " .. table.concat(parts, " "))
+	local info = Player.GetAbilityInfo(abilityId)
+	if type(info) == "table" then
+		local ip = {}
+		for k, v in pairs(info) do ip[#ip + 1] = tostring(k) .. "=" .. tostring(v) end
+		table.sort(ip)
+		debugLog("dump info " .. tostring(abilityId) .. ": " .. table.concat(ip, ", "))
+	end
+end
+
+-- Debug log: what the game says about this ability (only when the value changes)
+local function logChargeState(SLOT, abilityId)
+	if not Settings.Debug then return end
+	dumpAbilityState(SLOT, abilityId)
+	local state = abilityId and Player.GetAbilityState(abilityId) or nil
+	local req = type(state) == "table" and state.requirements or nil
+	local text = "slot " .. SLOT.index .. " ability " .. tostring(abilityId) .. " chargeCount=" .. tostring(type(req) == "table" and req.chargeCount or nil)
+	if type(req) == "table" then
+		local keys = {}
+		for k, v in pairs(req) do keys[#keys + 1] = tostring(k) .. "=" .. tostring(v) end
+		table.sort(keys)
+		text = text .. " requirements{" .. table.concat(keys, ", ") .. "}"
+	else
+		text = text .. " (no requirements)"
+	end
+	if lastChargeLog[SLOT.index] ~= text then
+		lastChargeLog[SLOT.index] = text
+		debugLog(text)
+	end
+end
+
+-- ----------------------------------------------------------------------------
+-- Self-counted charges.
+-- ARES never reports requirements.chargeCount, so we count charges ourselves for
+-- abilities listed here. Add more lines to give other abilities charges.
+-- What the log shows for the Multi Deploy Turret (3 charges):
+--   * each use sends ON_ABILITY_USED; the first uses have cooldown 0,
+--     the use that spends the last charge has a cooldown of about 28 s
+--   * recharges run one after another: the next charge starts recharging when the previous one is back
+--   * a short 0.3 s cooldown on all slots is a global cooldown, not a use
+-- ----------------------------------------------------------------------------
+local MULTI_CHARGE_IDS = {
+	[34629] = 3,                 -- Multi Deploy Turret
+}
+local MULTI_CHARGE_NAMES = {
+	["Multi Deploy Turret"] = 3, -- same ability, matched by name
+}
+
+local function maxCharges(abilityId, name)
+	if not abilityId then return nil end
+	return MULTI_CHARGE_IDS[abilityId] or (name and MULTI_CHARGE_NAMES[name]) or nil
+end
+
+-- Seconds. System.GetClientTime() is the game clock in milliseconds and keeps moving.
+local function now()
+	if System and System.GetClientTime then
+		local t = tonumber(System.GetClientTime())
+		if t then return t / 1000 end
+	end
+	return 0
+end
+
+-- Per ability, created once when the ability is first seen and kept in this table.
+-- missing: how many charges are used up and waiting to come back.
+-- endTime: when the ONE running recharge ends (nil = none running).
+-- Recharges run one after another (sequential): the next starts when the current one ends.
+local chargeData = {}
+local seenDeployables = {}
+local deploySeeded = false
+
+local function getChargeData(abilityId, name)
+	abilityId = tonumber(abilityId) or abilityId
+	local d = chargeData[abilityId]
+	if not d then
+		local info = Player.GetAbilityInfo(abilityId)
+		local cd = type(info) == "table" and tonumber(info.cooldown) or nil
+		d = { missing = 0, endTime = nil, duration = (cd and cd > 1) and cd or 30, lastSignal = -100, forceZero = false }
+		chargeData[abilityId] = d
+	end
+	return d
+end
+
+local function resetCharges(reason)
+	for _, d in pairs(chargeData) do
+		d.missing = 0
+		d.endTime = nil
+		d.lastSignal = -100
+		d.forceZero = false
+		d.lastShown = nil
+	end
+	for k in pairs(seenDeployables) do seenDeployables[k] = nil end
+	deploySeeded = false
+	debugLog("charges reset (" .. tostring(reason) .. ")")
+end
+
+-- Sequential recharge: when the running recharge ends, one charge comes back.
+-- If more charges are missing, the next recharge starts from that moment.
+local function advanceRecharge(d, t)
+	while d.endTime and t >= d.endTime and d.missing > 0 do
+		d.missing = d.missing - 1
+		debugLog("charges: one charge recharged, missing " .. d.missing)
+		if d.missing > 0 then
+			d.endTime = d.endTime + d.duration
+		else
+			d.endTime = nil
+		end
+	end
+	if d.missing == 0 then d.endTime = nil end
+end
+
+-- One charge was used: one more charge is missing.
+-- If no recharge is running, one starts now. If one is running, it is NOT restarted.
+-- Deploy event is the main signal. ON_ABILITY_USED is the backup.
+-- One placement can be reported by both, so a second signal within 2 s is ignored.
+local function countAbilityUse(abilityId, cooldown, source)
+	abilityId = tonumber(abilityId) or abilityId
+	local max = maxCharges(abilityId, nil)
+	if not max then
+		local info = Player.GetAbilityInfo(abilityId)
+		max = type(info) == "table" and maxCharges(abilityId, info.name) or nil
+		if max then MULTI_CHARGE_IDS[abilityId] = max end
+	end
+	if not max then return end
+	local d = getChargeData(abilityId)
+	local t = now()
+	advanceRecharge(d, t)
+	if source ~= "deploy event" then
+		-- backup signal: if a deploy was counted in the last 2 s, this is the same placement
+		if d.lastDeploy and t - d.lastDeploy < 2 then
+			debugLog("charges: ability " .. tostring(abilityId) .. " use seen again (" .. source .. "), ignored")
+			return
+		end
+		if t - (d.lastSignal or -100) < 0.4 then return end
+	else
+		-- the backup signal may have counted this placement already
+		if d.lastFallback and t - d.lastFallback < 2 then
+			d.lastFallback = nil
+			d.lastDeploy = t
+			debugLog("charges: ability " .. tostring(abilityId) .. " deploy matches earlier use, ignored")
+			return
+		end
+		d.lastDeploy = t
+	end
+	if source ~= "deploy event" then d.lastFallback = t end
+	d.lastSignal = t
+	cooldown = tonumber(cooldown) or 0
+	if cooldown > 1 then d.duration = cooldown end
+	if d.missing < max then
+		d.missing = d.missing + 1
+	end
+	if not d.endTime then d.endTime = t + d.duration end
+	d.forceZero = false
+	debugLog("charges: ability " .. tostring(abilityId) .. " used (" .. source .. "), left "
+		.. (max - d.missing) .. "/" .. max .. ", recharge " .. string.format("%.1f", d.duration) .. " s")
+end
+
+local function multiTurretAbilityId()
+	local abilities = Player.GetAbilities() or {}
+	for i = 1, 4 do
+		local a = abilities[i]
+		local id = type(a) == "table" and a.abilityId or a
+		id = tonumber(id)
+		if id and id > 0 then
+			if MULTI_CHARGE_IDS[id] then return id end
+			local info = Player.GetAbilityInfo(id)
+			if type(info) == "table" and MULTI_CHARGE_NAMES[info.name] then return id end
+		end
+	end
+	return 34629
+end
+
+-- Same check DeployableHelper uses: a new deployable/turret whose owner is the player.
+local function noteDeployable(entityId, isNew)
+	if not entityId or not Game or not Game.GetTargetInfo then return end
+	local key = tostring(entityId)
+	local info = Game.GetTargetInfo(entityId)
+	if type(info) ~= "table" then return end
+	local isDeploy = info.type == "deployable" or info.type == "turret" or info.deployableTypeId
+		or tonumber(info.sourceAbilityId) == 34629 or tostring(info.typeId) == "606"
+	if not isDeploy then return end
+	if seenDeployables[key] then return end
+	seenDeployables[key] = true
+	if not isNew then return end
+	local playerId = Player.GetTargetId and Player.GetTargetId() or nil
+	if not info.ownerId or not playerId then return end
+	if tostring(info.ownerId) ~= tostring(playerId) and info.ownerId ~= playerId then return end
+	local name = tostring(info.name or info.deployable or "")
+	local multi = tonumber(info.sourceAbilityId) == 34629 or tostring(info.typeId) == "606"
+		or string.find(name, "Multi", 1, true) ~= nil
+	if not multi then return end
+	countAbilityUse(multiTurretAbilityId(), 0, "deploy event")
+end
+
+local function seedDeployables()
+	if deploySeeded or not Game then return end
+	deploySeeded = true
+	if Player.GetActiveDeployables then
+		for _, entityId in pairs(Player.GetActiveDeployables() or {}) do
+			seenDeployables[tostring(entityId)] = true
+		end
+	end
+	if Game.GetAvailableTargets then
+		for _, entityId in ipairs(Game.GetAvailableTargets() or {}) do
+			noteDeployable(entityId, false)
+		end
+	end
+end
+
+function ActionBarOnDeployEntityAvailable(args)
+	if type(args) ~= "table" or not args.entityId then return end
+	if args.type and args.type ~= "deployable" and args.type ~= "turret" then return end
+	seedDeployables()
+	noteDeployable(args.entityId, true)
+	-- the bar redraws on its own refresh timer
+end
+
+-- Move the charge number above the circle. If the percent is also shown on this
+-- slot, put the charge number one line higher so they do not overlap.
+local NUM_OFFSETS = { {1, 1}, {-1, 1}, {1, -1}, {-1, -1} }
+local function placeChargeNumber(SLOT, abovePercent)
+	local base = abovePercent and -54 or -32
+	local function dims(dl, dt)
+		local shift = (dl < 0) and ("-" .. -dl) or ("+" .. dl)
+		return "left:" .. dl .. "; right:100%" .. shift .. "; top:" .. (base + dt) .. "; height:22"
+	end
+	SLOT.NUM:SetDims(dims(0, 0))
+	for i, w in ipairs(SLOT.NUM_OUTLINE) do
+		w:SetDims(dims(NUM_OFFSETS[i][1], NUM_OFFSETS[i][2]))
+	end
+end
+
+-- Returns true if the charge number is shown (above the slot)
+local function drawChargeNumber(SLOT, abilityId)
+	logChargeState(SLOT, abilityId)
+	local max = maxCharges(abilityId, SLOT.name)
+	if not max then
+		showChargeNumber(SLOT, false)
+		SLOT.chargeTimers = nil
+		return false
+	end
+	seedDeployables()
+	local d = getChargeData(abilityId, SLOT.name)
+	local t = now()
+	advanceRecharge(d, t)
+
+	local remaining, total = cooldownFor(abilityId)
+	remaining, total = tonumber(remaining) or 0, tonumber(total) or 0
+	local gameRecharge = remaining > 0.05 and total > 1
+	local state = Player.GetAbilityState(abilityId)
+	local isReady = type(state) == "table" and state.isReady == true
+
+	-- Where the game shows its own long cooldown, sync the running recharge to it.
+	if gameRecharge and d.missing > 0 then
+		d.endTime = t + remaining
+		d.duration = total
+	end
+
+	local left = max - d.missing
+
+	-- Safety net only. The timers themselves are never changed here.
+	-- A long cooldown while not ready means no charges are left.
+	if gameRecharge and not isReady then
+		d.forceZero = true
+	elseif isReady then
+		d.forceZero = false
+	end
+	if d.forceZero and left > 0 then left = 0 end
+	-- If the ability is ready, at least one charge is left.
+	if isReady and left == 0 then left = 1 end
+
+	if left ~= d.lastShown then
+		d.lastShown = left
+		debugLog("charges: ability " .. tostring(abilityId) .. " showing " .. left .. "/" .. max
+			.. " (missing " .. d.missing .. ", ready " .. tostring(isReady) .. ", long cooldown " .. tostring(gameRecharge) .. ")")
+	end
+
+	local soonest = d.endTime
+	SLOT.chargeTimers = { soonest = soonest and (soonest - t) or nil, duration = d.duration, left = left }
+
+	if left > 0 then
+		local text = tostring(left)
+		SLOT.NUM:SetText(text)
+		for _, w in ipairs(SLOT.NUM_OUTLINE) do w:SetText(text) end
+		placeChargeNumber(SLOT, SLOT.pctShown == true)
+		showChargeNumber(SLOT, true)
+		-- the charge number is above the slot; hide the countdown in the middle
+		showCooldownText(SLOT, 0)
+		return true
+	end
+	showChargeNumber(SLOT, false)
+	if SLOT.inCooldown then
+		-- no charges left: countdown stays in the middle of the icon
+		showCooldownText(SLOT, 1)
+	end
+	return false
+end
+
+-- While charges are recharging, the orange arc follows the soonest recharge timer.
+-- At 0 charges the countdown in the middle is the time until that timer ends.
+local function applyChargeArc(SLOT)
+	local c = SLOT.chargeTimers
+	if not c then return end
+	if c.soonest and c.soonest > 0.05 then
+		setCooldown(SLOT, c.soonest, c.duration)
+		if c.left > 0 then
+			showCooldownText(SLOT, 0)
+		else
+			showCooldownText(SLOT, 1)
+		end
+	elseif c.left > 0 then
+		setCooldown(SLOT, 0, 0)
+	end
+end
+
+-- The keys for abilities 1-5. Without System we just label them 1 2 3 4 5.
+local function abilityKeyLabel(i)
+	if System and System.GetKeyBindings then
+		local binds = System.GetKeyBindings("Combat", false) or {}
+		local bind = binds["SelectAbility" .. i] and binds["SelectAbility" .. i][1]
+		if bind and bindLabel(bind.keycode) then return bindLabel(bind.keycode) end
+	end
+	return tostring(i)
+end
+
+-- Slots 1-4: copy the battleframe abilities
+local function drawAbilities()
+	local abilities = Player.GetAbilities() or {}
+	local slotted = abilities.slotted or {}
+	for i = 1, 4 do
+		local SLOT = slots[i]
+		local slotInfo = slotted[i]
+		SLOT.KEY:SetText(abilityKeyLabel(i))
+		if slotInfo and slotInfo.abilityId then
+			if SLOT.abilityId ~= slotInfo.abilityId then
+				SLOT.abilityId = slotInfo.abilityId
+				local info = Player.GetAbilityInfo(slotInfo.abilityId) or {}
+				SLOT.name = info.name
+				if info.iconId then SLOT.ICON:SetIcon(info.iconId) end
+				SLOT.ICON:Show(info.iconId ~= nil)
+			end
+			local state = Player.GetAbilityState(slotInfo.abilityId)
+			local charges = type(state) == "table" and type(state.requirements) == "table" and tonumber(state.requirements.chargeCount)
+			-- the charges are shown as a big number in the middle, not in the corner
+			SLOT.COUNT:SetText("")
+			setCooldown(SLOT, cooldownFor(slotInfo.abilityId))
+			SLOT.chargeShown = drawChargeNumber(SLOT, slotInfo.abilityId)
+			applyChargeArc(SLOT)
+			SLOT.ROOT:SetParam("alpha", 1)
+		else
+			SLOT.abilityId = nil
+			SLOT.ICON:Show(false)
+			SLOT.COUNT:SetText("")
+			setCooldown(SLOT, 0, 0)
+			SLOT.chargeShown = drawChargeNumber(SLOT, nil)
+		end
+	end
+end
+
+-- How the calldown slot looks: "full" (normal), "empty" (no calldown: dim ring)
+-- or "out" (none left: grey icon, dimmed).
+local function setSlotLook(SLOT, look)
+	local empty = look == "empty"
+	local out = look == "out"
+	SLOT.CHROME:SetParam("alpha", empty and 0.35 or (out and 0.55 or 0.9))
+	SLOT.INNER:SetParam("alpha", empty and 0.3 or 0.85)
+	SLOT.PLATE:SetParam("alpha", empty and 0.35 or 0.7)
+	SLOT.WEB:SetParam("saturation", out and 0 or 1)
+	if not SLOT.inCooldown then
+		SLOT.WEB:SetParam("alpha", out and 0.45 or 1)
+	end
+end
+
+-- Slot 5: the calldown the game currently has in its calldown slot (display only)
+local function drawCalldown()
+	local SLOT = slots[5]
+	local abilities = Player.GetAbilities() or {}
+	local action = abilities.action
+	SLOT.KEY:SetText(abilityKeyLabel(5))
+	if type(action) == "table" and (action.itemTypeId or action.abilityId) then
+		local info = action.itemTypeId and (Game.GetItemInfoByType(action.itemTypeId) or {}) or {}
+		if not info.name and action.abilityId then info = Player.GetAbilityInfo(action.abilityId) or info end
+		local url = info.web_icon
+		setWebIcon(SLOT, type(url) == "string" and url ~= "" and url or false)
+		local count = action.itemTypeId and tonumber((Player.GetItemCount(action.itemTypeId))) or nil
+		-- like the stock bar: show the count (also 1), never a 0
+		SLOT.COUNT:SetText(count and count > 0 and tostring(count) or "")
+		SLOT.name = info.name
+		setCooldown(SLOT, cooldownFor(action.abilityId))
+		drawChargeNumber(SLOT, nil)   -- slot 5 shows the calldown count in the corner instead
+		setSlotLook(SLOT, (count and count <= 0) and "out" or "full")
+	else
+		setWebIcon(SLOT, false)
+		SLOT.COUNT:SetText("")
+		SLOT.name = nil
+		setCooldown(SLOT, 0, 0)
+		drawChargeNumber(SLOT, nil)
+		setSlotLook(SLOT, "empty")
+	end
+	SLOT.ROOT:SetParam("alpha", 1)
+end
+
+-- Light cyan ring on the "selected" slot (1-4 abilities, 5 the calldown).
+local function drawSelected()
+	local selected = Player.GetSelectedAbility and tonumber(Player.GetSelectedAbility()) or nil
+	for index = 1, SLOTS do
+		slots[index].CHOSEN:SetParam("alpha", index == selected and 1 or 0)
+	end
+end
+
+-- ----------------------------------------------------------------------------
+-- Slot 4 charge ring. The stock Charge Bar reads Player.GetWeaponCharge() and
+-- updates on ON_WEAPON_CHARGEUP_CHANGED. We read the same thing and draw it as a
+-- green ring on our slot 4 that fills clockwise from the top.
+-- ----------------------------------------------------------------------------
+local chargePulseOn = false
+local PCT_OFFSETS = { {1, 1}, {-1, 1}, {1, -1}, {-1, -1} }
+
+-- Show or hide the slot 4 percent together with its dark backing and outline
+local function showPercent(SLOT, show)
+	SLOT.PCT:Show(show)
+	SLOT.PCT_BG:Show(false)   -- no dark backing any more: the percent is outside the icon
+	for _, w in ipairs(SLOT.PCT_OUTLINE) do w:Show(show) end
+end
+
+-- Place the percent (and its outline) fully above the slot circle, outside the outer ring.
+-- The outer ring reaches about 7 px above the 60 px circle; the text band ends at -10 px,
+-- a small gap above the ring. Negative "top" puts it above the slot widget, still inside
+-- slot 4's taller frame, so it moves and scales with the slot.
+local function placePercent(SLOT)
+	local function dims(dl, dt)
+		-- write "+n" or "-n"; "100%+-1" cannot be read by the game ("Unparsable dimensions")
+		local shift = (dl < 0) and ("-" .. -dl) or ("+" .. dl)
+		return "left:" .. dl .. "; right:100%" .. shift .. "; top:" .. (-32 + dt) .. "; height:22"
+	end
+	SLOT.PCT:SetDims(dims(0, 0))
+	for i, w in ipairs(SLOT.PCT_OUTLINE) do
+		w:SetDims(dims(PCT_OFFSETS[i][1], PCT_OFFSETS[i][2]))
+	end
+end
+-- HKM (super) charge, 0-100. The stock 3dActionBar gets it from the ON_SUPERCHARGE_CHANGED
+-- event (args.amount, args.duration) and treats 99.999 or more as ready.
+-- nil = no event received yet; then we fall back to requirements.super of the slot 4 ability.
+local superCharge = nil
+local lastSuperLog = nil
+
+local function drawChargeRing()
+	local SLOT = slots[4]
+	if not SLOT or not SLOT.CHARGE then return end
+	local charge = nil
+	if Player.GetWeaponCharge then
+		charge = Player.GetWeaponCharge(Player.GetWeaponMode() == 1)
+	end
+	local pct, active = 0, false
+	-- HKM charge: the last ON_SUPERCHARGE_CHANGED amount, or requirements.super until
+	-- the first event arrives (the log showed requirements{super=100} for slot 4).
+	local super = superCharge
+	if super == nil then
+		local slot4 = Player.GetAbilities() or {}
+		local info4 = type(slot4.slotted) == "table" and slot4.slotted[4] or nil
+		local st4 = info4 and info4.abilityId and Player.GetAbilityState(info4.abilityId) or nil
+		super = type(st4) == "table" and type(st4.requirements) == "table" and tonumber(st4.requirements.super) or nil
+	end
+	if super then
+		active = true
+		pct = math.max(0, math.min(1, super / 100))
+	elseif type(charge) == "table" and charge.ChargeType ~= nil then
+		local amt = tonumber(charge.ChargeAmt) or 0
+		local rate = tonumber(charge.ChargeRate) or 0
+		local time = tonumber(charge.ChargeTime) or 0
+		local over = tonumber(charge.OverChargeAmt) or 0
+		-- same test the stock Charge Bar uses to decide if it shows
+		if (rate ~= 0 and time ~= 0) or amt ~= 0 or over ~= 0 then
+			active = true
+			pct = math.max(0, math.min(1, amt))
+			if over > 0 then pct = 1 end
+		end
+	end
+	if not active then
+		SLOT.CHARGE:Show(false)
+		SLOT.CHARGE_GLOW:Show(false)
+		showPercent(SLOT, false)
+		chargePulseOn = false
+		return
+	end
+	-- the percent always sits at the top of the slot
+	local showPct = Settings.ChargeDisplay ~= "ring"
+	local showRing = Settings.ChargeDisplay ~= "percent"
+	local pctText = tostring(math.floor(pct * 100 + 0.5)) .. "%"
+	SLOT.PCT:SetText(pctText)
+	for _, w in ipairs(SLOT.PCT_OUTLINE) do w:SetText(pctText) end
+	showPercent(SLOT, showPct)
+	SLOT.pctShown = showPct
+	placePercent(SLOT)
+	SLOT.PCT:SetTextColor(pct >= 0.999 and "#A6FF6B" or "#FFFFFF")
+	SLOT.CHARGE:Show(showRing)
+	-- start at the top (offset 180). end-angle goes from 180 (empty) down to -180 (full),
+	-- which sweeps clockwise.
+	SLOT.CHARGE:SetParam("end-angle", 180 - pct * 360)
+	local full = pct >= 0.999
+	SLOT.CHARGE:SetParam("tint", full and "#A6FF6B" or "#5AE332")
+	if full and showRing then
+		SLOT.CHARGE_GLOW:Show(true)
+		if not chargePulseOn then
+			chargePulseOn = true
+			SLOT.CHARGE_GLOW:SetParam("alpha", 0.15)
+		end
+		-- gentle pulse
+		SLOT.CHARGE_GLOW:ParamTo("alpha", 0.55, 0.6)
+		SLOT.CHARGE_GLOW:QueueParam("alpha", 0.15, 0.6)
+	else
+		chargePulseOn = false
+		SLOT.CHARGE_GLOW:Show(false)
+	end
+end
+
+local function drawBar()
+	if not ready then return end
+	drawAbilities()
+	drawCalldown()
+	drawChargeRing()
+	drawSelected()
+end
+
+-- Many game events arrive together; redraw once a moment later.
+refreshTimer:Bind(function() if playable() then drawBar() end end)
+local function requestRedraw() refreshTimer:Reschedule(0.1) end
+
+-- Tick every 0.15 s (like MiniHUD) so the selected ability and cooldowns
+-- stay up to date even when no event arrives.
+tickTimer:Bind(function()
+	if playable() then drawBar() end
+	tickTimer:Schedule(0.15)
+end)
+
+-- Hide or show the stock bottom bar (UBar), the same way MiniHUD does:
+-- UBar hides itself in vehicle mode, so we send it a fake "vehicle mode" event.
+-- Our own marker (iab=true) lets us ignore that fake event ourselves.
+local function setStockHidden(hide)
+	hide = hide and true or false
+	if hide == stockHidden then return end
+	stockHidden = hide
+	BottomBarWant.actionbar = hide   -- tell InfoBucket whether the skill slots want it hidden
+	if not inVehicle then
+		-- always pass show explicitly: UBar toggles itself when show is missing
+		-- keep it hidden if InfoBucket's "Hide the stock health bar" wants it hidden
+		local wantHide = hide or BottomBarWant.health
+		Component.GenerateEvent("MY_VEHICLE_MODE_SHOW", {show = wantHide, iab = true, fake = true})
+	end
+	debugLog("stock bottom bar " .. (hide and "hidden" or "shown"))
+end
+
+-- The stock Charge Bar (green dashed bar near the bottom centre) has its own
+-- "Show Charge Bar" option. Its frame listens for option messages, so we send it
+-- the same ENABLED message the options screen sends. Nothing is saved in the
+-- stock settings; after /reloadui the Charge Bar starts from its own option again,
+-- and we hide it again at the same moments as the stock bottom bar.
+local chargeBarHidden = false
+local function setChargeBarHidden(hide)
+	hide = hide and true or false
+	if hide == chargeBarHidden then return end
+	chargeBarHidden = hide
+	Component.PostMessage("ChargeBar:Main", "ENABLED", hide and "false" or "true")
+	debugLog("stock charge bar " .. (hide and "hidden" or "shown"))
+end
+
+local function rehideChargeBar()
+	if not chargeBarHidden then return end
+	Component.PostMessage("ChargeBar:Main", "ENABLED", "false")
+end
+
+-- Send the hide again, even if we already think the stock bar is hidden.
+-- The Interface options layout mode (and maybe other screens) can show the stock
+-- bar again without telling us, so our remembered state can be wrong.
+local rehideTimer = Callback2.Create()
+local function rehideStock(reason)
+	if not ready or inVehicle then return end
+	if not (Settings.HideStock and playable()) then
+		-- the skill slots do not want it hidden now; hide it again if the health option does
+		BottomBarWant.actionbar = false
+		if BottomBarWant.health and ready and not inVehicle then
+			Component.GenerateEvent("MY_VEHICLE_MODE_SHOW", {show = true, iab = true, fake = true})
+		end
+		return
+	end
+	stockHidden = true
+	BottomBarWant.actionbar = true
+	Component.GenerateEvent("MY_VEHICLE_MODE_SHOW", {show = true, iab = true, fake = true})
+	rehideChargeBar()
+	debugLog("stock bottom bar hidden again (" .. tostring(reason) .. ")")
+end
+
+-- Re-hide now and again a moment later (the game may show the stock bar
+-- just after the screen closes).
+local rehideReason = ""
+rehideTimer:Bind(function() rehideStock(rehideReason .. ", delayed") end)
+local function rehideStockSoon(reason)
+	rehideStock(reason)
+	rehideReason = reason
+	rehideTimer:Reschedule(0.5)
+end
+
+local function updateVisibility()
+	local show = playable()
+	for i = 1, SLOTS do frames[i]:Show(show) end
+	-- hide the stock bar only while ours is showing and you are not really driving
+	setStockHidden(Settings.HideStock and show and not inVehicle)
+	-- the stock Charge Bar follows the same option
+	setChargeBarHidden(Settings.HideStock and show and not inVehicle)
+end
+
+-- ----------------------------------------------------------------------------
+-- Option changes
+-- ----------------------------------------------------------------------------
+local function onOption(id, value)
+	if OPTION_NAMES[id] then id = OPTION_NAMES[id] end
+	if id == "__LOADED" then
+		debugLog("options loaded")
+		updateVisibility()
+		rehideStockSoon("options loaded")
+		requestRedraw()
+		return
+	end
+	if id == "__DISPLAY" then
+		-- value is true when the Interface options (layout/move mode) tab is shown
+		local shown = toBool(value)
+		debugLog("interface options shown: " .. tostring(shown))
+		if not shown then rehideStockSoon("interface options closed") end
+		return
+	end
+	if Settings[id] == nil then return end
+	if type(Settings[id]) == "boolean" then value = toBool(value) end
+	Settings[id] = value
+	debugLog("option " .. tostring(id) .. " = " .. tostring(value))
+	if id == "Enabled" then updateVisibility() end
+	if id == "HideStock" then updateVisibility() end
+	if id == "Debug" and value then debugLog("debug log on") end
+	if id == "ChargeDisplay" then requestRedraw() end   -- apply the new choice right away
+end
+function ActionBarOnComponentLoad()
+	-- build the 5 slots
+	for index = 1, SLOTS do
+		local SLOT = makeSlot(index)
+		slots[index] = SLOT
+		SLOT.FOCUS:BindEvent("OnMouseEnter", function()
+			if SLOT.name then Tooltip.Show(SLOT.name) end
+		end)
+		SLOT.FOCUS:BindEvent("OnMouseLeave", function() Tooltip.Show(false) end)
+	end
+
+
+-- Debug tools, only while the Debug log option is on: /iab cmd, /iab cvar, /iab sys
+	LIB_SLASH.BindCallback({slash_list = "iab,infoactionbar", description = "InfoActionBar debug: /iab cmd <text> | cvar <name> [value] | sys", func = function(args)
+		local action = string.lower(tostring(args[1] or ""))
+		if not Settings.Debug then tell("Turn on the Debug log option to use /iab"); return end
+		local rest = {}
+		for n = 2, #args do rest[#rest + 1] = tostring(args[n]) end
+		if action == "sys" then
+			-- show which System/Game functions this client has
+			local names = {"BufferCommand", "SetCvar", "GetCvar", "GetKeyBindings", "GetKeycodeString"}
+			log("[InfoActionBar] sys: System = " .. type(System) .. ", Game.SlashCommand = " .. type(Game and Game.SlashCommand)
+				.. ", Game.CallMenuAction = " .. type(Game and Game.CallMenuAction))
+			for _, n in ipairs(names) do
+				log("[InfoActionBar] sys: System." .. n .. " = " .. type(System and System[n]))
+			end
+			tell("System functions written to console.log.")
+		elseif action == "cmd" then
+			local text = table.concat(rest, " ")
+			if text == "" then tell("Usage: /iab cmd <console command>"); return end
+			if System and System.BufferCommand then
+				System.BufferCommand(text)
+				log('[InfoActionBar] cmd: System.BufferCommand("' .. text .. '") ran')
+				tell("Console command sent: " .. text)
+			else
+				log("[InfoActionBar] cmd: System.BufferCommand is " .. type(System and System.BufferCommand) .. " in this client, cannot run: " .. text)
+				tell("This client has no System.BufferCommand, so console commands can't be run from an addon. See console.log.")
+			end
+		elseif action == "cvar" then
+			local name, value = rest[1], rest[2]
+			if not name then tell("Usage: /iab cvar <name> [value]"); return end
+			if not (System and System.GetCvar) then
+				log("[InfoActionBar] cvar: System.GetCvar is " .. type(System and System.GetCvar))
+				tell("System.GetCvar is not available. See console.log.")
+				return
+			end
+			local before = System.GetCvar(name)
+			if value ~= nil and System.SetCvar then
+				System.SetCvar(name, tonumber(value) or value)
+				log("[InfoActionBar] cvar: " .. name .. " was " .. tostring(before) .. ", set to " .. tostring(value) .. ", now " .. tostring(System.GetCvar(name)))
+			else
+				log("[InfoActionBar] cvar: " .. name .. " = " .. tostring(before))
+			end
+			tell(name .. " = " .. tostring(System.GetCvar(name)) .. " (details in console.log)")
+		else
+			tell("/iab cmd <text>  |  /iab cvar <name> [value]  |  /iab sys  (debug only)")
+		end
+	end})
+
+	ready = true
+	if Player.IsReady() then ActionBarOnPlayerReady() else updateVisibility() end
+	rehideStockSoon("reloadui / load")
+	tickTimer:Schedule(1)
+end
+
+function ActionBarOnPlayerReady()
+	if not ready then return end
+	resetCharges("player ready")
+	inZone = true
+	drawBar()
+	updateVisibility()
+	rehideStockSoon("player ready")
+end
+
+function ActionBarOnEnterZone()
+	if ready and Player.IsReady() then ActionBarOnPlayerReady() end
+end
+
+function ActionBarOnExitZone()
+	if not ready then return end
+	inZone = false
+	updateVisibility()
+end
+
+function ActionBarOnHudShow(args)
+	-- Like InfoBucket: ignore the sniper scope, which hides parts of the HUD only.
+	if args and args.reticle_scope ~= nil then return end
+	hudVisible = not args or (args.show ~= false and args.show ~= 0)
+	if ready then
+		updateVisibility()
+		if hudVisible then rehideStockSoon("HUD shown") end
+	end
+end
+
+-- Vehicle mode. Ignore fake events sent by addons (ours, or MiniHUD's).
+function ActionBarOnVehicleModeShow(args)
+	if args and (args.iab or args.mini35 or args.fake) then return end
+	local was = inVehicle
+	if args and args.show ~= nil then
+		inVehicle = args.show == true or args.show == 1
+	else
+		inVehicle = not inVehicle
+	end
+	if was ~= inVehicle then
+		-- the game changed the stock bar itself; forget our hidden state and re-apply
+		stockHidden = false
+		if ready then
+			updateVisibility()
+			if not inVehicle then rehideStockSoon("left vehicle") end
+		end
+	end
+end
+
+function ActionBarOnSpectatorMode(args)
+	if args and args.spectating ~= nil then
+		spectating = args.spectating == true or args.spectating == 1
+	elseif Player.IsSpectating then
+		spectating = Player.IsSpectating() == true
+	end
+	if ready then updateVisibility() end
+end
+
+function ActionBarOnAbilitiesChanged()
+	-- no reset here: the game sends this often (e.g. when a turret is placed).
+	-- A changed ability simply gets its own fresh count.
+	requestRedraw()
+end
+
+function ActionBarOnAbilityEvent()
+	requestRedraw()
+end
+
+-- An ability was used (args.id = ability id). Count charges for multi-charge abilities.
+function ActionBarOnAbilityUsed(args)
+	if type(args) == "table" and args.id then countAbilityUse(args.id, args.cooldown, "used event") end
+	requestRedraw()
+end
+
+function ActionBarOnInventoryChanged()
+	requestRedraw()
+end
+
+function ActionBarOnKeybindingsChanged()
+	requestRedraw()
+end
+
+-- Input mode changes when menus, options or chat open and close.
+-- When the cursor goes away, a menu was probably closed: re-hide the stock bar.
+function ActionBarOnInputModeChanged(args)
+	if not ready then return end
+	local mode = args and args.mode
+	if mode ~= "cursor" then rehideStockSoon("input mode " .. tostring(mode)) end
+end
+
+-- The game tells us when the weapon/skill charge changes
+function ActionBarOnWeaponChargeChanged()
+	if ready and slots[4] then drawChargeRing() end
+end
+
+-- The HKM / super charge changed (same event the stock action bar uses for its HKM arc)
+function ActionBarOnSuperChargeChanged(args)
+	if type(args) == "table" and tonumber(args.amount) then
+		superCharge = tonumber(args.amount)
+		if Settings.Debug then
+			local text = "supercharge amount=" .. tostring(args.amount) .. " duration=" .. tostring(args.duration)
+			if text ~= lastSuperLog then
+				lastSuperLog = text
+				debugLog(text)
+			end
+		end
+	end
+	if ready and slots[4] then drawChargeRing() end
+end
+	-- InfoBucket sends every option change to OnMessageOption. Pass ours on.
+for optionId in pairs(OPTION_NAMES) do
+	OnMessageOption[optionId] = function(message)
+		onOption(optionId, message)
+	end
+end
+local ActionBarOldLoaded = OnMessageOption.__LOADED
+OnMessageOption.__LOADED = function(message)
+	if ActionBarOldLoaded ~= nil then ActionBarOldLoaded(message) end
+	onOption("__LOADED", message)
+end
+local ActionBarOldDisplay = OnMessageOption.__DISPLAY
+OnMessageOption.__DISPLAY = function(message)
+	if ActionBarOldDisplay ~= nil then ActionBarOldDisplay(message) end
+	onOption("__DISPLAY", message)
+end
 end
