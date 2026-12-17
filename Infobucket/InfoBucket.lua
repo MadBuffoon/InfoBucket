@@ -4628,25 +4628,59 @@ end
 -- Charge ring colors. The chosen color is used while charging; when full the ring
 -- uses a brighter version (35% closer to white), or the old #A6FF6B for the default green.
 local CHARGE_DEFAULT_TINT = "5AE332"
+
+-- Turn a number 0-255 into two hex digits (no string.format, so it works the same everywhere)
+local HEX_DIGITS = "0123456789ABCDEF"
+local function hexByte(v)
+	v = math.floor(tonumber(v) or 0)
+	if v < 0 then v = 0 end
+	if v > 255 then v = 255 end
+	local hi = math.floor(v / 16)
+	local lo = v - hi * 16
+	return string.sub(HEX_DIGITS, hi + 1, hi + 1) .. string.sub(HEX_DIGITS, lo + 1, lo + 1)
+end
+
+-- Read the chosen color as "RRGGBB". Accepts every form the color picker or saved
+-- settings can give: a table {tint=...}, a JSON text, "RRGGBB", "#RRGGBB", "AARRGGBB".
 local function chargeRingTint()
 	local c = Settings.ChargeRingColor
-	local tint = type(c) == "table" and c.tint or c
+	if type(c) == "string" and string.find(c, "tint") then
+		-- saved color as JSON text: pull out the "tint" value
+		local t = nil
+		if jsontotable ~= nil then
+			local parsed = jsontotable(c)
+			if type(parsed) == "table" then t = parsed.tint end
+		end
+		if type(t) ~= "string" then
+			t = string.match(c, '"tint"%s*:%s*"#?(%x+)"')
+		end
+		c = t or c
+	end
+	local tint = c
+	if type(c) == "table" then tint = c.tint or c.Tint or c.color end
 	if type(tint) ~= "string" then return CHARGE_DEFAULT_TINT end
-	tint = string.upper((string.gsub(tint, "#", "")))
+	tint = string.upper(tint)
+	tint = string.gsub(tint, "[^0-9A-F]", "")
 	if string.len(tint) == 8 then tint = string.sub(tint, 3) end   -- AARRGGBB
-	if string.len(tint) ~= 6 or string.find(tint, "[^0-9A-F]") then return CHARGE_DEFAULT_TINT end
+	if string.len(tint) ~= 6 then return CHARGE_DEFAULT_TINT end
 	return tint
 end
+
+-- "RRGGBB" -> "#RRGGBB" (the form SetParam tint and SetTextColor expect)
+local function hashColor(tint)
+	return "#" .. tint
+end
+
 local function chargeRingColors()
 	local tint = chargeRingTint()
 	if tint == CHARGE_DEFAULT_TINT then return "#5AE332", "#A6FF6B" end
 	local full = "#"
 	for i = 1, 5, 2 do
-		local v = tonumber(string.sub(tint, i, i + 1), 16)
+		local v = tonumber(string.sub(tint, i, i + 1), 16) or 0
 		v = math.floor(v + (255 - v) * 0.35 + 0.5)
-		full = full .. string.format("%02X", v)
+		full = full .. hexByte(v)
 	end
-	return "#" .. tint, full
+	return hashColor(tint), full
 end
 
 local function drawChargeRingFrame(SLOT, pct, showRing, full)
