@@ -3603,7 +3603,9 @@ end
 -- and reset one frame the same way the options screen's "Defaults" button does.
 -- ---------------------------------------------------------------------------
 local function GetUpvalue(func, wanted)
-	if debug == nil or debug.getupvalue == nil or type(func) ~= "function" then
+	-- In this client "debug" is not the Lua debug table (it is a function),
+	-- so check the type before using debug.getupvalue.
+	if type(debug) ~= "table" or type(debug.getupvalue) ~= "function" or type(func) ~= "function" then
 		return nil
 	end
 	local i = 1
@@ -3623,41 +3625,113 @@ end
 local LibFrames = GetUpvalue(InterfaceOptions.AddMovableFrame, "w_FRAMES")
 local Lib = GetUpvalue(InterfaceOptions.AddMovableFrame, "lf")
 
--- Put one movable frame (by its frame name, e.g. "HealthInfo") back to its
--- start position and 100% scale, and forget its saved position and scale.
-local function ResetOneFrame(frameName)
-	if LibFrames == nil or Lib == nil then
-		return false
+-- Our movable frames, by frame name
+local FrameList = {
+	{name = "HealthInfo", frame = UI.Health.Frame},
+	{name = "AmmoInfo", frame = UI.Ammo.Frame},
+	{name = "EnergyInfo", frame = UI.Energy.Frame},
+	{name = "TargetInfo", frame = UI.Target.Frame},
+	{name = "ThumperInfo", frame = Component.GetFrame("ThumperInfo")},
+	{name = "SquadFrames", frame = Component.GetFrame("SquadFrames")},
+}
+
+-- Read a saved setting. It may come back as text (JSON) or as a table/number.
+local function ReadSaved(key)
+	local v = Component.GetSetting(key)
+	if v == nil then
+		v = Component.GetSetting(string.lower(key))
 	end
-	local wanted = string.lower(frameName)
-	for name, frame in pairs(LibFrames) do
-		if string.lower(name) == wanted then
-			if frame.scalable then
-				frame.currentScale = 100
-				frame.savedScale = 100
-			end
-			Lib.ApplyScale(name)
-			Lib.MoveToDims(name, frame.FRAME:GetInitialDims())
-			Lib.MoveToDims(name, Lib.GetBindings(name) .. Lib.GetHeightWidth(name))
-			frame.savedDims = frame.currentDims
-			Component.SaveSetting("FrameScale:" .. name, nil)
-			Component.SaveSetting("FrameDims:" .. name, nil)
-			return true
+	if type(v) == "string" and jsontotable ~= nil then
+		local t = jsontotable(v)
+		if t ~= nil then
+			return t
 		end
 	end
-	return false
+	return v
+end
+
+-- Ask the options library to put ALL our frames back to default, the same
+-- message the options screen's "Defaults" button sends to our Liaison frame.
+local function ApplyDefaultsAll()
+	Component.PostMessage(Component.GetInfo() .. ":_Liaison", "ApplyDefaults", "")
+end
+
+-- Put one frame back where it was, using its saved position and scale
+-- (the same way the library places a saved frame when it loads).
+local function PutBack(entry, dims, scale)
+	local f = entry.frame
+	if f == nil then
+		return
+	end
+	if type(dims) == "table" and dims.Xbound ~= nil and dims.Ybound ~= nil then
+		f:SetDims(dims.Xbound .. ":" .. dims.Xpct .. "%; " .. dims.Ybound .. ":" .. dims.Ypct .. "%; height:_; width:_;")
+		Component.SaveSetting("FrameDims:" .. entry.name, dims)
+	end
+	scale = tonumber(scale)
+	if scale ~= nil then
+		local k = scale / 100
+		f:SetParam("ScaleX", k)
+		f:SetParam("ScaleY", k)
+		Component.SaveSetting("FrameScale:" .. entry.name, scale)
+	end
+end
+
+-- Put one movable frame back to its start position and 100% scale.
+-- Way 1: use the library's own tables (only if debug.getupvalue exists).
+-- Way 2: let the library reset all frames, then put the other frames back
+--        where they were. The library forgets the old scale of those other
+--        frames until /reloadui, so scrolling one of them before that can
+--        make it jump back to 100%.
+local function ResetOneFrame(frameName)
+	local wanted = string.lower(frameName)
+	if LibFrames ~= nil and Lib ~= nil then
+		for name, frame in pairs(LibFrames) do
+			if string.lower(name) == wanted then
+				if frame.scalable then
+					frame.currentScale = 100
+					frame.savedScale = 100
+				end
+				Lib.ApplyScale(name)
+				Lib.MoveToDims(name, frame.FRAME:GetInitialDims())
+				Lib.MoveToDims(name, Lib.GetBindings(name) .. Lib.GetHeightWidth(name))
+				frame.savedDims = frame.currentDims
+				Component.SaveSetting("FrameScale:" .. name, nil)
+				Component.SaveSetting("FrameDims:" .. name, nil)
+				return true
+			end
+		end
+		return false
+	end
+
+	-- Way 2
+	local others = {}
+	for _, entry in ipairs(FrameList) do
+		if string.lower(entry.name) ~= wanted then
+			table.insert(others, {
+				entry = entry,
+				dims = ReadSaved("FrameDims:" .. entry.name),
+				scale = ReadSaved("FrameScale:" .. entry.name),
+			})
+		end
+	end
+	ApplyDefaultsAll()
+	for _, o in ipairs(others) do
+		PutBack(o.entry, o.dims, o.scale)
+	end
+	return true
 end
 
 local function ResetAllFrames()
-	if LibFrames == nil then
-		return
-	end
-	local names = {}
-	for name in pairs(LibFrames) do
-		table.insert(names, name)
-	end
-	for _, name in ipairs(names) do
-		ResetOneFrame(name)
+	if LibFrames ~= nil then
+		local names = {}
+		for name in pairs(LibFrames) do
+			table.insert(names, name)
+		end
+		for _, name in ipairs(names) do
+			ResetOneFrame(name)
+		end
+	else
+		ApplyDefaultsAll()
 	end
 end
 
