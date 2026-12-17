@@ -1295,7 +1295,8 @@ UI.Thumper =
 	ArrowSign = 1,           -- 1 = arrow turns clockwise when the thumper is to the right; flip to -1 if it turns the wrong way
 	LayoutShown = false,     -- true while layout mode is on
 	List = {},               -- thumper id -> { id = ..., seen = ... } for every thumper in range
-	Timer = nil              -- refreshes the panel about once a second
+	Timer = nil,             -- refreshes the panel about once a second
+	MissingLimit = 10        -- drop a thumper after its health/time info was missing this many refreshes in a row (10 = about 1 second)
 }
 local NextThumperNumber = 0
 
@@ -1421,6 +1422,12 @@ function UI.Thumper.FormatTime(seconds)
 	return string.format("%d:%02d", math.floor(seconds / 60), seconds % 60)
 end
 
+-- True if this thumper's health/time info has been missing long enough
+-- that we treat it as too far away and stop showing it
+function UI.Thumper.IsTooFar(entry, d)
+	return d.tooFar == true and (entry.missing or 0) >= UI.Thumper.MissingLimit
+end
+
 -- Looks at one thumper and collects everything the panel needs.
 -- Returns nil if the thumper is gone or is not one we want to show.
 function UI.Thumper.Read(entry)
@@ -1466,6 +1473,13 @@ function UI.Thumper.Read(entry)
 		data.state = status.state
 		data.capacity = status.progress
 		data.seconds = status.durationSec
+	end
+
+	-- If the health or the time/state info is missing, the thumper is most
+	-- likely too far away. Count how many refreshes in a row it was missing.
+	-- (Refresh counts how many refreshes in a row this happens)
+	if data.health == nil or data.state == nil or data.seconds == nil then
+		data.tooFar = true
 	end
 
 	data.distance = UI.Thumper.GetDistance(entry.id)
@@ -1588,11 +1602,23 @@ function UI.Thumper.Refresh()
 	else
 		for id, entry in pairs(UI.Thumper.List) do
 			local d = UI.Thumper.Read(entry)
-			if d ~= nil then
+			if d ~= nil and d.tooFar then
+				entry.missing = (entry.missing or 0) + 1
+				if entry.missing >= UI.Thumper.MissingLimit then
+					-- forget the remembered tier and owner too
+					entry.tier = nil
+					entry.kind = nil
+				end
+			elseif d ~= nil then
+				entry.missing = 0
+			end
+			if d ~= nil and not UI.Thumper.IsTooFar(entry, d) then
 				table.insert(rows, d)
 			elseif Game.GetTargetInfo(id) == nil then
 				UI.Thumper.List[id] = nil   -- it is gone
 			end
+			-- too far away: not shown, but kept in the list so it comes back
+			-- by itself as soon as the game reports its health and time again
 		end
 		table.sort(rows, function (a, b)
 			if a.distance ~= nil and b.distance ~= nil and a.distance ~= b.distance then
@@ -1646,7 +1672,8 @@ function UI.Thumper.UpdateVisibility()
 	end
 	local anyNearby = false
 	for id, entry in pairs(UI.Thumper.List) do
-		if UI.Thumper.Read(entry) ~= nil then
+		local d = UI.Thumper.Read(entry)
+		if d ~= nil and not UI.Thumper.IsTooFar(entry, d) then
 			anyNearby = true
 		end
 	end
