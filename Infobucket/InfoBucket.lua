@@ -1306,19 +1306,28 @@ function UI.Thumper.GetKind(info)
 		return "hostile"
 	end
 	if info.ownerId ~= nil then
-		if info.ownerId == Player.GetTargetId() then
+		if UI.Thumper.SameId(info.ownerId, Player.GetTargetId()) then
 			return "mine"
 		end
 		local roster = Squad.GetRoster()
 		if roster ~= nil and roster.members ~= nil then
 			for _, member in pairs(roster.members) do
-				if member.entityId == info.ownerId then
+				if UI.Thumper.SameId(member.entityId, info.ownerId) then
 					return "squad"
 				end
 			end
 		end
 	end
 	return "other"
+end
+
+-- Are two entity ids the same? (the game sometimes gives ids as numbers and
+-- sometimes as text, so compare them as text)
+function UI.Thumper.SameId(a, b)
+	if a == nil or b == nil then
+		return false
+	end
+	return tostring(a) == tostring(b)
 end
 
 -- Distance from you to the thumper, in metres (nil if it cannot be worked out)
@@ -1333,6 +1342,23 @@ function UI.Thumper.GetDistance(id)
 	return math.sqrt(dx * dx + dy * dy + dz * dz)
 end
 
+-- The tier from the game's thumper name: "Stock", "T1", "T2" or "T3".
+-- Returns nil if the name does not say which tier it is.
+function UI.Thumper.GetTier(raw)
+	local s = string.lower(raw or "")
+	local w = " " .. string.gsub(s, "[^%a%d]", " ") .. " "
+	if string.find(w, " stock ", 1, true) then
+		return "Stock"
+	elseif string.find(w, " iii ", 1, true) or string.find(w, " large ", 1, true) then
+		return "T3"
+	elseif string.find(w, " ii ", 1, true) or string.find(w, " medium ", 1, true) then
+		return "T2"
+	elseif string.find(w, " i ", 1, true) or string.find(w, " small ", 1, true) then
+		return "T1"
+	end
+	return nil
+end
+
 -- Short name for a thumper, like "Personal T2" or "Squad Stock".
 -- The game's thumper names look like "Stock Squad Thumper", "Squad Thumper II",
 -- "Personal Thumper III" or (on this server) "MEDIUM Squad Thumper".
@@ -1340,21 +1366,12 @@ end
 -- Who:  "Squad" if the name says squad, or if it belongs to a squadmate.
 --       "Personal" if it is my own (personal) thumper.
 --       "Other" for another player's thumper, "Hostile" for one we can attack.
-function UI.Thumper.ShortName(raw, kind)
+function UI.Thumper.ShortName(raw, kind, knownTier)
 	local s = string.lower(raw or "")
 	-- pad with spaces so we can look for whole words
 	local w = " " .. string.gsub(s, "[^%a%d]", " ") .. " "
 
-	local tier = nil
-	if string.find(w, " stock ", 1, true) then
-		tier = "Stock"
-	elseif string.find(w, " iii ", 1, true) or string.find(w, " large ", 1, true) then
-		tier = "T3"
-	elseif string.find(w, " ii ", 1, true) or string.find(w, " medium ", 1, true) then
-		tier = "T2"
-	elseif string.find(w, " i ", 1, true) or string.find(w, " small ", 1, true) then
-		tier = "T1"
-	end
+	local tier = UI.Thumper.GetTier(raw) or knownTier
 
 	local who
 	if kind == "hostile" then
@@ -1412,6 +1429,22 @@ function UI.Thumper.Read(entry)
 		return nil
 	end
 	local kind = UI.Thumper.GetKind(info)
+	-- Keep the owner label stable. Once we know it is mine, a squadmate's or
+	-- hostile, keep that if the game later stops telling us the owner
+	-- (kind becomes "other"), for example while the thumper is packing.
+	if kind == "other" and entry.kind ~= nil then
+		kind = entry.kind
+	elseif kind == "squad" and entry.kind == "mine" then
+		-- a thumper that was mine stays mine
+		kind = "mine"
+	elseif kind ~= "other" then
+		entry.kind = kind
+	end
+	-- Keep the tier stable: remember the last tier the name told us
+	local tier = UI.Thumper.GetTier(info.thumper_name)
+	if tier ~= nil then
+		entry.tier = tier
+	end
 	if kind == "other" and not UI.Thumper.ShowOthers then
 		return nil
 	end
@@ -1419,7 +1452,7 @@ function UI.Thumper.Read(entry)
 	local data = { id = entry.id, seen = entry.seen, kind = kind }
 
 	-- Short name, like "Personal Stock" or "Squad T2"
-	data.name = UI.Thumper.ShortName(info.thumper_name, kind)
+	data.name = UI.Thumper.ShortName(info.thumper_name, kind, entry.tier)
 
 	-- Health (a percentage, the game does not give the real numbers)
 	local vitals = Game.GetTargetVitals(entry.id)
@@ -1488,6 +1521,17 @@ function UI.Thumper.FillRow(comp, n, d)
 	local cap = math.max(0, math.min(1, d.capacity or 0))
 	Component.GetWidget("ThumperCapBar" .. n):SetMaskDims("left:8; width:" .. math.floor(cap * UI.Thumper.BarWidth + 0.5))
 	local capText = Component.GetWidget("ThumperCapText" .. n)
+	-- While landing, packing or leaving, hide the capacity bar (and its backing)
+	-- so the status text is easy to read. Show it again while thumping.
+	local showCapBar = not (d.state == "incoming" or d.state == "closing" or d.state == "leaving")
+	Component.GetWidget("ThumperCapTrack" .. n):Show(showCapBar)
+	Component.GetWidget("ThumperCapBar" .. n):Show(showCapBar)
+	if showCapBar then
+		capText:SetDims("right:248; width:76")
+	else
+		-- use the space where the bar was, so a long status text fits
+		capText:SetDims("right:248; width:240")
+	end
 	local time = ""
 	if d.seconds ~= nil and d.seconds > 0 then
 		time = " " .. UI.Thumper.FormatTime(d.seconds)
