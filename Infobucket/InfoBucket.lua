@@ -1291,7 +1291,7 @@ UI.Thumper =
 	MaxShown = 3,
 	FrameHeight = 174,       -- full height of the ThumperInfo frame in the XML
 	RowHeight = 56,          -- height of one thumper row in the XML
-	BarWidth = 176,          -- width of the health and capacity bars in pixels
+	BarWidth = 148,          -- width of the health and capacity bars in pixels
 	ArrowSign = 1,           -- 1 = arrow turns clockwise when the thumper is to the right; flip to -1 if it turns the wrong way
 	LayoutShown = false,     -- true while layout mode is on
 	List = {},               -- thumper id -> { id = ..., seen = ... } for every thumper in range
