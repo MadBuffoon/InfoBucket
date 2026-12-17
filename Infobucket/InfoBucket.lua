@@ -327,6 +327,8 @@ InterfaceOptions.AddCheckBox({id="HealthVehicle", label="Show while in a vehicle
 InterfaceOptions.AddSlider({id="HealthWarnYellow", label="Turn yellow below", default=60, min = 0, max = 100, inc = 5, suffix = "%", subtab = {"Health"}})
 InterfaceOptions.AddSlider({id="HealthWarnOrange", label="Turn orange below", default=30, min = 0, max = 100, inc = 5, suffix = "%", subtab = {"Health"}})
 InterfaceOptions.AddSlider({id="HealthWarnRed", label="Turn red below", default=15, min = 0, max = 100, inc = 5, suffix = "%", subtab = {"Health"}})
+	-- Reset button (made from a tick box, because this client has no option buttons)
+	InterfaceOptions.AddCheckBox({id="ResetHealthPos", label="Reset position and scale", default=false, subtab = {"Health"}, tooltip = "Tick this box to put this frame back where it started, at 100% size. Click it again to untick it; every click resets."})
 InterfaceOptions.StopGroup()
 --## Ammo
 InterfaceOptions.StartGroup({id="AmmoEnabled", label="Show ammo", checkbox = true, default=true, subtab = {"Ammo"}})
@@ -336,6 +338,8 @@ InterfaceOptions.AddSlider({id="DelayTimeAmmo", label="Wait before fading", defa
 InterfaceOptions.AddCheckBox({id="AmmoVehicle", label="Show while in a vehicle", default=true, subtab = {"Ammo"}})
 InterfaceOptions.AddSlider({id="AmmoWarnOrange", label="Turn orange below", default=30, min = 0, max = 100, inc = 5, suffix = "%", subtab = {"Ammo"}})
 InterfaceOptions.AddSlider({id="AmmoWarnRed", label="Turn red below", default=15, min = 0, max = 100, inc = 5, suffix = "%", subtab = {"Ammo"}})
+	-- Reset button (made from a tick box, because this client has no option buttons)
+	InterfaceOptions.AddCheckBox({id="ResetAmmoPos", label="Reset position and scale", default=false, subtab = {"Ammo"}, tooltip = "Tick this box to put this frame back where it started, at 100% size. Click it again to untick it; every click resets."})
 InterfaceOptions.StopGroup()
 --## Energy
 InterfaceOptions.StartGroup({id="EnergyEnabled", label="Show energy", checkbox = true, default=true, subtab = {"Energy"}})
@@ -343,6 +347,8 @@ InterfaceOptions.AddCheckBox({id="EnergyBackGround", label="Show background", de
 InterfaceOptions.AddCheckBox({id="EnergyHide", label="Fade out when energy is full", default=true, subtab = {"Energy"}})
 InterfaceOptions.AddSlider({id="EnergyDelay", label="Wait before fading", default=1, min = 0, max = 10, inc = 0.5, suffix = "s", subtab = {"Energy"}})
 InterfaceOptions.AddCheckBox({id="EnergyVehicle", label="Show while in a vehicle", default=true, subtab = {"Energy"}})
+	-- Reset button (made from a tick box, because this client has no option buttons)
+	InterfaceOptions.AddCheckBox({id="ResetEnergyPos", label="Reset position and scale", default=false, subtab = {"Energy"}, tooltip = "Tick this box to put this frame back where it started, at 100% size. Click it again to untick it; every click resets."})
 InterfaceOptions.StopGroup()
 --## Target
 InterfaceOptions.StartGroup({id="TargetEnabled", label="Show target info", checkbox = true, default=true, subtab = {"Target"}})
@@ -359,6 +365,8 @@ InterfaceOptions.AddCheckBox({id="TargetPLAYER", label="Show other players", def
 InterfaceOptions.AddCheckBox({id="TargetFriendlyNPC", label="Show friendly NPCs", default=true, subtab = {"Target"}})
 InterfaceOptions.AddCheckBox({id="TargetFriendlyMissionGiver", label="Show friendly mission givers", default=true, subtab = {"Target"}})
 InterfaceOptions.AddCheckBox({id="TargetOther", label="Show other targets", default=true, subtab = {"Target"}})
+	-- Reset button (made from a tick box, because this client has no option buttons)
+	InterfaceOptions.AddCheckBox({id="ResetTargetPos", label="Reset position and scale", default=false, subtab = {"Target"}, tooltip = "Tick this box to put this frame back where it started, at 100% size. Click it again to untick it; every click resets."})
 InterfaceOptions.StopGroup()
 --## General
 -- Thumper Monitor (1.3)
@@ -368,11 +376,21 @@ InterfaceOptions.AddCheckBox({id="ThumperDistance", label="Show distance", defau
 InterfaceOptions.AddCheckBox({id="ThumperOthers", label="Show other players' thumpers", default=true, subtab = {"Thumper"}})
 InterfaceOptions.AddCheckBox({id="ThumperVehicle", label="Show while in a vehicle", default=true, subtab = {"Thumper"}})
 InterfaceOptions.AddSlider({id="ThumperMax", label="Most thumpers to show", default=3, min = 1, max = 3, inc = 1, subtab = {"Thumper"}})
+	-- Reset button (made from a tick box, because this client has no option buttons)
+	InterfaceOptions.AddCheckBox({id="ResetThumperPos", label="Reset position and scale", default=false, subtab = {"Thumper"}, tooltip = "Tick this box to put this frame back where it started, at 100% size. Click it again to untick it; every click resets."})
 InterfaceOptions.StopGroup()
 
 InterfaceOptions.StartGroup({id="ENABLED", label="Enable InfoBucket", checkbox = true, default=true, subtab = {"General"}})
 InterfaceOptions.AddCheckBox({id="ShortNumbers", label="Shorten big numbers (12.3K, 1.2M)", default=true, subtab = {"General"}})
 InterfaceOptions.AddSlider({id="BackGroundOpacity", label="Background darkness", default=100, min = 10, max = 100, inc = 5, suffix = "%", subtab = {"General"}})
+	-- Stock HUD: hide the base game's own health and energy displays (both off by default)
+	InterfaceOptions.AddCheckBox({id="HideStockHealth", label="Hide the stock health bar", default=false, subtab = {"General"},
+		tooltip = "Hides the base game's health number on the bottom bar (and the stock Health Bar, if you turned that on). The bottom bar also holds the abilities, so they hide with it."})
+	InterfaceOptions.AddCheckBox({id="HideStockEnergy", label="Hide the stock energy bar", default=false, subtab = {"General"},
+		tooltip = "Hides the base game's energy bar (the arc beside your crosshair)."})
+	-- Reset button (made from a tick box, because this client has no option buttons)
+	InterfaceOptions.AddCheckBox({id="ResetAllPos", label="Reset all positions and scales", default=false, subtab = {"General"},
+		tooltip = "Tick this box to put every InfoBucket frame back where it started, at 100% size. Click it again to untick it; every click resets."})
 InterfaceOptions.StopGroup()
 end
 --#######################################
@@ -894,6 +912,20 @@ function OnSeatChange(args)
 		UI.Player.IsInVehicle = false
 	end
 	UI.General.UpdateVisibility()
+end
+-- The XML listens for entering/leaving a vehicle or turret. The seat change
+-- handler already knows if we are in a vehicle, so just run it again.
+function OnEnterVehicle(args)
+	OnSeatChange(args)
+end
+function OnExitVehicle(args)
+	OnSeatChange(args)
+end
+function OnEnterTurret(args)
+	OnSeatChange(args)
+end
+function OnExitTurret(args)
+	OnSeatChange(args)
 end
 --##### Health
 function OnHealthChange(args)
@@ -3244,6 +3276,8 @@ InterfaceOptions.AddCheckBox({ id = "SquadsShowArrows", label = "Show direction 
 InterfaceOptions.AddCheckBox({ id = "SquadsShowBackground", label = "Show background", default = true, subtab = {"Squads"}})
 InterfaceOptions.AddCheckBox({ id = "SquadsShowSelf", label = "Show yourself", default = false, subtab = {"Squads"}})
 InterfaceOptions.AddCheckBox({ id = "SquadsHideStock", label = "Hide stock squad frame", default = true, subtab = {"Squads"}})
+	-- Reset button (made from a tick box, because this client has no option buttons)
+	InterfaceOptions.AddCheckBox({id="ResetSquadsPos", label="Reset position and scale", default=false, subtab = {"Squads"}, tooltip = "Tick this box to put this frame back where it started, at 100% size. Click it again to untick it; every click resets."})
 InterfaceOptions.StopGroup()
 InterfaceOptions.AddCheckBox({ id = "SquadsAutoAccept", label = "Auto Accept squad invites (only while not in a squad)", default = false, subtab = {"Squads"}})
 InterfaceOptions.AddCheckBox({ id = "SquadsAutoDecline", label = "Auto Decline squad invites", default = false, subtab = {"Squads"}})
@@ -3429,4 +3463,273 @@ function OnSquadsEnterZone(args)
 	SquadsRefreshAll()
 	SquadsApplyStockFrame()
 end
+end
+
+-- ##########################################################################
+-- Stock health/energy hiding and "Reset position and scale" (added after 1.4)
+-- ##########################################################################
+do
+
+local HideStockHealth = false   -- option "Hide the stock health bar"
+local HideStockEnergy = false   -- option "Hide the stock energy bar"
+local OptionsLoaded = false     -- true after the saved options have been sent
+
+local function IsTrue(v)
+	return v == true or v == "true"
+end
+
+-- Read another addon/component's saved option from the game's UI settings, e.g.
+-- System.GetSettings("healthbar")["option-checkbox:enabled"].
+-- Returns true/false, or nil if it was never saved (then the default applies).
+local function StockOptionSaved(component)
+	if System == nil or System.GetSettings == nil then
+		return nil
+	end
+	local t = System.GetSettings(component)
+	if type(t) ~= "table" then
+		return nil
+	end
+	local v = t["option-checkbox:enabled"]
+	if v == nil then
+		return nil
+	end
+	return IsTrue(v)
+end
+
+local function InVehicle()
+	return Player.IsInVehicle ~= nil and Player.IsInVehicle() == true
+end
+
+-- ---------------------------------------------------------------------------
+-- Stock health. On this client the health number is on the bottom bar (UBar).
+-- UBar hides itself in vehicle mode, so we send it a fake "vehicle mode" event,
+-- the same way InfoActionBar and MiniHUD do. Always pass show, because UBar
+-- toggles itself when show is missing.
+-- The stock Health Bar (the arc beside the crosshair, off by default) listens
+-- for the ENABLED message, like its own "Show Health Bar" option.
+-- ---------------------------------------------------------------------------
+
+local function ApplyStockHealth(turnOff)
+	if HideStockHealth then
+		if not InVehicle() then
+			Component.GenerateEvent("MY_VEHICLE_MODE_SHOW", {show = true, fake = true})
+		end
+		Component.PostMessage("HealthBar:Main", "ENABLED", "false")
+	elseif turnOff then
+		-- our option was just turned off: show the bottom bar again,
+		-- unless we are in a vehicle (then the game keeps it hidden)
+		if not InVehicle() then
+			Component.GenerateEvent("MY_VEHICLE_MODE_SHOW", {show = false, fake = true})
+		end
+		-- The Health Bar arc goes back to its own saved "Show Health Bar" setting.
+		-- That setting is off by default, so only turn the arc back on if it was saved on.
+		if StockOptionSaved("healthbar") == true then
+			Component.PostMessage("HealthBar:Main", "ENABLED", "true")
+		end
+	end
+end
+
+-- ---------------------------------------------------------------------------
+-- Stock energy: the Energy Bar arc beside the crosshair. It listens for the
+-- ENABLED message, like its own "Show Energy Bar" option. Nothing is saved in
+-- the stock settings, so after /reloadui it starts from its own option again.
+-- ---------------------------------------------------------------------------
+local function ApplyStockEnergy(turnOff)
+	if HideStockEnergy then
+		Component.PostMessage("EnergyBar:Main", "ENABLED", "false")
+	elseif turnOff then
+		-- back to its own saved "Show Energy Bar" setting (on by default)
+		if StockOptionSaved("energybar") ~= false then
+			Component.PostMessage("EnergyBar:Main", "ENABLED", "true")
+		end
+	end
+end
+
+-- Hide again, even if we already hid it. The game or the layout mode can show
+-- the stock bars again without telling us.
+local function RehideStock()
+	if not OptionsLoaded then
+		return
+	end
+	if HideStockHealth then
+		ApplyStockHealth(false)
+	end
+	if HideStockEnergy then
+		ApplyStockEnergy(false)
+	end
+end
+
+-- Re-hide now and again half a second later (the game may show the stock bars
+-- just after a screen closes).
+local RehideTimer = Callback2.Create()
+RehideTimer:Bind(RehideStock)
+local function RehideStockSoon()
+	RehideStock()
+	RehideTimer:Reschedule(0.5)
+end
+
+OnMessageOption.HideStockHealth = function(message)
+	local on = IsTrue(message)
+	local wasOn = HideStockHealth
+	HideStockHealth = on
+	if not OptionsLoaded then
+		return
+	end
+	if on then
+		RehideStockSoon()
+	elseif wasOn then
+		ApplyStockHealth(true)
+	end
+end
+
+OnMessageOption.HideStockEnergy = function(message)
+	local on = IsTrue(message)
+	local wasOn = HideStockEnergy
+	HideStockEnergy = on
+	if not OptionsLoaded then
+		return
+	end
+	if on then
+		RehideStockSoon()
+	elseif wasOn then
+		ApplyStockEnergy(true)
+	end
+end
+
+-- ---------------------------------------------------------------------------
+-- Reset position and scale.
+-- The options library keeps each movable frame's position and scale in its own
+-- tables. We find those tables through the library functions (debug.getupvalue)
+-- and reset one frame the same way the options screen's "Defaults" button does.
+-- ---------------------------------------------------------------------------
+local function GetUpvalue(func, wanted)
+	if debug == nil or debug.getupvalue == nil or type(func) ~= "function" then
+		return nil
+	end
+	local i = 1
+	while true do
+		local name, value = debug.getupvalue(func, i)
+		if name == nil then
+			return nil
+		end
+		if name == wanted then
+			return value
+		end
+		i = i + 1
+	end
+end
+
+-- Find the library's frame list and helper functions once
+local LibFrames = GetUpvalue(InterfaceOptions.AddMovableFrame, "w_FRAMES")
+local Lib = GetUpvalue(InterfaceOptions.AddMovableFrame, "lf")
+
+-- Put one movable frame (by its frame name, e.g. "HealthInfo") back to its
+-- start position and 100% scale, and forget its saved position and scale.
+local function ResetOneFrame(frameName)
+	if LibFrames == nil or Lib == nil then
+		return false
+	end
+	local wanted = string.lower(frameName)
+	for name, frame in pairs(LibFrames) do
+		if string.lower(name) == wanted then
+			if frame.scalable then
+				frame.currentScale = 100
+				frame.savedScale = 100
+			end
+			Lib.ApplyScale(name)
+			Lib.MoveToDims(name, frame.FRAME:GetInitialDims())
+			Lib.MoveToDims(name, Lib.GetBindings(name) .. Lib.GetHeightWidth(name))
+			frame.savedDims = frame.currentDims
+			Component.SaveSetting("FrameScale:" .. name, nil)
+			Component.SaveSetting("FrameDims:" .. name, nil)
+			return true
+		end
+	end
+	return false
+end
+
+local function ResetAllFrames()
+	if LibFrames == nil then
+		return
+	end
+	local names = {}
+	for name in pairs(LibFrames) do
+		table.insert(names, name)
+	end
+	for _, name in ipairs(names) do
+		ResetOneFrame(name)
+	end
+end
+
+-- Which frame each section's reset box belongs to
+local ResetBoxes = {
+	ResetHealthPos = "HealthInfo",
+	ResetAmmoPos = "AmmoInfo",
+	ResetEnergyPos = "EnergyInfo",
+	ResetTargetPos = "TargetInfo",
+	ResetThumperPos = "ThumperInfo",
+	ResetSquadsPos = "SquadFrames",
+	ResetAllPos = "*",
+}
+
+for id, frameName in pairs(ResetBoxes) do
+	OnMessageOption[id] = function(message)
+		-- ignore the saved value the options send when they load
+		if not OptionsLoaded then
+			return
+		end
+		if frameName == "*" then
+			ResetAllFrames()
+		else
+			ResetOneFrame(frameName)
+		end
+	end
+end
+
+-- ---------------------------------------------------------------------------
+-- Hook into the existing option callbacks and events
+-- ---------------------------------------------------------------------------
+local OldLoaded = OnMessageOption.__LOADED
+OnMessageOption.__LOADED = function(message)
+	if OldLoaded ~= nil then
+		OldLoaded(message)
+	end
+	OptionsLoaded = true
+	RehideStockSoon()
+end
+
+local OldDisplay = OnMessageOption.__DISPLAY
+OnMessageOption.__DISPLAY = function(message)
+	if OldDisplay ~= nil then
+		OldDisplay(message)
+	end
+	-- layout mode can show the stock bars again: hide them again when it closes
+	if not IsTrue(message) then
+		RehideStockSoon()
+	end
+end
+
+local OldPlayerReady = OnPlayerReady
+OnPlayerReady = function(args)
+	OldPlayerReady(args)
+	RehideStockSoon()
+end
+
+local OldHudShow = MyHudShow
+MyHudShow = function(args)
+	OldHudShow(args)
+	if args == nil or args.reticle_scope == nil then
+		if args == nil or IsTrue(args.show) or args.show == nil then
+			RehideStockSoon()
+		end
+	end
+end
+
+local OldSeatChange = OnSeatChange
+OnSeatChange = function(args)
+	OldSeatChange(args)
+	-- leaving a vehicle shows the bottom bar again
+	RehideStockSoon()
+end
+
 end
