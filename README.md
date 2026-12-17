@@ -9,6 +9,8 @@ Original thread: [Addon] Info Bucket (archived) - https://web.archive.org/web/20
 
 ![InfoBucket 1.2 in game, dusk](screenshots/infobucket-1.2-2.png)
 
+![InfoBucket 1.3 Thumper Monitor next to the stock Thumper Status](screenshots/infobucket-1.3-thumper.png)
+
 ## What it shows
 
 - Your own health and max health
@@ -18,6 +20,27 @@ Original thread: [Addon] Info Bucket (archived) - https://web.archive.org/web/20
 - Shield info and %
 
 You can move each part anywhere and scale it, turn parts on or off, make them fade away, and change the options in the in-game Interface Options.
+
+## Thumper Monitor
+
+New in 1.3. The Thumper Monitor shows the thumpers near you.
+
+- Each thumper gets a short name: Personal, Squad, Other or Hostile, plus Stock, T1, T2 or T3 when the game tells us the tier. Other players' thumpers often have no tier in their name, so they show as just "Squad Thumper" and so on.
+- Next to the name: how far away it is, and a circle with an arrow that points toward the thumper (up = ahead, right = to your right, down = behind you).
+- A health bar with the health %, and a capacity bar with the capacity % and the time left.
+- While a thumper is landing, packing or leaving, the capacity bar is hidden and the status is shown instead (for example "Packing 0:02").
+- The nearest thumper is on top. When there is more than one, the panel grows downward, and it can show up to 3.
+- The panel hides when no thumper is nearby, and a thumper that is too far away to get its health or time info is left out.
+- You can move it in layout mode, like the other panels.
+
+The **Thumper** tab in the Interface Options has these options:
+
+- Show Thumper Monitor (on or off)
+- Show background
+- Show distance
+- Show other players' thumpers
+- Show while in a vehicle
+- Most thumpers to show (1 to 3)
 
 ## Install with Meldii
 
@@ -32,6 +55,7 @@ The offline Meldii does not download updates by itself. To update, add the new z
 ## Update log
 
 ```
+V18/1.3 - Added the Thumper Monitor
 V17/1.2 - Clean new look matching the stock HUD, new settings, target hold and fade fix, font options and Health2 panel removed
 V16/1.1 - Moved to GitHub, Meldii update test
 V15 - Add filter option for targets
