@@ -1396,6 +1396,27 @@ function UI.Thumper.ShortName(raw, kind, knownTier)
 	return who .. " " .. tier
 end
 
+-- Heading we are looking at, in radians (same convention as Player.GetAim: 0 = +Y).
+-- On foot, Player.GetAim() matches the camera. In a vehicle the aim follows the mouse
+-- even when the camera is locked behind the vehicle, so there we use the direction
+-- from the camera (Game.GetCameraPos) to the player instead. If the camera is too
+-- close to the player (first person) or the camera position can't be read, fall back to the aim.
+function GetViewYaw()
+	local pitch, yaw = Player.GetAim()
+	if Player.IsInVehicle ~= nil and Player.IsInVehicle() and Game.GetCameraPos ~= nil then
+		local cam = Game.GetCameraPos()
+		local me = Player.GetPosition()
+		if cam ~= nil and me ~= nil and cam.x ~= nil and cam.y ~= nil and me.x ~= nil and me.y ~= nil then
+			local dx = me.x - cam.x
+			local dy = me.y - cam.y
+			if (dx * dx + dy * dy) > 0.25 then
+				return math.atan2(dx, dy)
+			end
+		end
+	end
+	return yaw
+end
+
 -- Which way is the thumper, compared with where we are looking?
 -- Returns degrees: 0 = straight ahead, 90 = to the right, 180 = behind, -90 = to the left.
 -- Player.GetAim() gives the aim direction (yaw) in radians, the same value the stock
@@ -1406,7 +1427,7 @@ function UI.Thumper.GetRelativeAngle(id)
 	if me == nil or at == nil or me.x == nil or at.x == nil then
 		return nil
 	end
-	local pitch, yaw = Player.GetAim()
+	local yaw = GetViewYaw()
 	if yaw == nil then
 		return nil
 	end
@@ -1993,7 +2014,7 @@ function SquadsRelativeAngle(at)
 	if me == nil or me.x == nil or at == nil then
 		return nil
 	end
-	local pitch, yaw = Player.GetAim()
+	local yaw = GetViewYaw()
 	if yaw == nil then
 		return nil
 	end
