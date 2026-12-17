@@ -203,11 +203,11 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 				     Placed after the slot ring art so the ring art cannot cover the green fill. -->
 				<Arc name="charge_glow" dimensions="center-x:50%; center-y:50%; width:126%; height:126%" style="texture:colors; region:white; thickness:7; tessellation:33; tint:#A6FF6B; alpha:0.3; start-angle:180; end-angle:-180; offset:180; shadow:0; visible:false; eatsmice:false"/>
 				<Arc name="charge_arc" dimensions="center-x:50%; center-y:50%; width:124%; height:124%" style="texture:colors; region:white; thickness:4; tessellation:33; tint:#5AE332; start-angle:180; end-angle:180; offset:180; shadow:0; visible:false; eatsmice:false"/>
-				<TextTimer name="cd_o1" dimensions="left:1; right:100%+1; top:1; bottom:100%+1" style="font:Demi_20; halign:center; valign:center; padding:0; format:%.1s; color:#000000; alpha:0; clip:false; eatsmice:false"/>
-				<TextTimer name="cd_o2" dimensions="left:-1; right:100%-1; top:1; bottom:100%+1" style="font:Demi_20; halign:center; valign:center; padding:0; format:%.1s; color:#000000; alpha:0; clip:false; eatsmice:false"/>
-				<TextTimer name="cd_o3" dimensions="left:1; right:100%+1; top:-1; bottom:100%-1" style="font:Demi_20; halign:center; valign:center; padding:0; format:%.1s; color:#000000; alpha:0; clip:false; eatsmice:false"/>
-				<TextTimer name="cd_o4" dimensions="left:-1; right:100%-1; top:-1; bottom:100%-1" style="font:Demi_20; halign:center; valign:center; padding:0; format:%.1s; color:#000000; alpha:0; clip:false; eatsmice:false"/>
-				<TextTimer name="cd_text" dimensions="center-x:50%; center-y:50%; width:100%; height:100%" style="font:Demi_20; halign:center; valign:center; padding:0; format:%.1s; color:#FFFFFF; alpha:0; drop-shadow:true; clip:false; eatsmice:false"/>
+				<TextTimer name="cd_o1" dimensions="left:1; right:100%+1; top:1; bottom:100%+1" style="font:Demi_20; halign:center; valign:center; padding:0; format:%.1s; text-color:#000000; alpha:0; clip:false; eatsmice:false"/>
+				<TextTimer name="cd_o2" dimensions="left:-1; right:100%-1; top:1; bottom:100%+1" style="font:Demi_20; halign:center; valign:center; padding:0; format:%.1s; text-color:#000000; alpha:0; clip:false; eatsmice:false"/>
+				<TextTimer name="cd_o3" dimensions="left:1; right:100%+1; top:-1; bottom:100%-1" style="font:Demi_20; halign:center; valign:center; padding:0; format:%.1s; text-color:#000000; alpha:0; clip:false; eatsmice:false"/>
+				<TextTimer name="cd_o4" dimensions="left:-1; right:100%-1; top:-1; bottom:100%-1" style="font:Demi_20; halign:center; valign:center; padding:0; format:%.1s; text-color:#000000; alpha:0; clip:false; eatsmice:false"/>
+				<TextTimer name="cd_text" dimensions="center-x:50%; center-y:50%; width:100%; height:100%" style="font:Demi_20; halign:center; valign:center; padding:0; format:%.1s; text-color:#FFFFFF; alpha:0; clip:false; eatsmice:false"/>
 				<!-- charges left: big number in the middle of the slot -->
 				<Text name="charge_num_o1" dimensions="left:1; right:100%+1; top:-31; height:22" style="font:Demi_20; color:#000000; halign:center; valign:center; padding:0; clip:false; wrap:false; eatsmice:false; visible:false"/>
 				<Text name="charge_num_o2" dimensions="left:-1; right:100%-1; top:-31; height:22" style="font:Demi_20; color:#000000; halign:center; valign:center; padding:0; clip:false; wrap:false; eatsmice:false; visible:false"/>
@@ -284,7 +284,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 		</HUDFrame>
 		<!-- Thumper Monitor (1.3): up to 3 nearby thumpers, nearest on top. Each one: short name + distance + direction circle, health bar + %, capacity bar + % -->
 		<!-- The frame is placed by its TOP edge (top:34%) so extra rows grow downward and the top stays put -->
-		<HUDFrame name="ThumperInfo" dimensions="center-x:20%; width:320; top:34%; height:198">
+		<HUDFrame name="ThumperInfo" dimensions="right:100%-15; width:320; top:34%; height:198">
 			<Children>
 				<StillArt id="Black12" dimensions="left:0%; width:100%; top:0%; height:100%;" style="texture:SoftPanel; region:panel; visible:true"/>
 				<!-- thumper 1 -->
@@ -323,7 +323,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 
 		<!-- ===== Squads (1.4): HUD squad rows and the Squad Menu window (P) ===== -->
 		<!-- HUD squad frames: one row per member (46 px each). The frame is placed by its TOP edge so it grows downward. -->
-		<HUDFrame name="SquadFrames" dimensions="left:2%; width:392; top:30%; height:314">
+		<HUDFrame name="SquadFrames" dimensions="left:5; width:392; top:80; height:314">
 			<Children>
 				<StillArt id="SquadBack" dimensions="left:0%; width:100%; top:0%; height:100%;" style="texture:SoftPanel; region:panel; visible:true"/>
 				<!-- leader header: shown at the top only when you are the squad leader (rows move down 30 px) -->
@@ -772,11 +772,11 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 			<OnMessage bind="OnMessage"/>
 		</PanelFrame>
 		<!-- Skill slots (from InfoActionBar): one frame per slot, each movable on its own -->
-		<PanelFrame name="ActionBarSlot1" dimensions="center-x:50%-168; bottom:100%-314; width:84; height:118" visible="false" depth="-6" nofocus="true" permanent="true"/>
-		<PanelFrame name="ActionBarSlot2" dimensions="center-x:50%-84; bottom:100%-314; width:84; height:118" visible="false" depth="-6" nofocus="true" permanent="true"/>
-		<PanelFrame name="ActionBarSlot3" dimensions="center-x:50%; bottom:100%-314; width:84; height:118" visible="false" depth="-6" nofocus="true" permanent="true"/>
-		<PanelFrame name="ActionBarSlot4" dimensions="center-x:50%+84; bottom:100%-314; width:84; height:118" visible="false" depth="-6" nofocus="true" permanent="true"/>
-		<PanelFrame name="ActionBarSlot5" dimensions="center-x:50%+168; bottom:100%-314; width:84; height:92" visible="false" depth="-6" nofocus="true" permanent="true"/>
+		<PanelFrame name="ActionBarSlot1" dimensions="center-x:50%-120; bottom:100%+5; width:84; height:118" visible="false" depth="-6" nofocus="true" permanent="true"/>
+		<PanelFrame name="ActionBarSlot2" dimensions="center-x:50%-40; bottom:100%+5; width:84; height:118" visible="false" depth="-6" nofocus="true" permanent="true"/>
+		<PanelFrame name="ActionBarSlot3" dimensions="center-x:50%+40; bottom:100%+5; width:84; height:118" visible="false" depth="-6" nofocus="true" permanent="true"/>
+		<PanelFrame name="ActionBarSlot4" dimensions="center-x:50%+120; bottom:100%+5; width:84; height:118" visible="false" depth="-6" nofocus="true" permanent="true"/>
+		<PanelFrame name="ActionBarSlot5" dimensions="center-x:50%+200; bottom:100%+5; width:84; height:92" visible="false" depth="-6" nofocus="true" permanent="true"/>
 	</Frames>
 
 </Component>
