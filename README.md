@@ -48,6 +48,8 @@ New in 1.4. The Squads part (merged from the InfoSquads addon) adds squad frames
 
 ![InfoBucket 1.4 squad frames on the HUD](screenshots/infobucket-1.4-squads.png)
 
+![InfoBucket 1.4 Squad Menu, Squad tab](screenshots/infobucket-1.4-squad-menu.png)
+
 **Squad frames on the HUD**
 
 - One row per squad member: battleframe icon, leader star, name, voice icon, a slim health bar and the health numbers under the bar.
