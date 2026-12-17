@@ -159,7 +159,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 				<!-- thumper 1 -->
 				<Text id="ThumperName1" dimensions="left:8; width:160; top:3; height:22" style="font:Bold_15; halign:left; valign:center; clip:true; wrap:false; drop-shadow:true;"/>
 				<Text id="ThumperDist1" dimensions="right:236; width:62; top:3; height:22" style="font:Bold_13; halign:right; valign:center; clip:true; wrap:false; drop-shadow:true; color:#B8B8B8;"/>
-				<StillArt id="ThumperArrow1" dimensions="right:262; width:22; top:3; height:22" style="texture:ThumperArrow; visible:true"/>
+				<Animation id="ThumperArrow1" mesh="rotater" dimensions="right:262; width:22; top:3; height:22" style="texture:ThumperArrow; visible:true"/>
 				<StillArt id="ThumperHpTrack1" dimensions="left:8; width:176; top:28; height:6;" style="texture:Plate; region:bar; tint:#000000; alpha:0.6; visible:true"/>
 				<Mask id="ThumperHpBar1" maskdims="left:8; width:0; top:28; height:6" dimensions="dock:fill" class="thumper_health_fill"/>
 				<Text id="ThumperHpText1" dimensions="right:262; width:70; top:22; height:18" style="font:Bold_13; halign:right; valign:center; clip:false; wrap:false; drop-shadow:true;"/>
@@ -169,7 +169,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 				<!-- thumper 2 -->
 				<Text id="ThumperName2" dimensions="left:8; width:160; top:59; height:22" style="font:Bold_15; halign:left; valign:center; clip:true; wrap:false; drop-shadow:true;"/>
 				<Text id="ThumperDist2" dimensions="right:236; width:62; top:59; height:22" style="font:Bold_13; halign:right; valign:center; clip:true; wrap:false; drop-shadow:true; color:#B8B8B8;"/>
-				<StillArt id="ThumperArrow2" dimensions="right:262; width:22; top:59; height:22" style="texture:ThumperArrow; visible:true"/>
+				<Animation id="ThumperArrow2" mesh="rotater" dimensions="right:262; width:22; top:59; height:22" style="texture:ThumperArrow; visible:true"/>
 				<StillArt id="ThumperHpTrack2" dimensions="left:8; width:176; top:84; height:6;" style="texture:Plate; region:bar; tint:#000000; alpha:0.6; visible:true"/>
 				<Mask id="ThumperHpBar2" maskdims="left:8; width:0; top:84; height:6" dimensions="dock:fill" class="thumper_health_fill"/>
 				<Text id="ThumperHpText2" dimensions="right:262; width:70; top:78; height:18" style="font:Bold_13; halign:right; valign:center; clip:false; wrap:false; drop-shadow:true;"/>
@@ -179,7 +179,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 				<!-- thumper 3 -->
 				<Text id="ThumperName3" dimensions="left:8; width:160; top:115; height:22" style="font:Bold_15; halign:left; valign:center; clip:true; wrap:false; drop-shadow:true;"/>
 				<Text id="ThumperDist3" dimensions="right:236; width:62; top:115; height:22" style="font:Bold_13; halign:right; valign:center; clip:true; wrap:false; drop-shadow:true; color:#B8B8B8;"/>
-				<StillArt id="ThumperArrow3" dimensions="right:262; width:22; top:115; height:22" style="texture:ThumperArrow; visible:true"/>
+				<Animation id="ThumperArrow3" mesh="rotater" dimensions="right:262; width:22; top:115; height:22" style="texture:ThumperArrow; visible:true"/>
 				<StillArt id="ThumperHpTrack3" dimensions="left:8; width:176; top:140; height:6;" style="texture:Plate; region:bar; tint:#000000; alpha:0.6; visible:true"/>
 				<Mask id="ThumperHpBar3" maskdims="left:8; width:0; top:140; height:6" dimensions="dock:fill" class="thumper_health_fill"/>
 				<Text id="ThumperHpText3" dimensions="right:262; width:70; top:134; height:18" style="font:Bold_13; halign:right; valign:center; clip:false; wrap:false; drop-shadow:true;"/>

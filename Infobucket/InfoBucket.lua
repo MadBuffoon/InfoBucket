@@ -1292,7 +1292,7 @@ UI.Thumper =
 	FrameHeight = 174,       -- full height of the ThumperInfo frame in the XML
 	RowHeight = 56,          -- height of one thumper row in the XML
 	BarWidth = 176,          -- width of the health and capacity bars in pixels
-	ArrowSign = -1,          -- -1 = positive rotation turns counter-clockwise; flip to 1 if the arrow turns the wrong way
+	ArrowSign = 1,           -- 1 = arrow turns clockwise when the thumper is to the right; flip to -1 if it turns the wrong way
 	LayoutShown = false,     -- true while layout mode is on
 	List = {},               -- thumper id -> { id = ..., seen = ... } for every thumper in range
 	Timer = nil              -- refreshes the panel about once a second
@@ -1503,7 +1503,7 @@ function UI.Thumper.FillRow(comp, n, d)
 	end
 
 	-- Direction circle: turn it so the arrow points toward the thumper
-	UI.Thumper.SetArrow(n, d.angle)
+	pcall(UI.Thumper.SetArrow, n, d.angle)
 end
 
 -- Turns the circle of row n so its arrow points at the thumper
@@ -1515,7 +1515,10 @@ function UI.Thumper.SetArrow(n, angle)
 	if angle == nil then
 		angle = 0   -- unknown direction: point straight ahead
 	end
-	arrow:SetParam("rotation", { axis = { x = 0, y = 0, z = 1 }, angle = UI.Thumper.ArrowSign * angle })
+	-- The circle is an "Animation" widget with the stock "rotater" mesh (the same
+	-- kind the stock world map uses for the player arrow). SetPercent turns it:
+	-- 1 = one full turn. Plain pictures cannot be turned, which caused an error.
+	arrow:SetPercent(((UI.Thumper.ArrowSign * angle / 360) % 1), 0)
 end
 
 -- In layout mode, show example thumpers so the panel can be found and moved
