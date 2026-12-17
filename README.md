@@ -83,6 +83,34 @@ The **Squads** tab in the Interface Options has these options:
 
 If you used the separate InfoSquads addon, remove it so the two don't run together.
 
+## Skill Slots
+
+New in 1.5. The Skill Slots part (merged from the InfoActionBar addon) shows your abilities as 5 round slots.
+
+- Slots 1-4 show your 4 battleframe abilities, with the key for each one under the slot. Slot 5 shows the calldown in your calldown slot (it only shows it, it never uses it).
+- Each slot can be moved and scaled on its own in layout mode.
+- Cooldown: an orange ring goes around the slot and the seconds left are shown in the middle, in white with a black outline.
+- Slot 4 (H.K.M.): a green ring fills up as the H.K.M. charges, and the charge % is shown above the slot.
+- Multi Turret: the number of charges left (up to 3) is shown above the slot. When no charges are left, the cooldown is shown in the middle instead. Used charges recharge one after another.
+- By default the slots sit where the stock ability bar sits, a little above the bottom of the screen.
+
+The **Skill Slots** tab in the Interface Options has these options:
+
+- Show skill slots (on by default)
+- Hide the stock bottom bar and charge bar (on by default): also hides the other things on the stock bottom bar, like health, ammo and energy
+- Debug log (console.log)
+- Slot 4 charge display: Charge Ring, Percent or Both (default Both)
+- Reset position and scale: puts all 5 slots back to their default spot and size
+
+If you used the separate InfoActionBar addon, remove it so you don't get two sets of slots.
+
+## Other changes in 1.5
+
+- Direction arrows (squadmates and thumpers) follow the camera while you are in a vehicle or on a bike, instead of your aim.
+- **General** tab: new options "Hide the stock health bar" and "Hide the stock energy bar", both off by default. On this client your health is shown on the stock bottom bar, so hiding the stock health bar hides the whole bottom bar. The bottom bar stays hidden while either this option or the Skill Slots option "Hide the stock bottom bar and charge bar" is on.
+- Every section tab has a "Reset position and scale" tick box that puts that section back to its default spot and size. The General tab has "Reset all positions and scales". These are tick boxes because this client has no option buttons: every click resets.
+- New default spots: the Squad frames start where the stock squad list is (top left), the Skill Slots start where the stock ability bar is, and the Thumper Monitor starts on the right side of the screen, about a third of the way down.
+
 ## Install with Meldii
 
 Install it with [Meldii](https://github.com/MadBuffoon/Meldii), the addon manager for Firefall.
@@ -96,6 +124,7 @@ The offline Meldii does not download updates by itself. To update, add the new z
 ## Update log
 
 ```
+V20/1.5 - Merged the InfoActionBar skill slots as the Skill Slots section, options to hide the stock health and energy bars, Reset position and scale for each section, vehicle arrow fix, new default spots
 V19/1.4 - Merged the InfoSquads addon as the Squads module (Squads tab, master "Show squad" option)
 V18/1.3 - Added the Thumper Monitor
 V17/1.2 - Clean new look matching the stock HUD, new settings, target hold and fade fix, font options and Health2 panel removed
