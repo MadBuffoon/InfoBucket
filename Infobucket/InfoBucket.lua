@@ -11,6 +11,8 @@ require "lib/lib_ToolTip";
 require "lib/lib_MultiArt";
 require "lib/lib_Callback2";
 require "lib/lib_math";
+require "lib/lib_PopupWindow";   -- Squads (1.4): the Squad Menu window
+require "lib/lib_UserKeybinds";  -- Squads (1.4): the Squad Menu key
 end
 
 local message;
@@ -387,6 +389,7 @@ function OnComponentLoad() --Starter
 InterfaceOptions.SetCallbackFunc(function(id, val)--These three lines are part of the in-game options. Basically any time a setting is changed it will pass those changes to the lua file, rather than make the changes itself (cause it wouldn't know wnat to do with them). So we tell it to run "OnMessage" whenever it tries to message the lua, which lets us see the args and react to them.
 		OnMessage({type=id, data=val})
 		end)
+	SquadsInit()
 end
 function OnMessage(args)
 	local option, message = args.type, args.data
@@ -772,6 +775,7 @@ function OnPlayerReady(args)
 		UI.General.UpdateVisibility()
 	end
 	UI.Thumper.Scan()
+	SquadsOnPlayerReady()
 end
 
 function MyHudShow(args)
@@ -779,6 +783,7 @@ function MyHudShow(args)
 		UI.General.HudShow = args.show
 	end
 	UI.General.UpdateVisibility()
+	SquadsMyHudShow(args)
 end
 
 function OnWeaponChange()
@@ -1747,6 +1752,7 @@ function OnThumperAvailable(args)
 	if args ~= nil and args.type == "resourcenode" then
 		UI.Thumper.Add(args.entityId)
 	end
+	SquadsOnEntityAvailable(args)   -- Squads (1.4): remember nearby characters for the Nearby tab
 end
 
 function OnThumperLost(args)
@@ -1754,6 +1760,7 @@ function OnThumperLost(args)
 		UI.Thumper.List[args.entityId] = nil
 		UI.Thumper.Refresh()
 	end
+	SquadsOnEntityLost(args)   -- Squads (1.4)
 end
 
 function OnThumperVitalsChanged(args)
@@ -1771,6 +1778,7 @@ end
 -- Squad changed: a thumper may now count as a squad thumper
 function OnThumperSquadUpdate(args)
 	UI.Thumper.Refresh()
+	OnSquadsChanged(args)   -- Squads (1.4)
 end
 
 -- The Thumper Monitor panel can be moved and resized in layout mode
@@ -1797,3 +1805,1409 @@ OnMessageOption.__LOADED =
 		UI.Thumper.Black12 = Component.GetWidget("Black12")
 		UI.Thumper.Refresh()
 	end
+
+-- ##########################################################################
+-- ##########################################################################
+-- Squads module (InfoBucket 1.4, merged from InfoSquads 1.0)
+-- HUD squad rows with direction arrows, the Squad Menu window (default key P),
+-- Auto Accept / Auto Decline invites, and hiding the stock squad frame.
+-- Kept in its own block so its local names cannot clash with the rest of InfoBucket.
+-- ##########################################################################
+do
+-- ##########################################################################
+-- SquadsSettings and constants
+-- ##########################################################################
+
+-- InfoBucket 1.2 palette
+local COLORS = {
+	WHITE      = Colors.Create("FFFFFF"),
+	STOCK_GREEN = Colors.Create("5AE332"),   -- you / healthy
+	STOCK_BLUE = Colors.Create("70A6D0"),    -- squadmates
+	LOW_YELLOW = Colors.Create("FFE033"),
+	LOW_ORANGE = Colors.Create("FF9A2E"),    -- downed
+	LOW_RED    = Colors.Create("FF4040"),    -- dead
+	GREY       = Colors.Create("B8B8B8"),
+}
+
+local ROW_HEIGHT = 62        -- height of one squad row in the HUD frame (matches the XML)
+local HEADER_HEIGHT = 30     -- height of the "You are leader" line at the top
+local MAX_ROWS = 5           -- HUD rows in the XML
+local BAR_WIDTH = 314        -- width of the health bar (matches the XML)
+local ARROW_SIGN = 1         -- 1 = arrow turns clockwise when the squadmate is to your right (same as InfoBucket)
+local MENU_ROWS = 10         -- list rows in the Squad Menu (matches the XML)
+local TICK = 0.1             -- how often (seconds) the arrows are turned
+
+-- Things the player can change in the options
+local SquadsSettings = {
+	Show = true,             -- master switch for all squad features (Show squad)
+	Enabled = true,          -- show the HUD squad frames
+	ShowNumbers = true,      -- show the health text under each bar
+	HealthText = "curmax",   -- health text: curmax, cur, pct or pctcurmax
+	ShowArrows = true,       -- show direction arrows and distance
+	ShowSelf = false,        -- show your own row in the HUD rows
+	HideStock = true,        -- hide the base game's squad frame
+	AutoAccept = false,      -- automatically accept squad invites (only while not in a squad)
+	AutoDecline = false,     -- automatically decline squad invites
+	AllowFriends = true,     -- Auto Decline never declines friends
+	ShowBackground = true,   -- soft dark background
+	MenuKey = "P",           -- key that opens the Squad Menu
+}
+
+-- What is going on right now
+local SquadsState = {
+	HudShow = true,          -- false while the game hides the HUD
+	LayoutShown = false,     -- true while the interface options (layout mode) are open
+	BarWidth = {},           -- current width of each health bar fill (so rows can be moved)
+	RowLeader = {},          -- true if HUD row n shows the leader (name starts after the star)
+	MyName = nil,
+	MyId = nil,              -- my own entity id (Player.GetTargetId)
+	Members = {},            -- squad members, in roster order (see SquadsReadSquad)
+	Vitals = {},             -- name (lower case) -> vitals from Squad.GetVitals
+	Nearby = {},             -- entityId -> true, for characters the game told us about
+	MenuOpen = false,
+	MenuTab = "Squad",       -- "Squad" or "Nearby"
+	Selected = nil,          -- name of the selected squad member in the menu
+	MenuRows = {},           -- what each menu row shows right now (for clicks)
+	Buttons = {},            -- button name -> true if it can be clicked
+}
+
+local SquadsTimer = nil            -- Callback2 that turns the arrows
+local SquadsMenuTimer = nil        -- Callback2 that refreshes the menu while it is open
+local SquadsWindow = nil           -- the lib_PopupWindow frame
+local SquadsKeys = nil             -- lib_UserKeybinds key set
+
+
+-- ##########################################################################
+-- Small helpers
+-- ##########################################################################
+
+-- Makes a player name easy to compare: text, lower case, no [army tag], no spaces at the ends
+function SquadsCleanName(name)
+	if name == nil then
+		return nil
+	end
+	local s = tostring(name)
+	s = string.gsub(s, "^%s*%b[]%s*", "")   -- remove a leading [tag]
+	s = string.gsub(s, "^%s+", "")
+	s = string.gsub(s, "%s+$", "")
+	return string.lower(s)
+end
+
+-- Compare two player names, ignoring upper/lower case and [tags]
+function SquadsSameName(a, b)
+	local ca = SquadsCleanName(a)
+	local cb = SquadsCleanName(b)
+	if ca == nil or cb == nil or ca == "" or cb == "" then
+		return false
+	end
+	return ca == cb
+end
+
+-- True if this roster member is me. Uses the entity id first (most reliable), then the name.
+function SquadsIsMe(m)
+	if m.entityId ~= nil and SquadsState.MyId ~= nil and tostring(m.entityId) == tostring(SquadsState.MyId) then
+		return true
+	end
+	return SquadsSameName(m.name, SquadsState.MyName)
+end
+
+-- Health text in the chosen style: "1313/1313", "1313", "100%" or "100% 1313/1313"
+function SquadsFormatHealth(cur, max, ratio)
+	local c = cur and tostring(math.floor(cur + 0.5)) or nil
+	local mx = max and tostring(math.floor(max + 0.5)) or nil
+	local pct = tostring(math.floor(SquadsClamp01(ratio) * 100 + 0.5)) .. "%"
+	local curmax = (c and mx) and (c .. "/" .. mx) or (c or "-")
+	if SquadsSettings.HealthText == "cur" then
+		return c or "-"
+	elseif SquadsSettings.HealthText == "pct" then
+		return pct
+	elseif SquadsSettings.HealthText == "pctcurmax" then
+		return pct .. " " .. curmax
+	end
+	return curmax
+end
+
+-- Health colour: green, then yellow, orange and red (same steps as InfoBucket)
+function SquadsHealthColor(ratio)
+	local pct = ratio * 100
+	if pct >= 60 then
+		return COLORS.STOCK_GREEN
+	elseif pct >= 30 then
+		return COLORS.LOW_YELLOW
+	elseif pct >= 15 then
+		return COLORS.LOW_ORANGE
+	end
+	return COLORS.LOW_RED
+end
+
+-- 0..1, never outside
+function SquadsClamp01(v)
+	v = tonumber(v) or 0
+	if v < 0 then return 0 end
+	if v > 1 then return 1 end
+	return v
+end
+
+-- Squad position of a member, or nil if the game has not loaded them near you
+function SquadsGetMemberPosition(entityId)
+	if entityId == nil then
+		return nil
+	end
+	local at = Game.GetTargetBounds(entityId)
+	if at == nil or at.x == nil or at.y == nil then
+		return nil
+	end
+	return at
+end
+
+-- Distance in metres from you to a position (nil if unknown)
+function SquadsDistanceTo(at)
+	local me = Player.GetPosition()
+	if me == nil or me.x == nil or at == nil then
+		return nil
+	end
+	local dx = at.x - me.x
+	local dy = at.y - me.y
+	local dz = (at.z or 0) - (me.z or 0)
+	return math.sqrt(dx * dx + dy * dy + dz * dz)
+end
+
+-- Distance text: metres up to 999 m ("99m", "152m", "999m"), then km with one decimal
+-- ("1.0km", "1.5km", "12.3km"). Metres are rounded down so 999.6 shows "999m".
+function SquadsFormatDistance(distance)
+	if distance >= 999.95 then
+		return string.format("%.1fkm", distance / 1000)
+	end
+	return math.floor(distance) .. "m"
+end
+
+-- Direction to a position compared to where you look, in degrees:
+-- 0 = straight ahead, 90 = to the right, 180 = behind, -90 = to the left.
+-- (The same maths as the InfoBucket Thumper Monitor.)
+function SquadsRelativeAngle(at)
+	local me = Player.GetPosition()
+	if me == nil or me.x == nil or at == nil then
+		return nil
+	end
+	local pitch, yaw = Player.GetAim()
+	if yaw == nil then
+		return nil
+	end
+	local bearing = math.atan2(at.x - me.x, at.y - me.y)
+	local deg = (bearing - yaw) * 180 / math.pi
+	deg = math.fmod(deg + 180, 360)
+	if deg < 0 then
+		deg = deg + 360
+	end
+	return deg - 180
+end
+
+-- Turn an arrow circle (an Animation with the "rotater" mesh) to an angle
+function SquadsSetArrow(widget, angle)
+	if angle == nil then
+		angle = 0
+	end
+	widget:SetPercent(((ARROW_SIGN * angle / 360) % 1), 0)
+end
+
+-- Battleframe region for the icon textures; unknown names fall back to "unknown"
+local KNOWN_FRAMES = { berzerker = true, bunker = true, guardian = true, medic = true, recon = true, prototype = true }
+function SquadsFrameRegion(frame)
+	if frame ~= nil and KNOWN_FRAMES[string.lower(tostring(frame))] then
+		return string.lower(tostring(frame))
+	end
+	return "unknown"
+end
+
+-- Nice names for the frame column
+local FRAME_NAMES = { berzerker = "Assault", bunker = "Engineer", guardian = "Dreadnaught", medic = "Biotech", recon = "Recon", prototype = "Prototype" }
+function SquadsFrameName(frame)
+	if frame == nil then
+		return ""
+	end
+	return FRAME_NAMES[string.lower(tostring(frame))] or tostring(frame)
+end
+
+-- ##########################################################################
+-- Reading the squad
+-- ##########################################################################
+
+-- Reads Squad.GetRoster() and Squad.GetVitals() into SquadsState.Members.
+-- Each member: { name, entityId, battleframe, voip, isTalking, isLeader, isMe,
+--                health, maxHealth, pct, bleed, state }
+function SquadsReadSquad()
+	SquadsState.Members = {}
+	local roster = Squad.GetRoster()
+	if roster == nil or roster.members == nil then
+		return
+	end
+	-- vitals by lower-case name
+	SquadsState.Vitals = {}
+	local vitals = Squad.GetVitals()
+	if vitals ~= nil and vitals.members ~= nil then
+		for _, v in ipairs(vitals.members) do
+			if v.name ~= nil then
+				SquadsState.Vitals[string.lower(v.name)] = v
+			end
+		end
+	end
+	for _, m in ipairs(roster.members) do
+		local entry = {
+			name = m.name or "?",
+			entityId = m.entityId,
+			battleframe = m.battleframe,
+			voip = (m.voip == true),
+			isTalking = (m.isTalking == true),
+			isLeader = SquadsSameName(m.name, roster.leader),
+			isMe = false,
+			state = "living",
+		}
+		local v = SquadsState.Vitals[string.lower(entry.name)]
+		if v ~= nil then
+			entry.health = tonumber(v.Health)
+			entry.maxHealth = tonumber(v.MaxHealth)
+			entry.pct = tonumber(v.health_pct)
+			entry.bleed = tonumber(v.blood_pct)
+			entry.state = v.state or "living"
+		end
+		entry.isMe = SquadsIsMe(entry)
+		table.insert(SquadsState.Members, entry)
+	end
+end
+
+-- True if I am the squad leader
+function SquadsIAmLeader()
+	for _, m in ipairs(SquadsState.Members) do
+		if m.isMe then
+			return m.isLeader
+		end
+	end
+	return false
+end
+
+-- True if I am in a squad with at least one other person
+function SquadsInSquad()
+	return #SquadsState.Members > 1
+end
+
+-- ##########################################################################
+-- HUD squad frames
+-- ##########################################################################
+
+-- Example rows for layout mode, so the frame can be found and moved
+function SquadsPreviewMembers()
+	return {
+		{ name = "You", battleframe = "medic", isMe = true, isLeader = true, health = 1500, maxHealth = 1500, pct = 1, state = "living" },
+		{ name = "Squadmate", battleframe = "berzerker", health = 620, maxHealth = 1400, pct = 0.44, state = "living", voip = true, isTalking = true, preview = { distance = 42, angle = 45 } },
+		{ name = "Downed buddy", battleframe = "guardian", health = 0, maxHealth = 1800, pct = 0, bleed = 0.6, state = "incapacitated", preview = { distance = 120, angle = -100 } },
+	}
+end
+
+-- Shows or hides the whole HUD frame
+function SquadsUpdateHudVisibility()
+	local frame = Component.GetFrame("SquadFrames")
+	if frame == nil then
+		return
+	end
+	local rows = 0
+	if SquadsState.HudList ~= nil then
+		rows = #SquadsState.HudList
+	end
+	local show = SquadsSettings.Show and SquadsSettings.Enabled and SquadsState.HudShow and SquadsInSquad() and rows > 0
+	if SquadsState.LayoutShown then
+		show = SquadsSettings.Show and SquadsSettings.Enabled
+	end
+	SquadsApplyStockFrame()
+	Component.GetWidget("SquadBack"):Show(SquadsSettings.ShowBackground)
+	frame:Show(show)
+end
+
+-- Changes the frame height without moving its top edge (grows downward)
+function SquadsSetHeightKeepTop(frame, height)
+	local b = frame:GetBounds()
+	if b ~= nil and b.top ~= nil then
+		if b.height ~= height then
+			frame:SetDims("top:" .. math.floor(b.top + 0.5) .. "; height:" .. height)
+		end
+	else
+		frame:SetDims("height:" .. height)
+	end
+end
+
+-- Draws all rows (names, icons, health). Arrows are done in SquadsUpdateArrows.
+function SquadsDrawHud()
+	local frame = Component.GetFrame("SquadFrames")
+	if frame == nil then
+		return
+	end
+	local list = SquadsState.Members
+	if SquadsState.LayoutShown and not SquadsInSquad() then
+		list = SquadsPreviewMembers()
+	end
+	-- "Show yourself" off: leave your own row out, the others move up
+	if not SquadsSettings.ShowSelf then
+		local others = {}
+		for _, m in ipairs(list) do
+			if not m.isMe then
+				table.insert(others, m)
+			end
+		end
+		list = others
+	end
+	SquadsState.HudList = list
+	local count = math.min(#list, MAX_ROWS)
+	-- leader header: only while you are in a squad and you are the leader
+	local header = SquadsInSquad() and SquadsIAmLeader()
+	if SquadsState.LayoutShown and not SquadsInSquad() then
+		header = true     -- layout mode preview: show it so the frame can be placed
+	end
+	SquadsState.HeaderOffset = header and HEADER_HEIGHT or 0
+	Component.GetWidget("HeaderStar"):Show(header)
+	local headerText = Component.GetWidget("HeaderText")
+	headerText:Show(header)
+	headerText:SetText(header and "You are leader" or "")
+	for n = 1, MAX_ROWS do
+		SquadsPlaceRow(n, SquadsState.HeaderOffset)
+		SquadsDrawRow(n, list[n])
+	end
+	SquadsSetHeightKeepTop(frame, math.max(1, count) * ROW_HEIGHT + 4 + SquadsState.HeaderOffset)
+	SquadsUpdateArrows()
+	SquadsUpdateHudVisibility()
+end
+
+-- Draws one row; m = nil hides the row
+-- Moves row n up or down. offset = 0 normally, HEADER_HEIGHT when the leader header is shown.
+-- Positions match the XML (which is laid out with no header).
+-- Name position in HUD row n: after the star on the leader's row (left 58, width 198),
+-- otherwise right after the frame icon (left 32, width 224).
+function SquadsPlaceName(n, offset)
+	local t = (n - 1) * ROW_HEIGHT + (offset or 0)
+	if SquadsState.RowLeader[n] then
+		Component.GetWidget("Name" .. n):SetDims("left:58; width:182; top:" .. (t + 3) .. "; height:22")
+	else
+		Component.GetWidget("Name" .. n):SetDims("left:32; width:208; top:" .. (t + 3) .. "; height:22")
+	end
+end
+
+function SquadsPlaceRow(n, offset)
+	local t = (n - 1) * ROW_HEIGHT + offset
+	Component.GetWidget("FrameIcon" .. n):SetDims("left:6; width:22; top:" .. (t + 4) .. "; height:22")
+	SquadsPlaceName(n, offset)
+	Component.GetWidget("Leader" .. n):SetDims("left:32; width:22; top:" .. (t + 4) .. "; height:22")
+	Component.GetWidget("Voice" .. n):SetDims("left:244; width:16; top:" .. (t + 6) .. "; height:16")
+	Component.GetWidget("Dist" .. n):SetDims("left:262; width:64; top:" .. (t + 3) .. "; height:22")
+	Component.GetWidget("HpTrack" .. n):SetDims("left:8; width:314; top:" .. (t + 29) .. "; height:6")
+	Component.GetWidget("HpText" .. n):SetDims("left:8; width:314; top:" .. (t + 38) .. "; height:20")
+	Component.GetWidget("Arrow" .. n):SetDims("left:330; width:56; top:" .. (t + 3) .. "; height:56")
+	-- the health bar fill is a mask; keep its current width and move it down with the row
+	local bar = Component.GetWidget("HpBar" .. n)
+	local w = SquadsState.BarWidth[n] or 0
+	bar:SetMaskDims("left:8; width:" .. w .. "; top:" .. (t + 29) .. "; height:6")
+end
+
+function SquadsDrawRow(n, m)
+	local icon = Component.GetWidget("FrameIcon" .. n)
+	local leader = Component.GetWidget("Leader" .. n)
+	local name = Component.GetWidget("Name" .. n)
+	local voice = Component.GetWidget("Voice" .. n)
+	local dist = Component.GetWidget("Dist" .. n)
+	local track = Component.GetWidget("HpTrack" .. n)
+	local bar = Component.GetWidget("HpBar" .. n)
+	local hpText = Component.GetWidget("HpText" .. n)
+	local arrow = Component.GetWidget("Arrow" .. n)
+
+	if m == nil then
+		icon:Show(false)
+		leader:Show(false)
+		name:SetText("")
+		voice:Show(false)
+		dist:SetText("")
+		track:Show(false)
+		bar:Show(false)
+		hpText:SetText("")
+		arrow:Show(false)
+		return
+	end
+
+	-- frame icon, leader star, voice icon
+	icon:SetRegion(SquadsFrameRegion(m.battleframe))
+	icon:Show(true)
+	leader:Show(m.isLeader == true)
+	voice:Show(m.voip == true)
+	if m.isTalking then
+		voice:SetParam("alpha", 1)
+	else
+		voice:SetParam("alpha", 0.35)
+	end
+
+	-- name colour: green for you, blue for squadmates, orange when downed, red when dead
+	local nameColor = COLORS.STOCK_BLUE
+	if m.isMe then
+		nameColor = COLORS.STOCK_GREEN
+	end
+	if m.state == "incapacitated" then
+		nameColor = COLORS.LOW_ORANGE
+	elseif m.state == "dead" or m.state == "ghost" then
+		nameColor = COLORS.LOW_RED
+	end
+	name:SetText(m.name)
+	name:SetTextColor(nameColor:toRGB())
+	SquadsState.RowLeader[n] = (m.isLeader == true)
+	SquadsPlaceName(n, SquadsState.HeaderOffset)
+
+	-- health bar
+	track:Show(true)
+	bar:Show(true)
+	local ratio = 0
+	local barColor
+	local text = ""
+	if m.state == "incapacitated" then
+		-- downed: the bar shows how much bleed-out time is left
+		ratio = SquadsClamp01(m.bleed or 0)
+		barColor = COLORS.LOW_ORANGE
+		text = "DOWNED"
+	elseif m.state == "dead" or m.state == "ghost" then
+		ratio = 0
+		barColor = COLORS.LOW_RED
+		text = "DEAD"
+	else
+		if m.pct ~= nil then
+			ratio = SquadsClamp01(m.pct)
+		elseif m.health ~= nil and m.maxHealth ~= nil and m.maxHealth > 0 then
+			ratio = SquadsClamp01(m.health / m.maxHealth)
+		end
+		barColor = SquadsHealthColor(ratio)
+		if SquadsSettings.ShowNumbers and (m.health ~= nil or m.pct ~= nil) then
+			text = SquadsFormatHealth(m.health, m.maxHealth, ratio)
+		end
+	end
+	SquadsState.BarWidth[n] = math.floor(ratio * BAR_WIDTH + 0.5)
+	bar:SetMaskDims("left:8; width:" .. SquadsState.BarWidth[n] .. "; top:" .. ((n - 1) * ROW_HEIGHT + (SquadsState.HeaderOffset or 0) + 29) .. "; height:6")
+	bar:SetParam("tint", barColor:toRGB())
+	hpText:SetText(text)
+	if m.state == "living" or m.state == nil then
+		hpText:SetTextColor(COLORS.WHITE:toRGB())
+	else
+		hpText:SetTextColor(barColor:toRGB())
+	end
+end
+
+-- Turns the arrows and updates the distances (runs 10 times a second while in a squad)
+function SquadsUpdateArrows()
+	local list = SquadsState.HudList or {}
+	for n = 1, MAX_ROWS do
+		local m = list[n]
+		local arrow = Component.GetWidget("Arrow" .. n)
+		local dist = Component.GetWidget("Dist" .. n)
+		if m == nil or m.isMe or not SquadsSettings.ShowArrows then
+			-- no arrow for yourself, or when arrows are turned off
+			arrow:Show(false)
+			dist:SetText("")
+		else
+			arrow:Show(true)
+			local distance, angle
+			if m.preview ~= nil then
+				distance = m.preview.distance
+				angle = m.preview.angle
+			else
+				local at = SquadsGetMemberPosition(m.entityId)
+				if at ~= nil then
+					distance = SquadsDistanceTo(at)
+					angle = SquadsRelativeAngle(at)
+				end
+			end
+			if distance ~= nil then
+				arrow:SetParam("alpha", 1)
+				SquadsSetArrow(arrow, angle)
+				dist:SetText(SquadsFormatDistance(distance))
+			else
+				-- not loaded near you: dim arrow pointing up, distance "-"
+				arrow:SetParam("alpha", 0.3)
+				SquadsSetArrow(arrow, 0)
+				dist:SetText("-")
+			end
+		end
+	end
+end
+
+-- Keeps the arrows turning while we are in a squad (or in layout mode)
+function SquadsStartTimer()
+	if SquadsTimer == nil then
+		SquadsTimer = Callback2.Create()
+		SquadsTimer:Bind(SquadsTick)
+	end
+	SquadsTimer:Cancel()
+	SquadsTimer:Schedule(TICK)
+end
+
+function SquadsTick()
+	if SquadsInSquad() or SquadsState.LayoutShown then
+		SquadsUpdateArrows()
+		SquadsStartTimer()
+	end
+end
+
+-- Reads the squad again and redraws everything
+function SquadsRefreshAll()
+	SquadsState.MyName = Player.GetInfo()
+	SquadsState.MyId = Player.GetTargetId()
+	SquadsReadSquad()
+	-- forget the menu selection if that person left
+	if SquadsState.Selected ~= nil then
+		local found = false
+		for _, m in ipairs(SquadsState.Members) do
+			if SquadsSameName(m.name, SquadsState.Selected) then
+				found = true
+			end
+		end
+		if not found then
+			SquadsState.Selected = nil
+		end
+	end
+	SquadsDrawHud()
+	if SquadsInSquad() then
+		SquadsStartTimer()
+	end
+	if SquadsState.MenuOpen then
+		SquadsDrawMenu()
+	end
+end
+
+-- ##########################################################################
+-- Hiding the base game's squad frame
+-- ##########################################################################
+
+-- The stock squad frame (component "SquadUI") has its own "Show squad frame" option.
+-- When that option changes, the game sends the message "ENABLED" to the SquadUI frame.
+-- We send the same message ourselves, so the stock frame hides or shows without
+-- changing the saved game setting. After /reloadui the stock frame starts from its
+-- saved setting again, and we hide it again.
+-- true = we hid it, false = we showed it again, nil = we never touched it
+SquadsStockState = { hidden = nil }
+
+function SquadsApplyStockFrame()
+	if SquadsSettings.Show and SquadsSettings.HideStock then
+		Component.PostMessage("SquadUI:Main", "ENABLED", "false")
+		SquadsStockState.hidden = true
+	elseif SquadsStockState.hidden then
+		-- only switch it back on if we were the ones who hid it
+		Component.PostMessage("SquadUI:Main", "ENABLED", "true")
+		SquadsStockState.hidden = false
+	end
+end
+
+-- ##########################################################################
+-- Squad Menu window
+-- ##########################################################################
+
+-- Opens or closes the menu
+function SquadsToggleMenu()
+	if SquadsState.MenuOpen then
+		SquadsCloseMenu()
+	else
+		SquadsOpenMenu()
+	end
+end
+
+function SquadsOpenMenu()
+	if SquadsState.MenuOpen or not SquadsSettings.Show then
+		return
+	end
+	SquadsState.MenuOpen = true
+	Component.SetInputMode("cursor")       -- show the mouse cursor
+	Component.GetFrame("SquadMenu"):Show(true)
+	if SquadsWindow ~= nil then
+		SquadsWindow:Open()
+	end
+	SquadsRefreshAll()
+	SquadsScanNearby()
+	SquadsDrawMenu()
+	SquadsStartMenuTimer()
+end
+
+function SquadsCloseMenu()
+	if not SquadsState.MenuOpen then
+		return
+	end
+	SquadsState.MenuOpen = false
+	Component.GetFrame("SquadMenu"):Show(false)
+	Component.SetInputMode("default")      -- back to normal mouse look
+	if SquadsMenuTimer ~= nil then
+		SquadsMenuTimer:Cancel()
+	end
+end
+
+-- While the menu is open, refresh it every half second (distances change)
+function SquadsStartMenuTimer()
+	if SquadsMenuTimer == nil then
+		SquadsMenuTimer = Callback2.Create()
+		SquadsMenuTimer:Bind(SquadsMenuTick)
+	end
+	SquadsMenuTimer:Cancel()
+	SquadsMenuTimer:Schedule(0.5)
+end
+
+function SquadsMenuTick()
+	if SquadsState.MenuOpen then
+		SquadsDrawMenu()
+		SquadsStartMenuTimer()
+	end
+end
+
+-- Looks at every target the game currently knows about, to fill the Nearby list
+function SquadsScanNearby()
+	local targets = Game.GetAvailableTargets()
+	if targets == nil then
+		return
+	end
+	for _, id in pairs(targets) do
+		SquadsState.Nearby[tostring(id)] = id
+	end
+end
+
+-- Nearby players, nearest first. Each: { name, battleframe, level, distance, inSquad }
+-- A real player: a character that is not an NPC, not a deployable, and whose
+-- name has no "|" (NPCs and objects like "3|Sunken Harbor|A45 ~" use that).
+function SquadsIsPlayerInfo(info)
+	if info == nil or info.type ~= "character" or info.name == nil then
+		return false
+	end
+	if info.isNpc == true or info.deployableType ~= nil then
+		return false
+	end
+	if string.find(info.name, "|", 1, true) ~= nil then
+		return false
+	end
+	return true
+end
+
+-- Level shown in the Nearby tab: the effective level if the game gives one,
+-- otherwise the normal level, otherwise the battleframe name.
+function SquadsNearbyLevel(info)
+	if info.effective_level ~= nil and tonumber(info.effective_level) ~= nil and tonumber(info.effective_level) > 0 then
+		return tostring(math.floor(tonumber(info.effective_level)))
+	end
+	if info.level ~= nil and tonumber(info.level) ~= nil and tonumber(info.level) > 0 then
+		return tostring(math.floor(tonumber(info.level)))
+	end
+	if info.battleframe ~= nil and info.battleframe ~= "" then
+		return tostring(info.battleframe)
+	end
+	return "-"
+end
+
+function SquadsGetNearbyPlayers()
+	local list = {}
+	local myId = Player.GetTargetId()
+	for key, id in pairs(SquadsState.Nearby) do
+		local info = Game.GetTargetInfo(id)
+		if info == nil then
+			-- gone: forget it
+			SquadsState.Nearby[key] = nil
+		elseif SquadsIsPlayerInfo(info)
+			and not SquadsSameName(info.name, SquadsState.MyName) and tostring(id) ~= tostring(myId) then
+			local at = SquadsGetMemberPosition(id)
+			table.insert(list, {
+				name = info.name,
+				battleframe = info.battleframe,
+				level = SquadsNearbyLevel(info),
+				distance = SquadsDistanceTo(at),
+				hostile = (info.hostile == true),
+				inSquad = (Squad.GetIndexOf(info.name) ~= nil) or (info.squad_member == true),
+			})
+		end
+	end
+	-- nearest first (unknown distance goes last)
+	table.sort(list, function(a, b)
+		local da = a.distance or 999999
+		local db = b.distance or 999999
+		if da == db then
+			return string.lower(a.name) < string.lower(b.name)
+		end
+		return da < db
+	end)
+	return list
+end
+
+-- Fills one list row in the menu
+function SquadsSetMenuRow(i, row)
+	SquadsState.MenuRows[i] = row
+	local group = Component.GetWidget("MenuRow" .. i)
+	local btn = Component.GetWidget("MenuRowBtn" .. i)
+	if row == nil then
+		Component.GetWidget("MenuRowSel" .. i):Show(false)
+		Component.GetWidget("MenuRowFrame" .. i):Show(false)
+		Component.GetWidget("MenuRowLeader" .. i):Show(false)
+		Component.GetWidget("MenuRowName" .. i):SetText("")
+		Component.GetWidget("MenuRowCol2" .. i):SetText("")
+		Component.GetWidget("MenuRowCol3" .. i):SetText("")
+		btn:Show(false)
+		return
+	end
+	Component.GetWidget("MenuRowSel" .. i):Show(row.selected == true)
+	local frame = Component.GetWidget("MenuRowFrame" .. i)
+	frame:SetRegion(SquadsFrameRegion(row.battleframe))
+	frame:Show(true)
+	Component.GetWidget("MenuRowLeader" .. i):Show(row.isLeader == true)
+	local name = Component.GetWidget("MenuRowName" .. i)
+	-- leader row: name after the star (left 68); other rows: right after the frame icon (left 40)
+	if row.isLeader then
+		name:SetDims("left:68; width:176; top:0; height:100%")
+	else
+		name:SetDims("left:40; width:204; top:0; height:100%")
+	end
+	name:SetText(row.name)
+	name:SetTextColor((row.nameColor or COLORS.WHITE):toRGB())
+	local c2 = Component.GetWidget("MenuRowCol2" .. i)
+	c2:SetText(row.col2 or "")
+	c2:SetTextColor((row.col2Color or COLORS.WHITE):toRGB())
+	local c3 = Component.GetWidget("MenuRowCol3" .. i)
+	c3:SetText(row.col3 or "")
+	c3:SetTextColor((row.col3Color or COLORS.WHITE):toRGB())
+	-- Invite button (Nearby tab only)
+	if row.invite ~= nil then
+		btn:Show(true)
+		local text = Component.GetWidget("MenuRowBtnText" .. i)
+		text:SetText(row.inviteLabel or "Invite")
+		if row.invite then
+			Component.GetWidget("MenuRowBtnBg" .. i):SetParam("tint", "#2D5F86")
+			text:SetTextColor(COLORS.WHITE:toRGB())
+		else
+			Component.GetWidget("MenuRowBtnBg" .. i):SetParam("tint", "#3A3A3A")
+			text:SetTextColor(COLORS.GREY:toRGB())
+		end
+	else
+		btn:Show(false)
+	end
+end
+
+-- Sets up a bottom button: shown or not, clickable or greyed out
+function SquadsSetButton(name, label, shown, enabled)
+	Component.GetWidget("Btn" .. name):Show(shown)
+	Component.GetWidget("Btn" .. name .. "Text"):SetText(label)
+	SquadsState.Buttons[name] = (shown and enabled)
+	if enabled then
+		Component.GetWidget("Btn" .. name .. "Bg"):SetParam("tint", "#2D5F86")
+		Component.GetWidget("Btn" .. name .. "Text"):SetTextColor(COLORS.WHITE:toRGB())
+	else
+		Component.GetWidget("Btn" .. name .. "Bg"):SetParam("tint", "#3A3A3A")
+		Component.GetWidget("Btn" .. name .. "Text"):SetTextColor(COLORS.GREY:toRGB())
+	end
+end
+
+-- Draws the menu for the current tab
+function SquadsDrawMenu()
+	if SquadsWindow ~= nil then
+		SquadsWindow:SetTitle("Squad")
+	end
+	-- tab look: the open tab uses the bright stock tab art
+	local onSquad = (SquadsState.MenuTab == "Squad")
+	Component.GetWidget("TabSquadBg"):SetRegion(onSquad and "btn_bg_on" or "btn_bg_off")
+	Component.GetWidget("TabNearbyBg"):SetRegion(onSquad and "btn_bg_off" or "btn_bg_on")
+	Component.GetWidget("TabSquadText"):SetText("Squad")
+	Component.GetWidget("TabNearbyText"):SetText("Nearby")
+	SquadsUpdateAutoButtons()
+	if onSquad then
+		SquadsDrawSquadTab()
+	else
+		SquadsDrawNearbyTab()
+	end
+end
+
+-- Squad tab: members with frame, name, leader star, health and state
+function SquadsDrawSquadTab()
+	Component.GetWidget("HeadCol1"):SetText("NAME")
+	Component.GetWidget("HeadCol2"):SetText("HEALTH")
+	Component.GetWidget("HeadCol3"):SetText("STATE")
+	local rows = {}
+	if SquadsInSquad() then
+		for _, m in ipairs(SquadsState.Members) do
+			local row = {
+				name = m.name,
+				battleframe = m.battleframe,
+				isLeader = m.isLeader,
+				selected = SquadsSameName(m.name, SquadsState.Selected),
+				nameColor = m.isMe and COLORS.STOCK_GREEN or COLORS.STOCK_BLUE,
+			}
+			if m.health ~= nil or m.pct ~= nil then
+				local r = m.pct
+				if r == nil and m.health ~= nil and m.maxHealth ~= nil and m.maxHealth > 0 then
+					r = m.health / m.maxHealth
+				end
+				row.col2 = SquadsFormatHealth(m.health, m.maxHealth, r or 0)
+			else
+				row.col2 = "-"
+			end
+			if m.state == "incapacitated" then
+				row.col3 = "Downed"
+				row.col3Color = COLORS.LOW_ORANGE
+			elseif m.state == "dead" or m.state == "ghost" then
+				row.col3 = "Dead"
+				row.col3Color = COLORS.LOW_RED
+			else
+				row.col3 = "Alive"
+				row.col3Color = COLORS.STOCK_GREEN
+			end
+			if m.isMe then
+				row.col3 = row.col3 .. " (you)"
+			end
+			table.insert(rows, row)
+		end
+	end
+	for i = 1, MENU_ROWS do
+		SquadsSetMenuRow(i, rows[i])
+	end
+
+	local empty = Component.GetWidget("MenuEmpty")
+	if SquadsInSquad() then
+		empty:SetText("")
+	else
+		empty:SetText("You are not in a squad.\nOpen the Nearby tab to invite someone.")
+	end
+
+	-- Buttons. Kick only for the leader, and only with someone else selected.
+	local leader = SquadsIAmLeader()
+	local selectedOther = (SquadsState.Selected ~= nil) and not SquadsSameName(SquadsState.Selected, SquadsState.MyName)
+	SquadsSetButton("Leave", "Leave Squad", true, SquadsInSquad())
+	SquadsSetButton("JoinLeader", "Join Leader", true, SquadsInSquad() and not leader)
+	SquadsSetButton("Kick", "Kick", leader, leader and selectedOther)
+
+	local hint = Component.GetWidget("MenuHint")
+	if leader and SquadsInSquad() then
+		hint:SetText("You are the squad leader. Click a member to Kick them.")
+	elseif SquadsInSquad() then
+		hint:SetText("Join Leader takes you to your squad leader's instance (when the game allows it).")
+	else
+		hint:SetText("")
+	end
+end
+
+-- Nearby tab: players near you, nearest first, with Invite buttons
+function SquadsDrawNearbyTab()
+	Component.GetWidget("HeadCol1"):SetText("NAME")
+	Component.GetWidget("HeadCol2"):SetText("LEVEL")
+	Component.GetWidget("HeadCol3"):SetText("DISTANCE")
+	local players = SquadsGetNearbyPlayers()
+	local full = #SquadsState.Members >= (Squad.GetMaxSquadSize() or 5)
+	local rows = {}
+	for i = 1, math.min(#players, MENU_ROWS) do
+		local p = players[i]
+		local row = {
+			name = p.name,
+			battleframe = p.battleframe,
+			nameColor = p.inSquad and COLORS.STOCK_BLUE or COLORS.WHITE,
+			col2 = p.level or "-",
+			col3 = p.distance and SquadsFormatDistance(p.distance) or "-",
+			col3Color = COLORS.GREY,
+		}
+		if p.inSquad then
+			row.invite = false
+			row.inviteLabel = "In squad"
+		elseif full then
+			row.invite = false
+			row.inviteLabel = "Squad full"
+		else
+			row.invite = true
+			row.inviteLabel = "Invite"
+		end
+		table.insert(rows, row)
+	end
+	for i = 1, MENU_ROWS do
+		SquadsSetMenuRow(i, rows[i])
+	end
+	local empty = Component.GetWidget("MenuEmpty")
+	if #players == 0 then
+		empty:SetText("Nobody is near you right now.")
+	else
+		empty:SetText("")
+	end
+	SquadsSetButton("Leave", "Leave Squad", false, false)
+	SquadsSetButton("JoinLeader", "Join Leader", false, false)
+	SquadsSetButton("Kick", "Kick", false, false)
+	if #players > MENU_ROWS then
+		Component.GetWidget("MenuHint"):SetText("Showing the " .. MENU_ROWS .. " nearest of " .. #players .. " players.")
+	else
+		Component.GetWidget("MenuHint"):SetText("")
+	end
+end
+
+-- Sends a squad action through the stock squad manager, so its normal checks
+-- and chat messages apply (for example "only the leader can kick").
+function SquadsSquadAction(action, name)
+	Component.GenerateEvent("MY_SQUAD_HANDLER", { action = action, text = name or "" })
+end
+
+-- ##########################################################################
+-- Auto Accept / Auto Decline squad invites
+-- ##########################################################################
+
+-- Colours for the toggle buttons: green when on, dark grey when off
+function SquadsUpdateAutoButtons()
+	local fb = Component.GetWidget("BtnAllowFriendsBg")
+	local ft = Component.GetWidget("BtnAllowFriendsText")
+	if SquadsSettings.AllowFriends then
+		fb:SetParam("tint", "#2E8B3A")
+		ft:SetText("Allow friends: On")
+		ft:SetTextColor(COLORS.WHITE:toRGB())
+	else
+		fb:SetParam("tint", "#3A3A3A")
+		ft:SetText("Allow friends: Off")
+		ft:SetTextColor(COLORS.GREY:toRGB())
+	end
+	local list = { { "AutoAccept", "Auto Accept", SquadsSettings.AutoAccept }, { "AutoDecline", "Auto Decline", SquadsSettings.AutoDecline } }
+	for _, b in ipairs(list) do
+		local bg = Component.GetWidget("Btn" .. b[1] .. "Bg")
+		local text = Component.GetWidget("Btn" .. b[1] .. "Text")
+		if b[3] then
+			bg:SetParam("tint", "#2E8B3A")
+			text:SetText(b[2] .. ": On")
+			text:SetTextColor(COLORS.WHITE:toRGB())
+		else
+			bg:SetParam("tint", "#3A3A3A")
+			text:SetText(b[2] .. ": Off")
+			text:SetTextColor(COLORS.GREY:toRGB())
+		end
+	end
+end
+
+-- Saves a setting the same way the options screen does, so it is remembered
+function SquadsSaveOption(id, value)
+	Component.SaveSetting("Option-checkbox:" .. id, value)
+end
+
+function SquadsSetAuto(which)
+	if which == "AutoAccept" then
+		SquadsSettings.AutoAccept = not SquadsSettings.AutoAccept
+		if SquadsSettings.AutoAccept then
+			SquadsSettings.AutoDecline = false
+		end
+	elseif which == "AutoDecline" then
+		SquadsSettings.AutoDecline = not SquadsSettings.AutoDecline
+		if SquadsSettings.AutoDecline then
+			SquadsSettings.AutoAccept = false
+		end
+	end
+	SquadsSaveOption("SquadsAutoAccept", SquadsSettings.AutoAccept)
+	SquadsSaveOption("SquadsAutoDecline", SquadsSettings.AutoDecline)
+	SquadsUpdateAutoButtons()
+end
+
+function SquadsOnAutoButton(args)
+	SquadsSetAuto(args.widget:GetTag())
+end
+
+function SquadsOnAllowFriendsButton(args)
+	SquadsSettings.AllowFriends = not SquadsSettings.AllowFriends
+	SquadsSaveOption("SquadsAllowFriends", SquadsSettings.AllowFriends)
+	SquadsUpdateAutoButtons()
+end
+
+function SquadsTellUser(text)
+	Component.GenerateEvent("MY_SYSTEM_MESSAGE", { text = "[InfoBucket Squads] " .. text })
+end
+
+-- A squad invite arrived. The stock Squad Manager also gets this event and shows its
+-- invite popup. We wait a moment, then answer through the stock squad handler, which
+-- accepts/declines and closes the popup the normal way.
+SquadsAutoInvite = { SquadsTimer = nil, Leader = nil, Action = nil }
+
+-- Is this name on your friends list? Returns true, false, or nil if the list can't be read.
+-- Uses Friends.GetList(), the same call the stock Friends List uses. Each entry has player_name.
+function SquadsIsFriend(name)
+	if Friends == nil or Friends.GetList == nil then
+		return nil
+	end
+	local list = Friends.GetList()
+	if list == nil then
+		return false     -- the stock Friends List treats "nil" as an empty list
+	end
+	if type(list) ~= "table" then
+		return nil
+	end
+	for _, f in pairs(list) do
+		if type(f) == "table" and SquadsSameName(f.player_name, name) then
+			return true
+		end
+	end
+	return false
+end
+
+function OnSquadsInviteReceived(args)
+	if args == nil or args.leader == nil or not SquadsSettings.Show then
+		return
+	end
+	local action = nil
+	if SquadsSettings.AutoAccept and not Squad.IsInSquad() then
+		action = "accept"
+	elseif SquadsSettings.AutoDecline then
+		-- never auto-decline a friend; if the friends list can't be read, play it safe
+		if not SquadsSettings.AllowFriends then
+			action = "decline"      -- decline everyone
+		else
+			local friend = SquadsIsFriend(args.leader)
+			if friend == false then
+				action = "decline"
+			end
+		end
+	end
+	if action == nil then
+		return      -- let the stock popup show
+	end
+	SquadsAutoInvite.Leader = args.leader
+	SquadsAutoInvite.Action = action
+	if SquadsAutoInvite.Timer == nil then
+		SquadsAutoInvite.Timer = Callback2.Create()
+		SquadsAutoInvite.Timer:Bind(SquadsAnswerInvite)
+	end
+	SquadsAutoInvite.Timer:Cancel()
+	SquadsAutoInvite.Timer:Schedule(0.3)
+end
+
+function SquadsAnswerInvite()
+	local name = SquadsAutoInvite.Leader
+	if name == nil then
+		return
+	end
+	SquadsAutoInvite.Leader = nil
+	if SquadsAutoInvite.Action == "accept" then
+		if Squad.IsInSquad() then
+			return
+		end
+		Component.GenerateEvent("MY_SQUAD_HANDLER", { action = "accept", text = name })
+		SquadsTellUser("Auto-accepted squad invite from " .. tostring(name))
+	else
+		Component.GenerateEvent("MY_SQUAD_HANDLER", { action = "decline", text = name })
+		SquadsTellUser("Auto-declined squad invite from " .. tostring(name))
+	end
+end
+
+-- ##########################################################################
+-- Menu clicks
+-- ##########################################################################
+
+function SquadsOnTabClick(args)
+	local tag = args.widget:GetTag()
+	if tag == "Squad" or tag == "Nearby" then
+		SquadsState.MenuTab = tag
+		if tag == "Nearby" then
+			SquadsScanNearby()
+		end
+		SquadsDrawMenu()
+	end
+end
+
+function SquadsOnMenuRowClick(args)
+	if SquadsState.MenuTab ~= "Squad" then
+		return
+	end
+	local i = tonumber(args.widget:GetTag())
+	local row = SquadsState.MenuRows[i]
+	if row == nil then
+		return
+	end
+	if SquadsSameName(SquadsState.Selected, row.name) then
+		SquadsState.Selected = nil      -- click again to unselect
+	else
+		SquadsState.Selected = row.name
+	end
+	SquadsDrawMenu()
+end
+
+function SquadsOnInviteClick(args)
+	local i = tonumber(args.widget:GetTag())
+	local row = SquadsState.MenuRows[i]
+	if row == nil or row.invite ~= true then
+		return
+	end
+	SquadsSquadAction("invite", row.name)
+	-- show it was sent, so it is not clicked twice
+	row.invite = false
+	row.inviteLabel = "Sent"
+	SquadsSetMenuRow(i, row)
+end
+
+function SquadsOnInviteEnter(args)
+	local i = tonumber(args.widget:GetTag())
+	local row = SquadsState.MenuRows[i]
+	if row ~= nil and row.invite == true then
+		Component.GetWidget("MenuRowBtnBg" .. i):SetParam("tint", "#3F86BD")
+	end
+end
+
+function SquadsOnInviteLeave(args)
+	local i = tonumber(args.widget:GetTag())
+	local row = SquadsState.MenuRows[i]
+	if row ~= nil and row.invite == true then
+		Component.GetWidget("MenuRowBtnBg" .. i):SetParam("tint", "#2D5F86")
+	end
+end
+
+function SquadsOnMenuButton(args)
+	local name = args.widget:GetTag()
+	if not SquadsState.Buttons[name] then
+		return      -- greyed out
+	end
+	if name == "Leave" then
+		SquadsSquadAction("leave")
+	elseif name == "JoinLeader" then
+		SquadsSquadAction("joinleader")
+	elseif name == "Kick" and SquadsState.Selected ~= nil then
+		SquadsSquadAction("kick", SquadsState.Selected)
+		SquadsState.Selected = nil
+	end
+	SquadsDrawMenu()
+end
+
+function SquadsOnMenuButtonEnter(args)
+	local name = args.widget:GetTag()
+	if SquadsState.Buttons[name] then
+		Component.GetWidget("Btn" .. name .. "Bg"):SetParam("tint", "#3F86BD")
+	end
+end
+
+function SquadsOnMenuButtonLeave(args)
+	local name = args.widget:GetTag()
+	if SquadsState.Buttons[name] then
+		Component.GetWidget("Btn" .. name .. "Bg"):SetParam("tint", "#2D5F86")
+	end
+end
+
+function SquadsOnCloseClick()
+	SquadsCloseMenu()
+end
+
+function SquadsOnCloseEnter()
+	Component.GetWidget("MenuClose"):ParamTo("alpha", 1, 0.1)
+end
+
+function SquadsOnCloseLeave()
+	Component.GetWidget("MenuClose"):ParamTo("alpha", 0.6, 0.1)
+end
+
+-- Friends button: closes the Squad Menu, then opens the stock Friends List the same way
+-- the wheel menu's "View Friends List" option does.
+function SquadsOnFriendsClick()
+	SquadsCloseMenu()
+	Component.GenerateEvent("MY_FRIENDS_LIST_HANDLER", { action = "show", panel = "friend_list" })
+end
+
+function SquadsOnFriendsEnter()
+	Component.GetWidget("BtnFriendsBg"):SetParam("tint", "#3F86BD")
+end
+
+function SquadsOnFriendsLeave()
+	Component.GetWidget("BtnFriendsBg"):SetParam("tint", "#2D5F86")
+end
+
+-- Esc (and the panel's own close) closes the menu
+function OnSquadsEscape()
+	SquadsCloseMenu()
+end
+
+-- ##########################################################################
+-- Menu key
+-- ##########################################################################
+
+-- Only allow simple key names: one letter or number, or F1..F12
+function SquadsCleanKeyName(text)
+	if text == nil then
+		return nil
+	end
+	local key = string.upper(string.gsub(tostring(text), "%s", ""))
+	if string.find(key, "^[A-Z0-9]$") then
+		return key
+	end
+	if string.find(key, "^F%d%d?$") then
+		local num = tonumber(string.sub(key, 2))
+		if num ~= nil and num >= 1 and num <= 12 then
+			return key
+		end
+	end
+	return nil
+end
+
+function SquadsBindMenuKey(text)
+	local key = SquadsCleanKeyName(text)
+	if key == nil then
+		Component.GenerateEvent("MY_SYSTEM_MESSAGE", { text = "[InfoBucket Squads] '" .. tostring(text) .. "' is not a key I can use. Use one letter, number or F1-F12. Keeping " .. SquadsSettings.MenuKey .. "." })
+		key = SquadsSettings.MenuKey
+	end
+	SquadsSettings.MenuKey = key
+	if SquadsKeys == nil then
+		SquadsKeys = UserKeybinds.Create()
+		SquadsKeys:RegisterAction("InfoBucketSquadsMenu", SquadsToggleMenu, "press")
+	end
+	SquadsKeys:BindKey("InfoBucketSquadsMenu", key)
+end
+
+-- ##########################################################################
+-- Options
+-- ##########################################################################
+
+
+InterfaceOptions.AddMovableFrame({
+	frame = Component.GetFrame("SquadFrames"),
+	label = "Squad frames",
+	scalable = true,
+})
+
+InterfaceOptions.StartGroup({ id = "SquadsShow", label = "Show squad", checkbox = true, default = true, subtab = {"Squads"}})
+InterfaceOptions.AddCheckBox({ id = "SquadsEnabled", label = "Show squad frames on the HUD", default = true, subtab = {"Squads"}})
+InterfaceOptions.AddCheckBox({ id = "SquadsShowNumbers", label = "Show health numbers", default = true, subtab = {"Squads"}})
+InterfaceOptions.AddChoiceMenu({ id = "SquadsHealthText", label = "Health text", default = "curmax", subtab = {"Squads"}})
+InterfaceOptions.AddChoiceEntry({ menuId = "SquadsHealthText", label = "Cur/Max (1313/1313)", val = "curmax" })
+InterfaceOptions.AddChoiceEntry({ menuId = "SquadsHealthText", label = "Cur (1313)", val = "cur" })
+InterfaceOptions.AddChoiceEntry({ menuId = "SquadsHealthText", label = "% (100%)", val = "pct" })
+InterfaceOptions.AddChoiceEntry({ menuId = "SquadsHealthText", label = "% Cur/Max (100% 1313/1313)", val = "pctcurmax" })
+InterfaceOptions.AddCheckBox({ id = "SquadsShowArrows", label = "Show direction arrows and distance", default = true, subtab = {"Squads"}})
+InterfaceOptions.AddCheckBox({ id = "SquadsShowBackground", label = "Show background", default = true, subtab = {"Squads"}})
+InterfaceOptions.AddCheckBox({ id = "SquadsShowSelf", label = "Show yourself", default = false, subtab = {"Squads"}})
+InterfaceOptions.AddCheckBox({ id = "SquadsHideStock", label = "Hide stock squad frame", default = true, subtab = {"Squads"}})
+InterfaceOptions.StopGroup()
+InterfaceOptions.AddCheckBox({ id = "SquadsAutoAccept", label = "Auto Accept squad invites (only while not in a squad)", default = false, subtab = {"Squads"}})
+InterfaceOptions.AddCheckBox({ id = "SquadsAutoDecline", label = "Auto Decline squad invites", default = false, subtab = {"Squads"}})
+InterfaceOptions.AddCheckBox({ id = "SquadsAllowFriends", label = "Allow friends' invites (Auto Decline never declines friends)", default = true, subtab = {"Squads"}})
+InterfaceOptions.AddTextInput({ id = "SquadsMenuKey", label = "Squad Menu key (letter, number or F1-F12)", default = "P", maxlen = 3, whitespace = false, subtab = {"Squads"}})
+
+OnMessageOption.SquadsShow = function(value)
+	SquadsSettings.Show = (value == true)
+	if not SquadsSettings.Show then
+		SquadsCloseMenu()
+	end
+	SquadsApplyStockFrame()
+	SquadsDrawHud()
+end
+OnMessageOption.SquadsEnabled = function(value)
+	SquadsSettings.Enabled = (value == true)
+	SquadsDrawHud()
+end
+OnMessageOption.SquadsShowNumbers = function(value)
+	SquadsSettings.ShowNumbers = (value == true)
+	SquadsDrawHud()
+end
+OnMessageOption.SquadsHealthText = function(value)
+	if value == "cur" or value == "pct" or value == "pctcurmax" then
+		SquadsSettings.HealthText = value
+	else
+		SquadsSettings.HealthText = "curmax"
+	end
+	SquadsDrawHud()
+	if SquadsState.MenuOpen then
+		SquadsDrawMenu()
+	end
+end
+OnMessageOption.SquadsShowArrows = function(value)
+	SquadsSettings.ShowArrows = (value == true)
+	SquadsDrawHud()
+end
+OnMessageOption.SquadsShowSelf = function(value)
+	SquadsSettings.ShowSelf = (value == true)
+	SquadsDrawHud()
+end
+OnMessageOption.SquadsHideStock = function(value)
+	SquadsSettings.HideStock = (value == true)
+	SquadsApplyStockFrame()
+end
+OnMessageOption.SquadsAutoAccept = function(value)
+	SquadsSettings.AutoAccept = (value == true)
+	if SquadsSettings.AutoAccept and SquadsSettings.AutoDecline then
+		SquadsSettings.AutoDecline = false
+		SquadsSaveOption("SquadsAutoDecline", false)
+	end
+	SquadsUpdateAutoButtons()
+end
+-- if both were saved on somehow, keep Auto Accept and switch Auto Decline off
+function SquadsFixAutoConflict()
+	if SquadsSettings.AutoAccept and SquadsSettings.AutoDecline then
+		SquadsSettings.AutoDecline = false
+	end
+end
+OnMessageOption.SquadsAutoDecline = function(value)
+	SquadsSettings.AutoDecline = (value == true)
+	if SquadsSettings.AutoDecline and SquadsSettings.AutoAccept then
+		SquadsSettings.AutoAccept = false
+		SquadsSaveOption("SquadsAutoAccept", false)
+	end
+	SquadsUpdateAutoButtons()
+end
+OnMessageOption.SquadsAllowFriends = function(value)
+	SquadsSettings.AllowFriends = (value == true)
+	SquadsUpdateAutoButtons()
+end
+OnMessageOption.SquadsShowBackground = function(value)
+	SquadsSettings.ShowBackground = (value == true)
+	SquadsUpdateHudVisibility()
+end
+OnMessageOption.SquadsMenuKey = function(value)
+	SquadsBindMenuKey(value)
+end
+-- interface options opened/closed: show example rows so the frame can be moved
+local SquadsOldDisplay = OnMessageOption.__DISPLAY
+OnMessageOption.__DISPLAY = function(value)
+	SquadsOldDisplay(value)
+	SquadsState.LayoutShown = (value == true)
+	SquadsDrawHud()
+	if SquadsState.LayoutShown then
+		SquadsStartTimer()
+	end
+end
+local SquadsOldLoaded = OnMessageOption.__LOADED
+OnMessageOption.__LOADED = function(value)
+	SquadsOldLoaded(value)
+	SquadsFixAutoConflict()
+	SquadsUpdateAutoButtons()
+	SquadsRefreshAll()
+end
+
+-- ##########################################################################
+-- Game events
+-- ##########################################################################
+
+function SquadsInit()
+	-- The Squad Menu window: stock popup frame (blue border + title), our content inside it
+	SquadsWindow = PopupWindow.Create(Component.GetWidget("MenuPopup"))
+	SquadsWindow:SetTitle("Squad")
+	SquadsWindow.GROUP:EatMice(false)
+	Component.FosterWidget(Component.GetWidget("MenuDisplay"), SquadsWindow:GetBody(), "full")
+
+	Component.GetWidget("BtnFriendsText"):SetText("Friends")
+	SquadsBindMenuKey(SquadsSettings.MenuKey)
+	SquadsRefreshAll()
+end
+
+function SquadsOnPlayerReady()
+	SquadsRefreshAll()
+	SquadsApplyStockFrame()
+	SquadsScanNearby()
+end
+
+function SquadsMyHudShow(args)
+	if args.reticle_scope == nil then
+		SquadsState.HudShow = (args.show == true)
+	end
+	SquadsUpdateHudVisibility()
+end
+
+function OnSquadsChanged(args)
+	SquadsRefreshAll()
+end
+
+function SquadsOnEntityAvailable(args)
+	-- keep every entity; the Nearby tab checks later whether it is a real player
+	if args ~= nil and args.entityId ~= nil then
+		SquadsState.Nearby[tostring(args.entityId)] = args.entityId
+	end
+end
+
+function SquadsOnEntityLost(args)
+	if args ~= nil and args.entityId ~= nil then
+		SquadsState.Nearby[tostring(args.entityId)] = nil
+	end
+end
+
+-- Zone change: hide the stock frame again in case it came back
+function OnSquadsEnterZone(args)
+	SquadsRefreshAll()
+	SquadsApplyStockFrame()
+end
+end
