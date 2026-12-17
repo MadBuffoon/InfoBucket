@@ -311,7 +311,15 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 				<!-- slot 4 charge: MadBuffoon's white chromeCircle ring, filled clockwise from the top
 				     by picking a frame (c1..c100) from chargeCircleSheet. 140% = 84 px, the frame width,
 				     so the ring sits about where the old green charge ring was. Hidden at 0%. -->
+				<!-- dark background track behind the slot 4 charge ring: the full ring (c100) in black,
+				     a little larger (145% vs 140%, about 1.5 px wider on each side) so it shows a thin
+				     dark edge around the coloured ring and the empty part of the track. -->
+				<StillArt name="charge_ring_bg" dimensions="center-x:50%; center-y:50%; width:145%; height:145%" style="texture:IABChargeSheet; region:c100; tint:#000000; alpha:0.7; visible:false; eatsmice:false"/>
 				<StillArt name="charge_ring" dimensions="center-x:50%; center-y:50%; width:140%; height:140%" style="texture:IABChargeSheet; region:c100; tint:#5AE332; visible:false; eatsmice:false"/>
+				<!-- extra copies of the charge ring, drawn on top of it only when the color picker's
+				     EXPOSURE is above 0, to make the ring brighter (tint can't go past 255) -->
+				<StillArt name="charge_ring_boost" dimensions="center-x:50%; center-y:50%; width:140%; height:140%" style="texture:IABChargeSheet; region:c100; tint:#5AE332; visible:false; eatsmice:false"/>
+				<StillArt name="charge_ring_boost2" dimensions="center-x:50%; center-y:50%; width:140%; height:140%" style="texture:IABChargeSheet; region:c100; tint:#5AE332; visible:false; eatsmice:false"/>
 				<TextTimer name="cd_o1" dimensions="left:1; right:100%+1; top:1; bottom:100%+1" style="font:Demi_20; halign:center; valign:center; padding:0; format:%.1s; text-color:#000000; alpha:0; clip:false; eatsmice:false"/>
 				<TextTimer name="cd_o2" dimensions="left:-1; right:100%-1; top:1; bottom:100%+1" style="font:Demi_20; halign:center; valign:center; padding:0; format:%.1s; text-color:#000000; alpha:0; clip:false; eatsmice:false"/>
 				<TextTimer name="cd_o3" dimensions="left:1; right:100%+1; top:-1; bottom:100%-1" style="font:Demi_20; halign:center; valign:center; padding:0; format:%.1s; text-color:#000000; alpha:0; clip:false; eatsmice:false"/>

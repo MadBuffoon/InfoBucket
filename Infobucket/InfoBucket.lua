@@ -3874,7 +3874,7 @@ local Settings = {
 	HideStock = true,        -- hide the stock bottom bar (UBar) and the stock Charge Bar
 	Debug = false,           -- write "[InfoActionBar]" lines to console.log
 	ChargeDisplay = "both",  -- slot 4 charge: "ring", "percent" or "both"
-	ChargeRingColor = {tint = "5AE332", alpha = 1},  -- slot 4 charge ring color while charging
+	ChargeRingColor = {tint = "5AE332", alpha = 1, exposure = 0},  -- slot 4 charge ring color; exposure = brightness (-1..1)
 }
 
 local KEY_LABELS = {[187] = "=", [189] = "-", [220] = "\\"}
@@ -3970,8 +3970,8 @@ InterfaceOptions.AddChoiceEntry({menuId = "ActionBarChargeDisplay", val = "perce
 InterfaceOptions.AddChoiceEntry({menuId = "ActionBarChargeDisplay", val = "both", label = "Both", subtab = {"Skill Slots"}})
 -- color of the slot 4 charge ring (green by default)
 if InterfaceOptions.AddColorPicker then
-	InterfaceOptions.AddColorPicker({id = "ActionBarChargeRingColor", label = "Charge ring color", default = {tint = "5AE332", alpha = 1}, subtab = {"Skill Slots"},
-		tooltip = "Color of the slot 4 charge ring while it is charging. When the H.K.M. is full the ring uses a brighter version of this color."})
+	InterfaceOptions.AddColorPicker({id = "ActionBarChargeRingColor", label = "Charge ring color", default = {tint = "5AE332", alpha = 1, exposure = 0}, subtab = {"Skill Slots"},
+		tooltip = "Color of the slot 4 charge ring while it is charging. When the H.K.M. is full the ring uses a brighter version of this color. The EXPOSURE slider in the color picker makes the ring dimmer (below 0) or brighter (above 0)."})
 end
 -- Reset button (made from a tick box, because this client has no option buttons)
 InterfaceOptions.AddCheckBox({id = "ResetActionBarPos", label = "Reset position and scale", default = false, subtab = {"Skill Slots"},
@@ -4021,7 +4021,9 @@ local function makeSlot(index)
 		},
 		COUNT = focus:GetChild("count"),
 		KEY = focus:GetChild("keybox"):GetChild("key"),
+		CHARGE_RING_BG = focus:GetChild("charge_ring_bg"),   -- dark track behind the slot 4 charge ring
 		CHARGE_RING = focus:GetChild("charge_ring"),   -- slot 4 charge: sprite sheet ring (frames c1..c100)
+		CHARGE_BOOST = {focus:GetChild("charge_ring_boost"), focus:GetChild("charge_ring_boost2")},   -- extra copies for brightness above normal
 		NUM = focus:GetChild("charge_num"),    -- charges left, big, in the middle
 		NUM_OUTLINE = {                        -- black copies behind the charge number
 			focus:GetChild("charge_num_o1"), focus:GetChild("charge_num_o2"),
@@ -4595,8 +4597,32 @@ local lastSuperLog = nil
 
 -- Slot 4 charge ring: a StillArt showing one frame of chargeCircleSheet.
 -- Frame n (region "c<n>") shows the white chromeCircle ring filled n% clockwise from the top.
+local ensureChargeExposure   -- set further down (adds the EXPOSURE value to an older saved color)
+
 local function hideChargeRing(SLOT)
 	if SLOT.CHARGE_RING then SLOT.CHARGE_RING:Show(false) end
+	for _, b in ipairs(SLOT.CHARGE_BOOST or {}) do if b then b:Show(false) end end
+end
+
+-- Brightness and see-through come from the "Charge ring color" picker itself:
+-- its popup shows EXPOSURE (-1..1) and ALPHA (0..100%) sliders when the color has those values.
+-- exposure 0 = normal. Below 0 = dimmer (the ring's alpha goes down toward 0 at -1).
+-- Above 0 = brighter: extra copies of the ring are drawn on top (1 copy up to 0.5, 2 copies up to 1).
+local function chargeRingBrightness()
+	local c = Settings.ChargeRingColor
+	local exposure, alpha = 0, 1
+	if type(c) == "table" then
+		exposure = tonumber(c.exposure) or 0
+		alpha = tonumber(c.alpha) or 1
+	end
+	if exposure < -1 then exposure = -1 end
+	if exposure > 1 then exposure = 1 end
+	if alpha < 0 then alpha = 0 end
+	if alpha > 1 then alpha = 1 end
+	if exposure < 0 then alpha = alpha * (1 + exposure) end
+	local boost = 0
+	if exposure > 0 then boost = exposure end
+	return alpha, boost
 end
 
 -- Charge ring colors. The chosen color is used while charging; when full the ring
@@ -4628,14 +4654,33 @@ local function drawChargeRingFrame(SLOT, pct, showRing, full)
 	if not ring then return end
 	local frame = math.floor(pct * 100 + 0.5)
 	if not showRing or frame < 1 then
-		ring:Show(false)   -- 0% or ring turned off: nothing to show
+		hideChargeRing(SLOT)   -- 0% or ring turned off: nothing to show
 		return
 	end
 	if frame > 100 then frame = 100 end
 	ring:SetRegion("c" .. frame)
 	local chargingColor, fullColor = chargeRingColors()
-	ring:SetParam("tint", full and fullColor or chargingColor)
+	local tint = full and fullColor or chargingColor
+	ring:SetParam("tint", tint)
+	local alpha, boost = chargeRingBrightness()
+	ring:SetParam("alpha", alpha)
 	ring:Show(true)
+	-- brighter: stack extra copies. Copy 1 fades in from exposure 0 to 0.5, copy 2 from 0.5 to 1.
+	local boosts = SLOT.CHARGE_BOOST or {}
+	for i, b in ipairs(boosts) do
+		if b then
+			local a = boost * 2 - (i - 1)
+			if a > 1 then a = 1 end
+			if a > 0 then
+				b:SetRegion("c" .. frame)
+				b:SetParam("tint", tint)
+				b:SetParam("alpha", a * alpha)
+				b:Show(true)
+			else
+				b:Show(false)
+			end
+		end
+	end
 end
 
 -- Is slot 4's ability usable right now? (the game's isReady, and no cooldown running)
@@ -4696,6 +4741,7 @@ local function drawChargeRing()
 	end
 	if not active then
 		hideChargeRing(SLOT)
+		if SLOT.CHARGE_RING_BG then SLOT.CHARGE_RING_BG:Show(false) end   -- no H.K.M. in slot 4
 		showPercent(SLOT, false)
 		return
 	end
@@ -4714,6 +4760,8 @@ local function drawChargeRing()
 	local _, fullTextColor = chargeRingColors()
 	SLOT.PCT:SetTextColor(pct >= 0.999 and fullTextColor or "#FFFFFF")
 	local full = pct >= 0.999
+	-- dark track: shown whenever the ring is enabled and slot 4 is an H.K.M., even at 0%
+	if SLOT.CHARGE_RING_BG then SLOT.CHARGE_RING_BG:Show(showRing and super ~= nil) end
 	drawChargeRingFrame(SLOT, pct, showRing, full)
 end
 
@@ -4819,6 +4867,7 @@ local function onOption(id, value)
 	if OPTION_NAMES[id] then id = OPTION_NAMES[id] end
 	if id == "__LOADED" then
 		debugLog("options loaded")
+		ensureChargeExposure()
 		updateVisibility()
 		rehideStockSoon("options loaded")
 		requestRedraw()
@@ -4845,6 +4894,22 @@ local function onOption(id, value)
 	if id == "ChargeRingColor" then
 		if ready and slots[4] then drawChargeRing() end   -- recolor the ring right away
 	end
+end
+
+-- A color saved before the brightness tweak has no "exposure" value, and the color
+-- picker popup only shows its EXPOSURE slider when the color has one. Add exposure = 0
+-- (normal brightness) to the options screen's copy so the slider appears.
+local function ensureChargeExposure()
+	local c = Settings.ChargeRingColor
+	if type(c) == "string" and jsontotable ~= nil then c = jsontotable(c) end
+	if type(c) ~= "table" then c = {tint = "5AE332", alpha = 1} end
+	if c.exposure ~= nil then Settings.ChargeRingColor = c return end
+	local tint = type(c.tint) == "string" and (string.gsub(c.tint, "#", "")) or "5AE332"
+	local alpha = tonumber(c.alpha) or 1
+	c.exposure = 0
+	Settings.ChargeRingColor = c
+	Component.PostMessage(Component.GetInfo() .. ":_Liaison", "SetOption",
+		'{"id":"ActionBarChargeRingColor","value":{"tint":"' .. tint .. '","alpha":' .. tostring(alpha) .. ',"exposure":0}}')
 end
 function ActionBarOnComponentLoad()
 	-- build the 5 slots
@@ -5022,13 +5087,13 @@ end
 -- Put the slot 4 charge ring color back to the default green (used by the
 -- Skill Slots reset box and General "Reset all positions and scales").
 ResetChargeRingColor = function()
-	Settings.ChargeRingColor = {tint = "5AE332", alpha = 1}
+	Settings.ChargeRingColor = {tint = "5AE332", alpha = 1, exposure = 0}
 	-- forget the saved color, so it stays green after /reloadui
 	Component.SaveSetting("Option-colorpicker:ActionBarChargeRingColor", nil)
 	Component.SaveSetting("option-colorpicker:ActionBarChargeRingColor", nil)
 	-- tell the options screen, so the color picker shows green again too
 	Component.PostMessage(Component.GetInfo() .. ":_Liaison", "SetOption",
-		'{"id":"ActionBarChargeRingColor","value":{"tint":"5AE332","alpha":1}}')
+		'{"id":"ActionBarChargeRingColor","value":{"tint":"5AE332","alpha":1,"exposure":0}}')
 	if ready and slots[4] then drawChargeRing() end
 end
 
