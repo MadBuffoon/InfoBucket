@@ -4007,8 +4007,15 @@ local function makeSlot(index)
 		},
 		COUNT = focus:GetChild("count"),
 		KEY = focus:GetChild("keybox"):GetChild("key"),
-		CHARGE = focus:GetChild("charge_arc"),
-		CHARGE_GLOW = focus:GetChild("charge_glow"),
+		-- slot 4 charge: 5 pieces make 4 chromeCircle-style segments (the top one is split in two)
+		CHARGE_ARCS = {
+			focus:GetChild("charge_arc1"), focus:GetChild("charge_arc2"), focus:GetChild("charge_arc3"),
+			focus:GetChild("charge_arc4"), focus:GetChild("charge_arc5"),
+		},
+		CHARGE_GLOWS = {
+			focus:GetChild("charge_glow1"), focus:GetChild("charge_glow2"), focus:GetChild("charge_glow3"),
+			focus:GetChild("charge_glow4"), focus:GetChild("charge_glow5"),
+		},
 		NUM = focus:GetChild("charge_num"),    -- charges left, big, in the middle
 		NUM_OUTLINE = {                        -- black copies behind the charge number
 			focus:GetChild("charge_num_o1"), focus:GetChild("charge_num_o2"),
@@ -4578,9 +4585,97 @@ end
 local superCharge = nil
 local lastSuperLog = nil
 
+-- Slot 4 charge pieces. Angles are degrees clockwise from the top; the arc angle
+-- used by the game is 180 - that (start at the top = 180, going down = clockwise).
+-- Gaps sit on the diagonals like chromeCircle: pieces cover 0-40, 50-130, 140-220,
+-- 230-310 and 320-360 degrees. Pieces 1 and 5 together are the top segment.
+local CHARGE_PIECES = { {0, 40}, {50, 130}, {140, 220}, {230, 310}, {320, 360} }
+local chargeStableValue, chargeStableSince = nil, nil
+
+local function hideChargePieces(SLOT)
+	for i = 1, 5 do
+		SLOT.CHARGE_ARCS[i]:Show(false)
+		SLOT.CHARGE_GLOWS[i]:Show(false)
+	end
+end
+
+-- Fill the pieces in clockwise order from the top. A piece is hidden until the
+-- fill reaches it, then grows from its start, and stays full afterwards.
+local function drawChargePieces(SLOT, pct, showRing, full)
+	local sweep = pct * 360
+	local tint = full and "#A6FF6B" or "#5AE332"
+	for i = 1, 5 do
+		local a, b = CHARGE_PIECES[i][1], CHARGE_PIECES[i][2]
+		local arc, glow = SLOT.CHARGE_ARCS[i], SLOT.CHARGE_GLOWS[i]
+		if not showRing or sweep <= a + 0.5 then
+			arc:Show(false)
+			glow:Show(false)
+		else
+			local to = sweep < b and sweep or b
+			arc:Show(true)
+			arc:SetParam("start-angle", 180 - a)
+			arc:SetParam("end-angle", 180 - to)
+			arc:SetParam("tint", tint)
+			glow:Show(true)
+			glow:SetParam("start-angle", 180 - a)
+			glow:SetParam("end-angle", 180 - to)
+		end
+	end
+	if full and showRing then
+		if not chargePulseOn then
+			chargePulseOn = true
+			for i = 1, 5 do SLOT.CHARGE_GLOWS[i]:SetParam("alpha", 0.15) end
+		end
+		-- gentle pulse, same as the old full-charge glow
+		for i = 1, 5 do
+			SLOT.CHARGE_GLOWS[i]:ParamTo("alpha", 0.55, 0.6)
+			SLOT.CHARGE_GLOWS[i]:QueueParam("alpha", 0.15, 0.6)
+		end
+	else
+		if chargePulseOn then
+			-- stop the pulse and go back to the normal soft glow
+			for i = 1, 5 do
+				-- a new ParamTo replaces the running pulse animation
+				SLOT.CHARGE_GLOWS[i]:ParamTo("alpha", 0.3, 0.1)
+			end
+		end
+		chargePulseOn = false
+	end
+end
+
+-- Is slot 4's ability usable right now? (the game's isReady, and no cooldown running)
+local function slot4AbilityReady()
+	local slotted = (Player.GetAbilities() or {}).slotted
+	local info4 = type(slotted) == "table" and slotted[4] or nil
+	if not info4 or not info4.abilityId then return false end
+	local st = Player.GetAbilityState(info4.abilityId)
+	if type(st) ~= "table" or st.isReady ~= true then return false end
+	local cd = type(st.requirements) == "table" and tonumber(st.requirements.remainingCooldown) or 0
+	return not (cd and cd > 0.05)
+end
+
+-- The HKM charge sometimes stops just under 100 (98-99) although it is ready.
+-- Show it as full when it is at least 98% and slot 4 is usable, or when a value
+-- of at least 98% has not changed for about 1 second.
+local function fullChargePct(pct)
+	if pct >= 0.999 or pct < 0.98 then
+		chargeStableValue, chargeStableSince = nil, nil
+		return pct
+	end
+	local t = now()
+	if chargeStableValue == nil or math.abs(pct - chargeStableValue) > 0.001 then
+		chargeStableValue = pct
+		chargeStableSince = t
+	end
+	if slot4AbilityReady() or (t - chargeStableSince) >= 1 then
+		return 1
+	end
+	return pct
+end
+
 local function drawChargeRing()
 	local SLOT = slots[4]
-	if not SLOT or not SLOT.CHARGE then return end
+	if not SLOT or not SLOT.CHARGE_ARCS or not SLOT.CHARGE_ARCS[1] then return end
 	local charge = nil
 	if Player.GetWeaponCharge then
 		charge = Player.GetWeaponCharge(Player.GetWeaponMode() == 1)
@@ -4611,11 +4706,14 @@ local function drawChargeRing()
 		end
 	end
 	if not active then
-		SLOT.CHARGE:Show(false)
-		SLOT.CHARGE_GLOW:Show(false)
+		hideChargePieces(SLOT)
 		showPercent(SLOT, false)
 		chargePulseOn = false
+		chargeStableValue, chargeStableSince = nil, nil
 		return
+	end
+	if super then
+		pct = fullChargePct(pct)
 	end
 	-- the percent always sits at the top of the slot
 	local showPct = Settings.ChargeDisplay ~= "ring"
@@ -4627,25 +4725,8 @@ local function drawChargeRing()
 	SLOT.pctShown = showPct
 	placePercent(SLOT)
 	SLOT.PCT:SetTextColor(pct >= 0.999 and "#A6FF6B" or "#FFFFFF")
-	SLOT.CHARGE:Show(showRing)
-	-- start at the top (offset 180). end-angle goes from 180 (empty) down to -180 (full),
-	-- which sweeps clockwise.
-	SLOT.CHARGE:SetParam("end-angle", 180 - pct * 360)
 	local full = pct >= 0.999
-	SLOT.CHARGE:SetParam("tint", full and "#A6FF6B" or "#5AE332")
-	if full and showRing then
-		SLOT.CHARGE_GLOW:Show(true)
-		if not chargePulseOn then
-			chargePulseOn = true
-			SLOT.CHARGE_GLOW:SetParam("alpha", 0.15)
-		end
-		-- gentle pulse
-		SLOT.CHARGE_GLOW:ParamTo("alpha", 0.55, 0.6)
-		SLOT.CHARGE_GLOW:QueueParam("alpha", 0.15, 0.6)
-	else
-		chargePulseOn = false
-		SLOT.CHARGE_GLOW:Show(false)
-	end
+	drawChargePieces(SLOT, pct, showRing, full)
 end
 
 local function drawBar()
