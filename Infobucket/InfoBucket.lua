@@ -4697,7 +4697,13 @@ local function drawChargeRingFrame(SLOT, pct, showRing, full)
 	local tint = full and fullColor or chargingColor
 	ring:SetParam("tint", tint)
 	local alpha, boost = chargeRingBrightness()
-	ring:SetParam("alpha", alpha)
+	-- only dim the ring when the brightness/alpha is below normal; at normal keep the
+	-- widget's own alpha (1), the same way it was drawn when the green ring worked
+	if alpha < 0.999 then
+		ring:SetParam("alpha", alpha)
+	else
+		ring:SetParam("alpha", 1)
+	end
 	ring:Show(true)
 	-- brighter: stack extra copies. Copy 1 fades in from exposure 0 to 0.5, copy 2 from 0.5 to 1.
 	local boosts = SLOT.CHARGE_BOOST or {}
@@ -4933,7 +4939,7 @@ end
 -- A color saved before the brightness tweak has no "exposure" value, and the color
 -- picker popup only shows its EXPOSURE slider when the color has one. Add exposure = 0
 -- (normal brightness) to the options screen's copy so the slider appears.
-local function ensureChargeExposure()
+ensureChargeExposure = function()
 	local c = Settings.ChargeRingColor
 	if type(c) == "string" and jsontotable ~= nil then c = jsontotable(c) end
 	if type(c) ~= "table" then c = {tint = "5AE332", alpha = 1} end
