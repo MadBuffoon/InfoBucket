@@ -772,11 +772,11 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 			<OnMessage bind="OnMessage"/>
 		</PanelFrame>
 		<!-- Skill slots (from InfoActionBar): one frame per slot, each movable on its own -->
-		<PanelFrame name="ActionBarSlot1" dimensions="center-x:50%-120; bottom:100%+5; width:84; height:118" visible="false" depth="-6" nofocus="true" permanent="true"/>
-		<PanelFrame name="ActionBarSlot2" dimensions="center-x:50%-40; bottom:100%+5; width:84; height:118" visible="false" depth="-6" nofocus="true" permanent="true"/>
-		<PanelFrame name="ActionBarSlot3" dimensions="center-x:50%+40; bottom:100%+5; width:84; height:118" visible="false" depth="-6" nofocus="true" permanent="true"/>
-		<PanelFrame name="ActionBarSlot4" dimensions="center-x:50%+120; bottom:100%+5; width:84; height:118" visible="false" depth="-6" nofocus="true" permanent="true"/>
-		<PanelFrame name="ActionBarSlot5" dimensions="center-x:50%+200; bottom:100%+5; width:84; height:92" visible="false" depth="-6" nofocus="true" permanent="true"/>
+		<PanelFrame name="ActionBarSlot1" dimensions="center-x:50%-120; bottom:100%-15; width:84; height:118" visible="false" depth="-6" nofocus="true" permanent="true"/>
+		<PanelFrame name="ActionBarSlot2" dimensions="center-x:50%-40; bottom:100%-15; width:84; height:118" visible="false" depth="-6" nofocus="true" permanent="true"/>
+		<PanelFrame name="ActionBarSlot3" dimensions="center-x:50%+40; bottom:100%-15; width:84; height:118" visible="false" depth="-6" nofocus="true" permanent="true"/>
+		<PanelFrame name="ActionBarSlot4" dimensions="center-x:50%+120; bottom:100%-15; width:84; height:118" visible="false" depth="-6" nofocus="true" permanent="true"/>
+		<PanelFrame name="ActionBarSlot5" dimensions="center-x:50%+200; bottom:100%-15; width:84; height:92" visible="false" depth="-6" nofocus="true" permanent="true"/>
 	</Frames>
 
 </Component>
