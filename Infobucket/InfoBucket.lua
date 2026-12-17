@@ -4008,15 +4008,7 @@ local function makeSlot(index)
 		},
 		COUNT = focus:GetChild("count"),
 		KEY = focus:GetChild("keybox"):GetChild("key"),
-		-- slot 4 charge: 5 pieces make 4 chromeCircle-style segments (the top one is split in two)
-		CHARGE_ARCS = {
-			focus:GetChild("charge_arc1"), focus:GetChild("charge_arc2"), focus:GetChild("charge_arc3"),
-			focus:GetChild("charge_arc4"), focus:GetChild("charge_arc5"),
-		},
-		CHARGE_GLOWS = {
-			focus:GetChild("charge_glow1"), focus:GetChild("charge_glow2"), focus:GetChild("charge_glow3"),
-			focus:GetChild("charge_glow4"), focus:GetChild("charge_glow5"),
-		},
+		CHARGE_RING = focus:GetChild("charge_ring"),   -- slot 4 charge: sprite sheet ring (frames c1..c100)
 		NUM = focus:GetChild("charge_num"),    -- charges left, big, in the middle
 		NUM_OUTLINE = {                        -- black copies behind the charge number
 			focus:GetChild("charge_num_o1"), focus:GetChild("charge_num_o2"),
@@ -4557,7 +4549,6 @@ end
 -- updates on ON_WEAPON_CHARGEUP_CHANGED. We read the same thing and draw it as a
 -- green ring on our slot 4 that fills clockwise from the top.
 -- ----------------------------------------------------------------------------
-local chargePulseOn = false
 local PCT_OFFSETS = { {1, 1}, {-1, 1}, {1, -1}, {-1, -1} }
 
 -- Show or hide the slot 4 percent together with its dark backing and outline
@@ -4588,62 +4579,26 @@ end
 local superCharge = nil
 local lastSuperLog = nil
 
--- Slot 4 charge pieces. Angles are degrees clockwise from the top; the arc angle
--- used by the game is 180 - that (start at the top = 180, going down = clockwise).
--- Gaps sit on the diagonals like chromeCircle: pieces cover 0-40, 50-130, 140-220,
--- 230-310 and 320-360 degrees. Pieces 1 and 5 together are the top segment.
-local CHARGE_PIECES = { {0, 40}, {50, 130}, {140, 220}, {230, 310}, {320, 360} }
 local chargeStableValue, chargeStableSince = nil, nil
 
-local function hideChargePieces(SLOT)
-	for i = 1, 5 do
-		SLOT.CHARGE_ARCS[i]:Show(false)
-		SLOT.CHARGE_GLOWS[i]:Show(false)
-	end
+-- Slot 4 charge ring: a StillArt showing one frame of chargeCircleSheet.
+-- Frame n (region "c<n>") shows the white chromeCircle ring filled n% clockwise from the top.
+local function hideChargeRing(SLOT)
+	if SLOT.CHARGE_RING then SLOT.CHARGE_RING:Show(false) end
 end
 
--- Fill the pieces in clockwise order from the top. A piece is hidden until the
--- fill reaches it, then grows from its start, and stays full afterwards.
-local function drawChargePieces(SLOT, pct, showRing, full)
-	local sweep = pct * 360
-	local tint = full and "#A6FF6B" or "#5AE332"
-	for i = 1, 5 do
-		local a, b = CHARGE_PIECES[i][1], CHARGE_PIECES[i][2]
-		local arc, glow = SLOT.CHARGE_ARCS[i], SLOT.CHARGE_GLOWS[i]
-		if not showRing or sweep <= a + 0.5 then
-			arc:Show(false)
-			glow:Show(false)
-		else
-			local to = sweep < b and sweep or b
-			arc:Show(true)
-			arc:SetParam("start-angle", 180 - a)
-			arc:SetParam("end-angle", 180 - to)
-			arc:SetParam("tint", tint)
-			glow:Show(true)
-			glow:SetParam("start-angle", 180 - a)
-			glow:SetParam("end-angle", 180 - to)
-		end
+local function drawChargeRingFrame(SLOT, pct, showRing, full)
+	local ring = SLOT.CHARGE_RING
+	if not ring then return end
+	local frame = math.floor(pct * 100 + 0.5)
+	if not showRing or frame < 1 then
+		ring:Show(false)   -- 0% or ring turned off: nothing to show
+		return
 	end
-	if full and showRing then
-		if not chargePulseOn then
-			chargePulseOn = true
-			for i = 1, 5 do SLOT.CHARGE_GLOWS[i]:SetParam("alpha", 0.15) end
-		end
-		-- gentle pulse, same as the old full-charge glow
-		for i = 1, 5 do
-			SLOT.CHARGE_GLOWS[i]:ParamTo("alpha", 0.55, 0.6)
-			SLOT.CHARGE_GLOWS[i]:QueueParam("alpha", 0.15, 0.6)
-		end
-	else
-		if chargePulseOn then
-			-- stop the pulse and go back to the normal soft glow
-			for i = 1, 5 do
-				-- a new ParamTo replaces the running pulse animation
-				SLOT.CHARGE_GLOWS[i]:ParamTo("alpha", 0.3, 0.1)
-			end
-		end
-		chargePulseOn = false
-	end
+	if frame > 100 then frame = 100 end
+	ring:SetRegion("c" .. frame)
+	ring:SetParam("tint", full and "#A6FF6B" or "#5AE332")
+	ring:Show(true)
 end
 
 -- Is slot 4's ability usable right now? (the game's isReady, and no cooldown running)
@@ -4678,7 +4633,7 @@ end
 
 local function drawChargeRing()
 	local SLOT = slots[4]
-	if not SLOT or not SLOT.CHARGE_ARCS or not SLOT.CHARGE_ARCS[1] then return end
+	if not SLOT or not SLOT.CHARGE_RING then return end
 	local charge = nil
 	if Player.GetWeaponCharge then
 		charge = Player.GetWeaponCharge(Player.GetWeaponMode() == 1)
@@ -4709,9 +4664,8 @@ local function drawChargeRing()
 		end
 	end
 	if not active then
-		hideChargePieces(SLOT)
+		hideChargeRing(SLOT)
 		showPercent(SLOT, false)
-		chargePulseOn = false
 		chargeStableValue, chargeStableSince = nil, nil
 		return
 	end
@@ -4729,7 +4683,7 @@ local function drawChargeRing()
 	placePercent(SLOT)
 	SLOT.PCT:SetTextColor(pct >= 0.999 and "#A6FF6B" or "#FFFFFF")
 	local full = pct >= 0.999
-	drawChargePieces(SLOT, pct, showRing, full)
+	drawChargeRingFrame(SLOT, pct, showRing, full)
 end
 
 local function drawBar()

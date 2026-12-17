@@ -107,6 +107,110 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 		<Texture name="IABOuter" src="./textures/circle.png" premultiplied="false"/>
 		<Texture name="IABInner" src="./textures/innerCircle.png" premultiplied="false"/>
 		<Texture name="IABCooldown" src="./textures/CooldownCircle.png" premultiplied="false"/>
+		<!-- Slot 4 charge ring: MadBuffoon's white chromeCircle, 100 frames (1%..100%) filling clockwise from the top.
+		     10x10 grid of 91x91 frames, frame n = region "c<n>". Tinted green at runtime. -->
+		<Texture name="IABChargeSheet" src="./textures/chargeCircleSheet.png" premultiplied="false">
+			<Region name="c1" top="0" bottom="91" left="0" right="91"/>
+			<Region name="c2" top="0" bottom="91" left="91" right="182"/>
+			<Region name="c3" top="0" bottom="91" left="182" right="273"/>
+			<Region name="c4" top="0" bottom="91" left="273" right="364"/>
+			<Region name="c5" top="0" bottom="91" left="364" right="455"/>
+			<Region name="c6" top="0" bottom="91" left="455" right="546"/>
+			<Region name="c7" top="0" bottom="91" left="546" right="637"/>
+			<Region name="c8" top="0" bottom="91" left="637" right="728"/>
+			<Region name="c9" top="0" bottom="91" left="728" right="819"/>
+			<Region name="c10" top="0" bottom="91" left="819" right="910"/>
+			<Region name="c11" top="91" bottom="182" left="0" right="91"/>
+			<Region name="c12" top="91" bottom="182" left="91" right="182"/>
+			<Region name="c13" top="91" bottom="182" left="182" right="273"/>
+			<Region name="c14" top="91" bottom="182" left="273" right="364"/>
+			<Region name="c15" top="91" bottom="182" left="364" right="455"/>
+			<Region name="c16" top="91" bottom="182" left="455" right="546"/>
+			<Region name="c17" top="91" bottom="182" left="546" right="637"/>
+			<Region name="c18" top="91" bottom="182" left="637" right="728"/>
+			<Region name="c19" top="91" bottom="182" left="728" right="819"/>
+			<Region name="c20" top="91" bottom="182" left="819" right="910"/>
+			<Region name="c21" top="182" bottom="273" left="0" right="91"/>
+			<Region name="c22" top="182" bottom="273" left="91" right="182"/>
+			<Region name="c23" top="182" bottom="273" left="182" right="273"/>
+			<Region name="c24" top="182" bottom="273" left="273" right="364"/>
+			<Region name="c25" top="182" bottom="273" left="364" right="455"/>
+			<Region name="c26" top="182" bottom="273" left="455" right="546"/>
+			<Region name="c27" top="182" bottom="273" left="546" right="637"/>
+			<Region name="c28" top="182" bottom="273" left="637" right="728"/>
+			<Region name="c29" top="182" bottom="273" left="728" right="819"/>
+			<Region name="c30" top="182" bottom="273" left="819" right="910"/>
+			<Region name="c31" top="273" bottom="364" left="0" right="91"/>
+			<Region name="c32" top="273" bottom="364" left="91" right="182"/>
+			<Region name="c33" top="273" bottom="364" left="182" right="273"/>
+			<Region name="c34" top="273" bottom="364" left="273" right="364"/>
+			<Region name="c35" top="273" bottom="364" left="364" right="455"/>
+			<Region name="c36" top="273" bottom="364" left="455" right="546"/>
+			<Region name="c37" top="273" bottom="364" left="546" right="637"/>
+			<Region name="c38" top="273" bottom="364" left="637" right="728"/>
+			<Region name="c39" top="273" bottom="364" left="728" right="819"/>
+			<Region name="c40" top="273" bottom="364" left="819" right="910"/>
+			<Region name="c41" top="364" bottom="455" left="0" right="91"/>
+			<Region name="c42" top="364" bottom="455" left="91" right="182"/>
+			<Region name="c43" top="364" bottom="455" left="182" right="273"/>
+			<Region name="c44" top="364" bottom="455" left="273" right="364"/>
+			<Region name="c45" top="364" bottom="455" left="364" right="455"/>
+			<Region name="c46" top="364" bottom="455" left="455" right="546"/>
+			<Region name="c47" top="364" bottom="455" left="546" right="637"/>
+			<Region name="c48" top="364" bottom="455" left="637" right="728"/>
+			<Region name="c49" top="364" bottom="455" left="728" right="819"/>
+			<Region name="c50" top="364" bottom="455" left="819" right="910"/>
+			<Region name="c51" top="455" bottom="546" left="0" right="91"/>
+			<Region name="c52" top="455" bottom="546" left="91" right="182"/>
+			<Region name="c53" top="455" bottom="546" left="182" right="273"/>
+			<Region name="c54" top="455" bottom="546" left="273" right="364"/>
+			<Region name="c55" top="455" bottom="546" left="364" right="455"/>
+			<Region name="c56" top="455" bottom="546" left="455" right="546"/>
+			<Region name="c57" top="455" bottom="546" left="546" right="637"/>
+			<Region name="c58" top="455" bottom="546" left="637" right="728"/>
+			<Region name="c59" top="455" bottom="546" left="728" right="819"/>
+			<Region name="c60" top="455" bottom="546" left="819" right="910"/>
+			<Region name="c61" top="546" bottom="637" left="0" right="91"/>
+			<Region name="c62" top="546" bottom="637" left="91" right="182"/>
+			<Region name="c63" top="546" bottom="637" left="182" right="273"/>
+			<Region name="c64" top="546" bottom="637" left="273" right="364"/>
+			<Region name="c65" top="546" bottom="637" left="364" right="455"/>
+			<Region name="c66" top="546" bottom="637" left="455" right="546"/>
+			<Region name="c67" top="546" bottom="637" left="546" right="637"/>
+			<Region name="c68" top="546" bottom="637" left="637" right="728"/>
+			<Region name="c69" top="546" bottom="637" left="728" right="819"/>
+			<Region name="c70" top="546" bottom="637" left="819" right="910"/>
+			<Region name="c71" top="637" bottom="728" left="0" right="91"/>
+			<Region name="c72" top="637" bottom="728" left="91" right="182"/>
+			<Region name="c73" top="637" bottom="728" left="182" right="273"/>
+			<Region name="c74" top="637" bottom="728" left="273" right="364"/>
+			<Region name="c75" top="637" bottom="728" left="364" right="455"/>
+			<Region name="c76" top="637" bottom="728" left="455" right="546"/>
+			<Region name="c77" top="637" bottom="728" left="546" right="637"/>
+			<Region name="c78" top="637" bottom="728" left="637" right="728"/>
+			<Region name="c79" top="637" bottom="728" left="728" right="819"/>
+			<Region name="c80" top="637" bottom="728" left="819" right="910"/>
+			<Region name="c81" top="728" bottom="819" left="0" right="91"/>
+			<Region name="c82" top="728" bottom="819" left="91" right="182"/>
+			<Region name="c83" top="728" bottom="819" left="182" right="273"/>
+			<Region name="c84" top="728" bottom="819" left="273" right="364"/>
+			<Region name="c85" top="728" bottom="819" left="364" right="455"/>
+			<Region name="c86" top="728" bottom="819" left="455" right="546"/>
+			<Region name="c87" top="728" bottom="819" left="546" right="637"/>
+			<Region name="c88" top="728" bottom="819" left="637" right="728"/>
+			<Region name="c89" top="728" bottom="819" left="728" right="819"/>
+			<Region name="c90" top="728" bottom="819" left="819" right="910"/>
+			<Region name="c91" top="819" bottom="910" left="0" right="91"/>
+			<Region name="c92" top="819" bottom="910" left="91" right="182"/>
+			<Region name="c93" top="819" bottom="910" left="182" right="273"/>
+			<Region name="c94" top="819" bottom="910" left="273" right="364"/>
+			<Region name="c95" top="819" bottom="910" left="364" right="455"/>
+			<Region name="c96" top="819" bottom="910" left="455" right="546"/>
+			<Region name="c97" top="819" bottom="910" left="546" right="637"/>
+			<Region name="c98" top="819" bottom="910" left="637" right="728"/>
+			<Region name="c99" top="819" bottom="910" left="728" right="819"/>
+			<Region name="c100" top="819" bottom="910" left="819" right="910"/>
+		</Texture>
 	</Textures>
 	<Styles>
 		<StyleSheet name="health_fill" parent="#StillArt">
@@ -204,20 +308,10 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 				<StillArt name="chosen" dimensions="center-x:50%; center-y:50%; width:132%; height:132%" style="texture:IABOuter; tint:#FFFFFF; alpha:0; eatsmice:false"/>
 				<StillArt name="chosen2" dimensions="center-x:50%; center-y:50%; width:132%; height:132%" style="texture:IABOuter; tint:#FFFFFF; alpha:0; eatsmice:false"/>
 				<StillArt name="chosen3" dimensions="center-x:50%; center-y:50%; width:132%; height:132%" style="texture:IABOuter; tint:#FFFFFF; alpha:0; eatsmice:false"/>
-				<!-- slot 4 charge: chromeCircle style, 4 green quarter segments with gaps on the
-				     diagonals, filling clockwise from the top. The top segment is split in two
-				     halves (pieces 1 and 5) because the fill starts at the top.
-				     Soft wider glow pieces behind them. Same diameter as before. -->
-				<Arc name="charge_glow1" dimensions="center-x:50%; center-y:50%; width:126%; height:126%" style="texture:colors; region:white; thickness:7; tessellation:12; tint:#A6FF6B; alpha:0.3; start-angle:180; end-angle:180; offset:180; shadow:0; visible:false; eatsmice:false"/>
-				<Arc name="charge_glow2" dimensions="center-x:50%; center-y:50%; width:126%; height:126%" style="texture:colors; region:white; thickness:7; tessellation:12; tint:#A6FF6B; alpha:0.3; start-angle:130; end-angle:130; offset:180; shadow:0; visible:false; eatsmice:false"/>
-				<Arc name="charge_glow3" dimensions="center-x:50%; center-y:50%; width:126%; height:126%" style="texture:colors; region:white; thickness:7; tessellation:12; tint:#A6FF6B; alpha:0.3; start-angle:40; end-angle:40; offset:180; shadow:0; visible:false; eatsmice:false"/>
-				<Arc name="charge_glow4" dimensions="center-x:50%; center-y:50%; width:126%; height:126%" style="texture:colors; region:white; thickness:7; tessellation:12; tint:#A6FF6B; alpha:0.3; start-angle:-50; end-angle:-50; offset:180; shadow:0; visible:false; eatsmice:false"/>
-				<Arc name="charge_glow5" dimensions="center-x:50%; center-y:50%; width:126%; height:126%" style="texture:colors; region:white; thickness:7; tessellation:12; tint:#A6FF6B; alpha:0.3; start-angle:-140; end-angle:-140; offset:180; shadow:0; visible:false; eatsmice:false"/>
-				<Arc name="charge_arc1" dimensions="center-x:50%; center-y:50%; width:124%; height:124%" style="texture:colors; region:white; thickness:4; tessellation:12; tint:#5AE332; start-angle:180; end-angle:180; offset:180; shadow:0; visible:false; eatsmice:false"/>
-				<Arc name="charge_arc2" dimensions="center-x:50%; center-y:50%; width:124%; height:124%" style="texture:colors; region:white; thickness:4; tessellation:12; tint:#5AE332; start-angle:130; end-angle:130; offset:180; shadow:0; visible:false; eatsmice:false"/>
-				<Arc name="charge_arc3" dimensions="center-x:50%; center-y:50%; width:124%; height:124%" style="texture:colors; region:white; thickness:4; tessellation:12; tint:#5AE332; start-angle:40; end-angle:40; offset:180; shadow:0; visible:false; eatsmice:false"/>
-				<Arc name="charge_arc4" dimensions="center-x:50%; center-y:50%; width:124%; height:124%" style="texture:colors; region:white; thickness:4; tessellation:12; tint:#5AE332; start-angle:-50; end-angle:-50; offset:180; shadow:0; visible:false; eatsmice:false"/>
-				<Arc name="charge_arc5" dimensions="center-x:50%; center-y:50%; width:124%; height:124%" style="texture:colors; region:white; thickness:4; tessellation:12; tint:#5AE332; start-angle:-140; end-angle:-140; offset:180; shadow:0; visible:false; eatsmice:false"/>
+				<!-- slot 4 charge: MadBuffoon's white chromeCircle ring, filled clockwise from the top
+				     by picking a frame (c1..c100) from chargeCircleSheet. 140% = 84 px, the frame width,
+				     so the ring sits about where the old green charge ring was. Hidden at 0%. -->
+				<StillArt name="charge_ring" dimensions="center-x:50%; center-y:50%; width:140%; height:140%" style="texture:IABChargeSheet; region:c100; tint:#5AE332; visible:false; eatsmice:false"/>
 				<TextTimer name="cd_o1" dimensions="left:1; right:100%+1; top:1; bottom:100%+1" style="font:Demi_20; halign:center; valign:center; padding:0; format:%.1s; text-color:#000000; alpha:0; clip:false; eatsmice:false"/>
 				<TextTimer name="cd_o2" dimensions="left:-1; right:100%-1; top:1; bottom:100%+1" style="font:Demi_20; halign:center; valign:center; padding:0; format:%.1s; text-color:#000000; alpha:0; clip:false; eatsmice:false"/>
 				<TextTimer name="cd_o3" dimensions="left:1; right:100%+1; top:-1; bottom:100%-1" style="font:Demi_20; halign:center; valign:center; padding:0; format:%.1s; text-color:#000000; alpha:0; clip:false; eatsmice:false"/>
