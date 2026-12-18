@@ -1046,9 +1046,8 @@ function SquadsOnLookAt(args)
 	if old ~= nil and old ~= key then
 		-- looked away: the 60 s cache starts again from now if they are still lost
 		local ok = SquadsState.Known[old]
-		if ok ~= nil and ok.goneAt ~= nil then
-			ok.goneAt = SquadsNow()
-			ok.goneTicks = 0
+		if ok ~= nil then
+			SquadsMarkSeen(ok)
 		end
 	end
 	SquadsState.LookedKey = nil
@@ -2701,6 +2700,88 @@ end
 
 local KEEP_SECONDS = 60      -- keep a lost player on the Nearby list this long
 
+-- A player was seen right now (available, looked at, or a live position): timer back to 0
+function SquadsMarkSeen(k)
+	if k == nil then
+		return
+	end
+	local now = SquadsNow()
+	if now ~= nil then
+		k.lastSeen = now
+		k.seenTick = nil
+	else
+		k.seenTick = SquadsMenuTicks
+	end
+	k.goneAt = nil
+	k.goneTicks = nil
+end
+
+-- Seconds since this player was last seen (works while the menu is closed)
+function SquadsSecondsSinceSeen(k, now)
+	if now ~= nil and k.lastSeen ~= nil then
+		return now - k.lastSeen
+	end
+	if k.seenTick ~= nil then
+		return (SquadsMenuTicks - k.seenTick) * 0.5
+	end
+	return 0
+end
+
+function SquadsIsSquadmate(k)
+	if k == nil then
+		return false
+	end
+	return k.squadMember == true or (k.name ~= nil and Squad.GetIndexOf(k.name) ~= nil)
+end
+
+-- Runs every 0.5 s, also while the menu is closed, so the 60 s countdown keeps running
+function SquadsTrackNearby()
+	SquadsScanNearby()
+	local now = SquadsNow()
+	for key, k in pairs(SquadsState.Known) do
+		local id = k.id
+		local at = SquadsGetMemberPosition(id)
+		if at ~= nil or SquadsState.LookedKey == key then
+			-- live position (or being looked at): seen now
+			SquadsMarkSeen(k)
+			local d = SquadsDistanceTo(at)
+			if d ~= nil then
+				k.lastDistance = d
+			end
+		elseif k.lastSeen == nil and k.seenTick == nil then
+			SquadsMarkSeen(k)
+		end
+		if SquadsIsSquadmate(k) then
+			-- squadmates are never kept as lost cache
+			if SquadsState.Nearby[key] == nil and at == nil and SquadsState.LookedKey ~= key then
+				SquadsState.Known[key] = nil
+			end
+		elseif SquadsSecondsSinceSeen(k, now) > KEEP_SECONDS then
+			SquadsDebug("drop: " .. key .. " " .. tostring(k.name) .. " not seen for " .. KEEP_SECONDS .. "s")
+			SquadsState.Known[key] = nil
+			SquadsState.Nearby[key] = nil
+		end
+	end
+end
+
+function SquadsTrackTick()
+	SquadsMenuTicks = SquadsMenuTicks + 1
+	SquadsTrackNearby()
+	if SquadsState.MenuOpen then
+		SquadsDrawMenu()
+	end
+	SquadsTrackTimer:Schedule(0.5)
+end
+
+function SquadsStartTrackTimer()
+	if SquadsTrackTimer == nil then
+		SquadsTrackTimer = Callback2.Create()
+		SquadsTrackTimer:Bind(SquadsTrackTick)
+	end
+	SquadsTrackTimer:Cancel()
+	SquadsTrackTimer:Schedule(0.5)
+end
+
 function SquadsGetNearbyPlayers()
 	local list = {}
 	local myId = Player.GetTargetId()
@@ -2772,46 +2853,42 @@ function SquadsGetNearbyPlayers()
 
 		if k ~= nil then
 			local at = SquadsGetMemberPosition(id)
-			-- live if a position can be read, or if the game still reports the player as nearby
-			-- (GetTargetBounds can be nil for players who are still around)
-			local live = (at ~= nil) or available or (SquadsState.LookedKey == key)
-			if live then
-				if k.goneAt ~= nil then
-					SquadsDebug("back: " .. key .. " " .. tostring(k.name))
-				end
-				k.goneAt = nil
-				k.goneTicks = nil
-				if now ~= nil then
-					k.lastSeen = now
-					k.seenTick = nil
-				else
-					k.seenTick = SquadsMenuTicks
-				end
-				local d = SquadsDistanceTo(at)
-				if d ~= nil then
-					k.lastDistance = d
-				end
-				AddPlayer(id, k.name, k.battleframe, k.level, k.squadMember, k.hostile, false, k.lastDistance, nil, k.lastSeen, k.seenTick)
-			else
-				-- lost or no position: keep greyed out for KEEP_SECONDS with the last known distance
-				local age
-				if now ~= nil then
-					if k.goneAt == nil then
-						k.goneAt = now
-						SquadsDebug("grey: " .. key .. " " .. tostring(k.name) .. " lost or no position, keeping " .. KEEP_SECONDS .. "s")
+			local looked = (SquadsState.LookedKey == key)
+			if SquadsIsSquadmate(k) or (k.name ~= nil and Squad.GetIndexOf(k.name) ~= nil) then
+				-- squadmates: only shown while live / nearby, never as a lost countdown
+				if (at ~= nil) or available or looked then
+					SquadsMarkSeen(k)
+					local d = SquadsDistanceTo(at)
+					if d ~= nil then
+						k.lastDistance = d
 					end
-					age = now - k.goneAt
-				else
-					-- no clock: count menu refreshes (every 0.5 s)
-					k.goneTicks = (k.goneTicks or 0) + 1
-					age = k.goneTicks * 0.5
+					AddPlayer(id, k.name, k.battleframe, k.level, true, k.hostile, false, k.lastDistance, nil, k.lastSeen, k.seenTick)
 				end
-				if age > KEEP_SECONDS then
-					SquadsDebug("drop: " .. key .. " " .. tostring(k.name) .. " lost and no position for " .. math.floor(age) .. "s")
-					SquadsState.Known[key] = nil
-					SquadsState.Nearby[key] = nil
+			else
+				-- not in squad: live only with a readable position or while looked at;
+				-- otherwise count down from the last time they were seen
+				if at ~= nil or looked then
+					SquadsMarkSeen(k)
+					local d = SquadsDistanceTo(at)
+					if d ~= nil then
+						k.lastDistance = d
+					end
+					AddPlayer(id, k.name, k.battleframe, k.level, k.squadMember, k.hostile, false, k.lastDistance, nil, k.lastSeen, k.seenTick)
 				else
-					AddPlayer(id, k.name, k.battleframe, k.level, k.squadMember, k.hostile, true, k.lastDistance, age, k.lastSeen, k.seenTick)
+					if k.lastSeen == nil and k.seenTick == nil then
+						SquadsMarkSeen(k)
+					end
+					local age = SquadsSecondsSinceSeen(k, now)
+					if age > KEEP_SECONDS then
+						SquadsDebug("drop: " .. key .. " " .. tostring(k.name) .. " not seen for " .. math.floor(age) .. "s")
+						SquadsState.Known[key] = nil
+						SquadsState.Nearby[key] = nil
+					elseif age < 1 and available then
+						-- just seen (for example just became available): still show as live
+						AddPlayer(id, k.name, k.battleframe, k.level, k.squadMember, k.hostile, false, k.lastDistance, nil, k.lastSeen, k.seenTick)
+					else
+						AddPlayer(id, k.name, k.battleframe, k.level, k.squadMember, k.hostile, true, k.lastDistance, age, k.lastSeen, k.seenTick)
+					end
 				end
 			end
 		end
@@ -2820,7 +2897,8 @@ function SquadsGetNearbyPlayers()
 
 	-- squad members are always known from the squad roster, even when not loaded nearby
 	for _, m in ipairs(SquadsState.Members) do
-		if not m.isMe and m.name ~= nil and m.entityId ~= nil and not seen[string.lower(m.name)] then
+		if not m.isMe and m.name ~= nil and m.entityId ~= nil and not seen[string.lower(m.name)]
+				and (SquadsState.Nearby[tostring(m.entityId)] ~= nil or SquadsGetMemberPosition(m.entityId) ~= nil) then
 			AddPlayer(m.entityId, m.name, m.battleframe, (m.battleframe ~= nil and m.battleframe ~= "") and tostring(m.battleframe) or "-", true, false, false, nil, nil, now, SquadsMenuTicks)
 		end
 	end
@@ -3045,6 +3123,8 @@ function SquadsDrawNearbyTab()
 			if p.seenAgo ~= nil then
 				local ago = math.floor(p.seenAgo) .. "s ago"
 				if row.col3 ~= "" then
+					-- shorter, so it does not run into the Invite / In squad button
+					ago = math.floor(p.seenAgo) .. "s"
 					row.col3 = row.col3 .. " " .. ago
 				else
 					row.col3 = ago
@@ -3576,6 +3656,7 @@ function SquadsInit()
 	Component.GetWidget("BtnFriendsText"):SetText("Friends")
 	SquadsBindMenuKey(SquadsSettings.MenuKey)
 	SquadsRefreshAll()
+	SquadsStartTrackTimer()
 end
 
 function SquadsOnPlayerReady()
@@ -3601,6 +3682,7 @@ function SquadsOnEntityAvailable(args)
 		SquadsState.Nearby[tostring(args.entityId)] = args.entityId
 		-- Same as the stock nameplates: read the info right when the entity becomes available
 		SquadsCheckEntity(tostring(args.entityId), args.entityId)
+		SquadsMarkSeen(SquadsState.Known[tostring(args.entityId)])
 		SquadsDebug("available: " .. tostring(args.entityId) .. " eventType=" .. tostring(args.type) .. " " .. SquadsDescribe(Game.GetTargetInfo(args.entityId)))
 	end
 end
@@ -3633,6 +3715,11 @@ function SquadsOnEntityLost(args)
 		SquadsState.Nearby[key] = nil
 		-- a known player is not forgotten right away: the draw keeps them while
 		-- their position can still be read (see SquadsGetNearbyPlayers)
+		-- lost = last seen now, so the 60 s countdown starts right away (menu open or not)
+		local k = SquadsState.Known[key]
+		if k ~= nil and SquadsGetMemberPosition(args.entityId) == nil and SquadsState.LookedKey ~= key then
+			SquadsMarkSeen(k)
+		end
 	end
 end
 
