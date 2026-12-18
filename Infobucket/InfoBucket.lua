@@ -4313,41 +4313,6 @@ local function showChargeNumber(SLOT, show)
 	for _, w in ipairs(SLOT.NUM_OUTLINE) do w:Show(show) end
 end
 
--- Cooldown text: plain Text widgets, written by us on every update (about every 0.15 s).
--- Under 60 s: seconds with one decimal ("12.3"). 60 s and more: M:SS ("5:00", "4:59").
--- 1 hour and more: H:MM:SS ("1:05:00").
-local function cooldownClockText(remaining)
-	if remaining < 60 then
-		return string.format("%.1f", math.max(remaining, 0))
-	end
-	local secs = math.ceil(remaining - 0.001)
-	if secs >= 3600 then
-		return string.format("%d:%02d:%02d", math.floor(secs / 3600), math.floor(secs / 60) % 60, secs % 60)
-	end
-	return string.format("%d:%02d", math.floor(secs / 60), secs % 60)
-end
-
-local function setCooldownText(SLOT, text)
-	if SLOT.cdTextShown == text then return end
-	SLOT.cdTextShown = text
-	SLOT.CD_TEXT:SetText(text)
-	for _, w in ipairs(SLOT.CD_OUTLINE) do w:SetText(text) end
-end
-
-local function setCooldownFont(SLOT, font)
-	if SLOT.cdFont == font then return end
-	SLOT.cdFont = font
-	SLOT.CD_TEXT:SetParam("font", font)
-	for _, w in ipairs(SLOT.CD_OUTLINE) do w:SetParam("font", font) end
-end
-
--- Called every update while a cooldown runs
-local function updateCooldownText(SLOT, remaining)
-	-- H:MM:SS is too wide for the 60 px slot in Demi_20, so use Demi_12 there
-	setCooldownFont(SLOT, remaining >= 3600 and "Demi_12" or "Demi_20")
-	setCooldownText(SLOT, cooldownClockText(remaining))
-end
-
 -- Start or stop the cooldown circle on a slot
 local function setCooldown(SLOT, remaining, total)
 	remaining, total = tonumber(remaining) or 0, tonumber(total) or 0
@@ -4359,44 +4324,15 @@ local function setCooldown(SLOT, remaining, total)
 			SLOT.CD_BACK:Show(true)
 			SLOT.CD_ARC:SetParam("end-angle", -180 + pct * 360)
 			SLOT.CD_ARC:ParamTo("end-angle", 180, remaining)
-			SLOT.cdTextShown = nil
+			SLOT.CD_TEXT:StartTimer(remaining, true)
+			for _, w in ipairs(SLOT.CD_OUTLINE) do w:StartTimer(remaining, true) end
 			showCooldownText(SLOT, 1)
 			SLOT.ICON:SetParam("saturation", 0.2)
 			SLOT.WEB:SetParam("alpha", 0.45)
 		end
-		-- The game does not always give a fresh remaining time between events, so count
-		-- down ourselves from the time the cooldown ends (like the old TextTimer did).
-		-- Re-sync only when the cooldown is new, or the remaining time we are given
-		-- changed AND is more than 1 s away from our own countdown.
-		-- (Charge abilities call this twice per update: first with the game's value,
-		-- then with the live charge recharge time. Small differences must not restart it.)
-		local t = 0
-		if System and System.GetClientTime then
-			t = (tonumber(System.GetClientTime()) or 0) / 1000
-		end
-		if not SLOT.inCooldown or SLOT.cdEnd == nil then
-			SLOT.cdEnd = t + remaining
-			SLOT.cdDone = false
-		elseif SLOT.cdGame ~= remaining and math.abs((SLOT.cdEnd - t) - remaining) > 1 then
-			SLOT.cdEnd = t + remaining
-			SLOT.cdDone = false
-		end
-		SLOT.cdGame = remaining
 		SLOT.inCooldown, SLOT.cdTotal, SLOT.cdRemaining = true, total, remaining
-		local left = SLOT.cdEnd - t
-		if left <= 0.05 then
-			SLOT.cdDone = true
-		end
-		if SLOT.cdDone then
-			showCooldownText(SLOT, 0)
-		else
-			showCooldownText(SLOT, 1)
-			updateCooldownText(SLOT, left)
-		end
 	elseif SLOT.inCooldown then
 		SLOT.inCooldown, SLOT.cdTotal, SLOT.cdRemaining = false, nil, nil
-		SLOT.cdEnd, SLOT.cdGame, SLOT.cdDone = nil, nil, false
-		SLOT.cdTextShown = nil
 		SLOT.CD_ARC:Show(false)
 		SLOT.CD_BACK:Show(false)
 		showCooldownText(SLOT, 0)
