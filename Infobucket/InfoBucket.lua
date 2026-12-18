@@ -4365,17 +4365,23 @@ local function setCooldown(SLOT, remaining, total)
 			SLOT.WEB:SetParam("alpha", 0.45)
 		end
 		-- The game does not always give a fresh remaining time between events, so count
-		-- down ourselves from the time the cooldown ends. Re-sync only when the game's
-		-- remaining time changes (or the cooldown is new).
+		-- down ourselves from the time the cooldown ends (like the old TextTimer did).
+		-- Re-sync only when the cooldown is new, or the remaining time we are given
+		-- changed AND is more than 1 s away from our own countdown.
+		-- (Charge abilities call this twice per update: first with the game's value,
+		-- then with the live charge recharge time. Small differences must not restart it.)
 		local t = 0
 		if System and System.GetClientTime then
 			t = (tonumber(System.GetClientTime()) or 0) / 1000
 		end
-		if not SLOT.inCooldown or SLOT.cdGame ~= remaining or SLOT.cdEnd == nil then
-			SLOT.cdGame = remaining
+		if not SLOT.inCooldown or SLOT.cdEnd == nil then
+			SLOT.cdEnd = t + remaining
+			SLOT.cdDone = false
+		elseif SLOT.cdGame ~= remaining and math.abs((SLOT.cdEnd - t) - remaining) > 1 then
 			SLOT.cdEnd = t + remaining
 			SLOT.cdDone = false
 		end
+		SLOT.cdGame = remaining
 		SLOT.inCooldown, SLOT.cdTotal, SLOT.cdRemaining = true, total, remaining
 		local left = SLOT.cdEnd - t
 		if left <= 0.05 then
