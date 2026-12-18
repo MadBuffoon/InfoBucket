@@ -1753,7 +1753,7 @@ function UI.Thumper.Refresh()
 			end
 			if d ~= nil and not UI.Thumper.IsTooFar(entry, d) then
 				table.insert(rows, d)
-			elseif Game.GetTargetInfo(id) == nil then
+			elseif Game.GetTargetInfo(entry.id) == nil then
 				UI.Thumper.List[id] = nil   -- it is gone
 			end
 			-- too far away: not shown, but kept in the list so it comes back
@@ -1850,7 +1850,9 @@ end
 
 -- Remember a thumper if it really is one
 function UI.Thumper.Add(id)
-	if id == nil or UI.Thumper.List[id] ~= nil then
+	-- key by tostring(id): the same entity can come as different userdata
+	-- from the startup scan and from ON_ENTITY_AVAILABLE, which would add it twice
+	if id == nil or UI.Thumper.List[tostring(id)] ~= nil then
 		return
 	end
 	local info = Game.GetTargetInfo(id)
@@ -1858,7 +1860,7 @@ function UI.Thumper.Add(id)
 		return
 	end
 	NextThumperNumber = NextThumperNumber + 1
-	UI.Thumper.List[id] = { id = id, seen = NextThumperNumber }
+	UI.Thumper.List[tostring(id)] = { id = id, seen = NextThumperNumber }
 	UI.Thumper.Refresh()
 	UI.Thumper.StartTimer()
 end
@@ -1892,7 +1894,7 @@ end
 
 function OnThumperLost(args)
 	if args ~= nil and args.type == "resourcenode" then
-		UI.Thumper.List[args.entityId] = nil
+		UI.Thumper.List[tostring(args.entityId)] = nil
 		UI.Thumper.Refresh()
 	end
 	SquadsOnEntityLost(args)   -- Squads (1.4)
