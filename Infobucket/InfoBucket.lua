@@ -2526,7 +2526,10 @@ function SquadsStartMenuTimer()
 	SquadsMenuTimer:Schedule(0.5)
 end
 
+SquadsMenuTicks = 0
+
 function SquadsMenuTick()
+	SquadsMenuTicks = SquadsMenuTicks + 1
 	if SquadsState.MenuOpen then
 		SquadsScanNearby()
 		SquadsDrawMenu()
@@ -2642,7 +2645,7 @@ function SquadsGetNearbyPlayers()
 	local myId = Player.GetTargetId()
 	local seen = {}
 	local now = SquadsNow()
-	local function AddPlayer(id, name, battleframe, level, squadFlag, hostile, stale, lastDistance, seenAgo)
+	local function AddPlayer(id, name, battleframe, level, squadFlag, hostile, stale, lastDistance, seenAgo, lastSeen, seenTick)
 		if seen[string.lower(name)] then
 			return
 		end
@@ -2652,7 +2655,7 @@ function SquadsGetNearbyPlayers()
 		seen[string.lower(name)] = true
 		local distance = lastDistance
 		if not stale then
-			distance = SquadsDistanceTo(SquadsGetMemberPosition(id))
+			distance = SquadsDistanceTo(SquadsGetMemberPosition(id)) or lastDistance
 		end
 		table.insert(list, {
 			name = name,
@@ -2663,6 +2666,8 @@ function SquadsGetNearbyPlayers()
 			inSquad = (Squad.GetIndexOf(name) ~= nil) or squadFlag,
 			stale = stale == true,
 			seenAgo = seenAgo,
+			lastSeen = lastSeen,
+			seenTick = seenTick,
 		})
 	end
 
@@ -2681,6 +2686,7 @@ function SquadsGetNearbyPlayers()
 		local info = Game.GetTargetInfo(id)
 		local k = SquadsState.Known[key]
 		local lost = (SquadsState.Nearby[key] == nil)
+		local available = not lost
 		if info ~= nil then
 			-- info can be read (also for some "lost" entities): trust it
 			if SquadsIsPlayerInfo(info) then
@@ -2705,18 +2711,26 @@ function SquadsGetNearbyPlayers()
 
 		if k ~= nil then
 			local at = SquadsGetMemberPosition(id)
-			local live = (at ~= nil)   -- back again if a position can be read
+			-- live if a position can be read, or if the game still reports the player as nearby
+			-- (GetTargetBounds can be nil for players who are still around)
+			local live = (at ~= nil) or available
 			if live then
 				if k.goneAt ~= nil then
 					SquadsDebug("back: " .. key .. " " .. tostring(k.name))
 				end
 				k.goneAt = nil
 				k.goneTicks = nil
+				if now ~= nil then
+					k.lastSeen = now
+					k.seenTick = nil
+				else
+					k.seenTick = SquadsMenuTicks
+				end
 				local d = SquadsDistanceTo(at)
 				if d ~= nil then
 					k.lastDistance = d
 				end
-				AddPlayer(id, k.name, k.battleframe, k.level, k.squadMember, k.hostile, false)
+				AddPlayer(id, k.name, k.battleframe, k.level, k.squadMember, k.hostile, false, k.lastDistance, nil, k.lastSeen, k.seenTick)
 			else
 				-- lost or no position: keep greyed out for KEEP_SECONDS with the last known distance
 				local age
@@ -2736,7 +2750,7 @@ function SquadsGetNearbyPlayers()
 					SquadsState.Known[key] = nil
 					SquadsState.Nearby[key] = nil
 				else
-					AddPlayer(id, k.name, k.battleframe, k.level, k.squadMember, k.hostile, true, k.lastDistance, age)
+					AddPlayer(id, k.name, k.battleframe, k.level, k.squadMember, k.hostile, true, k.lastDistance, age, k.lastSeen, k.seenTick)
 				end
 			end
 		end
@@ -2746,14 +2760,28 @@ function SquadsGetNearbyPlayers()
 	-- squad members are always known from the squad roster, even when not loaded nearby
 	for _, m in ipairs(SquadsState.Members) do
 		if not m.isMe and m.name ~= nil and m.entityId ~= nil and not seen[string.lower(m.name)] then
-			AddPlayer(m.entityId, m.name, m.battleframe, (m.battleframe ~= nil and m.battleframe ~= "") and tostring(m.battleframe) or "-", true, false, false)
+			AddPlayer(m.entityId, m.name, m.battleframe, (m.battleframe ~= nil and m.battleframe ~= "") and tostring(m.battleframe) or "-", true, false, false, nil, nil, now, SquadsMenuTicks)
 		end
 	end
 
-	-- live rows first (nearest first), then greyed rows (nearest last known distance first)
+	-- live rows first, then the cached rows; inside each group the most recently seen player on top
+	local function seenKey(p)
+		if p.lastSeen ~= nil then
+			return p.lastSeen
+		end
+		if p.seenTick ~= nil then
+			return p.seenTick
+		end
+		return -1
+	end
 	table.sort(list, function(a, b)
 		if a.stale ~= b.stale then
 			return not a.stale
+		end
+		local sa = seenKey(a)
+		local sb = seenKey(b)
+		if sa ~= sb then
+			return sa > sb
 		end
 		local da = a.distance or 999999
 		local db = b.distance or 999999
@@ -2921,7 +2949,7 @@ end
 -- Nearby tab: players near you, nearest first, with Invite buttons
 function SquadsDrawNearbyTab()
 	Component.GetWidget("HeadCol1"):SetText("NAME")
-	Component.GetWidget("HeadCol2"):SetText("LEVEL")
+	Component.GetWidget("HeadCol2"):SetText("FRAME")
 	Component.GetWidget("HeadCol3"):SetText("DISTANCE")
 	local players = SquadsGetNearbyPlayers()
 	local full = #SquadsState.Members >= (Squad.GetMaxSquadSize() or 5)
@@ -2937,12 +2965,23 @@ function SquadsDrawNearbyTab()
 			col3Color = COLORS.GREY,
 		}
 		if p.stale then
-			-- lost or no position: greyed out, last known distance with "~", and how long ago
-			row.nameColor = COLORS.DIM
-			row.col2Color = COLORS.DIM
-			row.col3 = "~" .. row.col3
+			-- lost: greyed out but still readable, last known distance with "~", and how long ago
+			row.nameColor = COLORS.GREY
+			row.col2Color = COLORS.GREY
+			if p.distance ~= nil then
+				row.col3 = "~" .. row.col3
+			else
+				row.col3 = ""
+			end
 			if p.seenAgo ~= nil then
-				row.col3 = row.col3 .. " " .. math.floor(p.seenAgo) .. "s"
+				local ago = math.floor(p.seenAgo) .. "s ago"
+				if row.col3 ~= "" then
+					row.col3 = row.col3 .. " " .. ago
+				else
+					row.col3 = ago
+				end
+			elseif row.col3 == "" then
+				row.col3 = "-"
 			end
 		end
 		if p.inSquad then
@@ -2951,7 +2990,7 @@ function SquadsDrawNearbyTab()
 		elseif full then
 			row.invite = false
 			row.inviteLabel = "Squad full"
-		elseif SquadsState.SentInvites[string.lower(p.name)] then
+		elseif SquadsInviteStillSent(p.name) then
 			row.invite = false
 			row.inviteLabel = "Sent"
 		else
@@ -3161,6 +3200,41 @@ function SquadsOnMenuRowClick(args)
 	SquadsDrawMenu()
 end
 
+-- "Sent" stays on the Invite button for 3 seconds, then it can be clicked again
+local SENT_COOLDOWN = 3
+
+function SquadsInviteStillSent(name)
+	if name == nil then
+		return false
+	end
+	local key = string.lower(name)
+	local sent = SquadsState.SentInvites[key]
+	if sent == nil then
+		return false
+	end
+	local now = SquadsNow()
+	if type(sent) == "table" then
+		if now ~= nil and sent.time ~= nil then
+			if now - sent.time >= SENT_COOLDOWN then
+				SquadsState.SentInvites[key] = nil
+				return false
+			end
+			return true
+		end
+		if sent.tick ~= nil then
+			-- no clock: count menu refreshes (every 0.5 s)
+			if SquadsMenuTicks - sent.tick >= SENT_COOLDOWN * 2 then
+				SquadsState.SentInvites[key] = nil
+				return false
+			end
+			return true
+		end
+	end
+	-- old value (true) from before: let it be clicked again
+	SquadsState.SentInvites[key] = nil
+	return false
+end
+
 function SquadsOnInviteClick(args)
 	local i = tonumber(args.widget:GetTag())
 	local row = SquadsState.MenuRows[i]
@@ -3170,7 +3244,7 @@ function SquadsOnInviteClick(args)
 	SquadsSquadAction("invite", row.name)
 	-- show it was sent, so it is not clicked twice
 	if row.name ~= nil then
-		SquadsState.SentInvites[string.lower(row.name)] = true
+		SquadsState.SentInvites[string.lower(row.name)] = { time = SquadsNow(), tick = SquadsMenuTicks }
 	end
 	row.invite = false
 	row.inviteLabel = "Sent"
