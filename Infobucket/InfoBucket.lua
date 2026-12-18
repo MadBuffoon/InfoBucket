@@ -4313,11 +4313,14 @@ local function showChargeNumber(SLOT, show)
 	for _, w in ipairs(SLOT.NUM_OUTLINE) do w:Show(show) end
 end
 
--- Cooldown text: under 60 s the TextTimer counts down by itself ("12.3").
--- 60 s and more is written by us as M:SS ("5:00", "4:59"), 1 hour and more as H:MM:SS ("1:05:00").
+-- Cooldown text: plain Text widgets, written by us on every update (about every 0.15 s).
+-- Under 60 s: seconds with one decimal ("12.3"). 60 s and more: M:SS ("5:00", "4:59").
+-- 1 hour and more: H:MM:SS ("1:05:00").
 local function cooldownClockText(remaining)
+	if remaining < 60 then
+		return string.format("%.1f", math.max(remaining, 0))
+	end
 	local secs = math.ceil(remaining - 0.001)
-	if secs < 0 then secs = 0 end
 	if secs >= 3600 then
 		return string.format("%d:%02d:%02d", math.floor(secs / 3600), math.floor(secs / 60) % 60, secs % 60)
 	end
@@ -4340,24 +4343,9 @@ end
 
 -- Called every update while a cooldown runs
 local function updateCooldownText(SLOT, remaining)
-	if remaining >= 60 then
-		if not SLOT.cdClock then
-			-- stop the built-in countdown so it does not overwrite our text
-			SLOT.cdClock = true
-			SLOT.CD_TEXT:StopTimer()
-			for _, w in ipairs(SLOT.CD_OUTLINE) do w:StopTimer() end
-		end
-		-- H:MM:SS is too wide for the 60 px slot in Demi_20, so use Demi_12 there
-		setCooldownFont(SLOT, remaining >= 3600 and "Demi_12" or "Demi_20")
-		setCooldownText(SLOT, cooldownClockText(remaining))
-	elseif SLOT.cdClock then
-		-- back under a minute: let the TextTimer count the seconds again
-		SLOT.cdClock = false
-		SLOT.cdTextShown = nil
-		setCooldownFont(SLOT, "Demi_20")
-		SLOT.CD_TEXT:StartTimer(remaining, true)
-		for _, w in ipairs(SLOT.CD_OUTLINE) do w:StartTimer(remaining, true) end
-	end
+	-- H:MM:SS is too wide for the 60 px slot in Demi_20, so use Demi_12 there
+	setCooldownFont(SLOT, remaining >= 3600 and "Demi_12" or "Demi_20")
+	setCooldownText(SLOT, cooldownClockText(remaining))
 end
 
 -- Start or stop the cooldown circle on a slot
@@ -4371,11 +4359,7 @@ local function setCooldown(SLOT, remaining, total)
 			SLOT.CD_BACK:Show(true)
 			SLOT.CD_ARC:SetParam("end-angle", -180 + pct * 360)
 			SLOT.CD_ARC:ParamTo("end-angle", 180, remaining)
-			SLOT.cdClock = false
 			SLOT.cdTextShown = nil
-			setCooldownFont(SLOT, "Demi_20")
-			SLOT.CD_TEXT:StartTimer(remaining, true)
-			for _, w in ipairs(SLOT.CD_OUTLINE) do w:StartTimer(remaining, true) end
 			showCooldownText(SLOT, 1)
 			SLOT.ICON:SetParam("saturation", 0.2)
 			SLOT.WEB:SetParam("alpha", 0.45)
@@ -4384,7 +4368,6 @@ local function setCooldown(SLOT, remaining, total)
 		updateCooldownText(SLOT, remaining)
 	elseif SLOT.inCooldown then
 		SLOT.inCooldown, SLOT.cdTotal, SLOT.cdRemaining = false, nil, nil
-		SLOT.cdClock = false
 		SLOT.cdTextShown = nil
 		SLOT.CD_ARC:Show(false)
 		SLOT.CD_BACK:Show(false)
