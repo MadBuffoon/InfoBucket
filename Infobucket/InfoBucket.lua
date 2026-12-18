@@ -1033,6 +1033,67 @@ end
 
 function OnUIEntityFocus(args)
 	TargetMain(args)
+	SquadsOnLookAt(args)   -- Squads: looking at a player refreshes them in the Nearby list
+end
+
+-- Looking at / aiming at a player: refresh their Nearby entry (timer back to 0, live, top of the list)
+function SquadsOnLookAt(args)
+	local key = nil
+	if args ~= nil and args.entityId ~= nil and not args.no_focus then
+		key = tostring(args.entityId)
+	end
+	local old = SquadsState.LookedKey
+	if old ~= nil and old ~= key then
+		-- looked away: the 60 s cache starts again from now if they are still lost
+		local ok = SquadsState.Known[old]
+		if ok ~= nil and ok.goneAt ~= nil then
+			ok.goneAt = SquadsNow()
+			ok.goneTicks = 0
+		end
+	end
+	SquadsState.LookedKey = nil
+	if key == nil then
+		return
+	end
+	local info = Game.GetTargetInfo(args.entityId)
+	if info ~= nil and SquadsIsPlayerInfo(info) then
+		SquadsRemember(key, args.entityId, info)
+	end
+	local k = SquadsState.Known[key]
+	if k == nil and info ~= nil and info.name ~= nil then
+		-- same player remembered under another id
+		for kk, v in pairs(SquadsState.Known) do
+			if v.name ~= nil and string.lower(v.name) == string.lower(info.name) then
+				k = v
+				key = kk
+				break
+			end
+		end
+	end
+	if k == nil then
+		return
+	end
+	if tostring(args.entityId) == tostring(Player.GetTargetId()) then
+		return
+	end
+	SquadsState.LookedKey = key
+	k.goneAt = nil
+	k.goneTicks = nil
+	local now = SquadsNow()
+	if now ~= nil then
+		k.lastSeen = now
+		k.seenTick = nil
+	else
+		k.seenTick = SquadsMenuTicks
+	end
+	local d = SquadsDistanceTo(SquadsGetMemberPosition(args.entityId))
+	if d ~= nil then
+		k.lastDistance = d
+	end
+	SquadsDebug("look: " .. key .. " " .. tostring(k.name) .. " refreshed")
+	if SquadsState.MenuOpen then
+		SquadsDrawMenu()
+	end
 end
 
 -- Hides the whole target frame (backing, bar and text).
@@ -2713,7 +2774,7 @@ function SquadsGetNearbyPlayers()
 			local at = SquadsGetMemberPosition(id)
 			-- live if a position can be read, or if the game still reports the player as nearby
 			-- (GetTargetBounds can be nil for players who are still around)
-			local live = (at ~= nil) or available
+			local live = (at ~= nil) or available or (SquadsState.LookedKey == key)
 			if live then
 				if k.goneAt ~= nil then
 					SquadsDebug("back: " .. key .. " " .. tostring(k.name))
@@ -2777,6 +2838,14 @@ function SquadsGetNearbyPlayers()
 	table.sort(list, function(a, b)
 		if a.stale ~= b.stale then
 			return not a.stale
+		end
+		if a.stale then
+			-- cached rows: shortest "ago" on top, longest "ago" at the bottom
+			local aa = a.seenAgo or 999999
+			local ab = b.seenAgo or 999999
+			if aa ~= ab then
+				return aa < ab
+			end
 		end
 		local sa = seenKey(a)
 		local sb = seenKey(b)
