@@ -4364,10 +4364,32 @@ local function setCooldown(SLOT, remaining, total)
 			SLOT.ICON:SetParam("saturation", 0.2)
 			SLOT.WEB:SetParam("alpha", 0.45)
 		end
+		-- The game does not always give a fresh remaining time between events, so count
+		-- down ourselves from the time the cooldown ends. Re-sync only when the game's
+		-- remaining time changes (or the cooldown is new).
+		local t = 0
+		if System and System.GetClientTime then
+			t = (tonumber(System.GetClientTime()) or 0) / 1000
+		end
+		if not SLOT.inCooldown or SLOT.cdGame ~= remaining or SLOT.cdEnd == nil then
+			SLOT.cdGame = remaining
+			SLOT.cdEnd = t + remaining
+			SLOT.cdDone = false
+		end
 		SLOT.inCooldown, SLOT.cdTotal, SLOT.cdRemaining = true, total, remaining
-		updateCooldownText(SLOT, remaining)
+		local left = SLOT.cdEnd - t
+		if left <= 0.05 then
+			SLOT.cdDone = true
+		end
+		if SLOT.cdDone then
+			showCooldownText(SLOT, 0)
+		else
+			showCooldownText(SLOT, 1)
+			updateCooldownText(SLOT, left)
+		end
 	elseif SLOT.inCooldown then
 		SLOT.inCooldown, SLOT.cdTotal, SLOT.cdRemaining = false, nil, nil
+		SLOT.cdEnd, SLOT.cdGame, SLOT.cdDone = nil, nil, false
 		SLOT.cdTextShown = nil
 		SLOT.CD_ARC:Show(false)
 		SLOT.CD_BACK:Show(false)
