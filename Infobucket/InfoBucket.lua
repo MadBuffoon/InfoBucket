@@ -2045,10 +2045,16 @@ end
 
 -- In layout mode, show example thumpers so the panel can be found and moved
 function UI.Thumper.PreviewRows()
-	return {
+	local all = {
 		{ name = "Personal T2", kind = "mine", health = 1.0, capacity = 0.40, state = "thumping", seconds = 179, distance = 5, angle = 0 },
-		{ name = "Thumper", kind = "squad", health = 0.85, capacity = 0.65, state = "thumping", seconds = 95, distance = 120, angle = 90 }
+		{ name = "Thumper", kind = "squad", health = 0.85, capacity = 0.65, state = "thumping", seconds = 95, distance = 120, angle = 90 },
+		{ name = "Thumper", kind = "other", health = 0.6, capacity = 0.3, state = "thumping", seconds = 60, distance = 200, angle = 200 },
 	}
+	local rows = {}
+	for n = 1, math.max(1, math.min(3, UI.Thumper.MaxShown or 3)) do
+		rows[n] = all[n]
+	end
+	return rows
 end
 
 -- Redraws the whole panel and hides it when there is nothing to show
@@ -2089,13 +2095,16 @@ function UI.Thumper.Refresh()
 		end)
 	end
 
-	if UI.Thumper.LayoutShown and #rows == 0 then
-		rows = UI.Thumper.PreviewRows()   -- sample rows while the HUD Editor is open
+	-- real thumpers shown (used for the map markers)
+	local realRows = {}
+	for n = 1, math.min(#rows, UI.Thumper.MaxShown) do
+		realRows[n] = rows[n]
+	end
+	if UI.Thumper.LayoutShown then
+		-- HUD Editor open: always show all example rows (even while thumping)
+		rows = UI.Thumper.PreviewRows()
 	end
 	local count = math.min(#rows, UI.Thumper.MaxShown)
-	if UI.Thumper.LayoutShown then
-		count = math.min(count, 2)
-	end
 	for n = 1, 3 do   -- always clear the rows that are not used
 		if n <= count then
 			-- Show the row first, so it is visible even if filling it in hits a problem
@@ -2106,9 +2115,10 @@ function UI.Thumper.Refresh()
 		end
 	end
 
-	-- Make the panel only as tall as the rows it shows
+	-- Make the panel only as tall as the rows it shows.
+	-- In the HUD Editor keep the full height, the same as the editor box.
 	local height = UI.Thumper.FrameHeight
-	if count > 0 then
+	if count > 0 and not UI.Thumper.LayoutShown then
 		height = count * UI.Thumper.RowHeight + 6
 	end
 	UI.Thumper.SetHeightKeepTop(comp, height)
@@ -2117,13 +2127,7 @@ function UI.Thumper.Refresh()
 	UI.Thumper.UpdateVisibility()
 
 	-- map markers for the thumpers actually shown (not the HUD Editor sample rows)
-	local shownRows = {}
-	if not (UI.Thumper.LayoutShown and #rows > 0 and rows[1].id == nil) then
-		for n = 1, count do
-			table.insert(shownRows, rows[n])
-		end
-	end
-	UI.Thumper.UpdateMarkers(shownRows)
+	UI.Thumper.UpdateMarkers(realRows)
 end
 
 --------------------------------------------------------------------------------
@@ -2294,96 +2298,16 @@ function UI.Thumper.SetMaskFill(name, fillPx, top)
 		.. "; top:" .. IBMaskPct(top, h) .. "; height:" .. IBMaskPct(6, h))
 end
 
--- Frames scaled in the HUD Editor grow and shrink around their MIDDLE.
--- So when the frame is scaled, or its height changes while scaled, its top
--- edge moves. These functions remember where the top edge should be and move
--- the frame so the top edge (and the rows) stay there at any scale.
-IBTopPin = {}   -- frame key -> { top = ..., scale = ..., height = ..., setTop = ... }
-
-function IBReadFrameScale(settingName)
-	local scale = tonumber(Component.GetSetting(settingName))
-	if scale == nil then
-		local v = Component.GetSetting(string.lower(settingName))
-		if type(v) == "string" then
-			v = string.match(v, "[%d%.]+")
-		end
-		scale = tonumber(v)
-	end
-	if scale == nil or scale <= 0 then
-		return 100
-	end
-	return scale
-end
-
--- Where the top edge is on screen now (scale grows around the middle)
-local function IBVisualTop(b, scale)
-	return b.top + b.height * (1 - scale / 100) / 2
-end
-
-function IBPinTop(comp, key, settingName, height)
-	local b = comp:GetBounds()
-	if b == nil or b.top == nil or b.height == nil then
-		comp:SetDims("height:" .. height)
-		IBRestoreFrameScale(comp, settingName)
-		return
-	end
-	local scale = IBReadFrameScale(settingName)
-	local pin = IBTopPin[key]
-	local visual = IBVisualTop(b, scale)
-	if pin == nil then
-		pin = { top = visual }
-		IBTopPin[key] = pin
-	elseif pin.setTop ~= nil and math.abs(b.top - pin.setTop) > 1.5 then
-		-- moved by the player (HUD Editor drag) or reset: use the new place
-		pin.top = visual
-	elseif pin.scale ~= scale or pin.height ~= b.height then
-		-- scaled, or height changed by something else: keep the remembered top
-	else
-		pin.top = visual
-	end
-
-	local newTop = pin.top - height * (1 - scale / 100) / 2
-	if math.abs(newTop - b.top) > 0.5 or math.abs(height - b.height) > 0.5 then
-		comp:SetDims("top:" .. string.format("%.1f", newTop) .. "; height:" .. height)
-		IBRestoreFrameScale(comp, settingName)
-		local nb = comp:GetBounds()
-		pin.setTop = (nb ~= nil and nb.top) or newTop
-	else
-		pin.setTop = b.top
-	end
-	pin.scale = scale
-	pin.height = height
-end
-
--- Keeps the pinned frames in place while the HUD Editor is open and the
--- player changes the scale with the mouse wheel (nothing else redraws then)
-IBPinTimer = nil
-function IBPinTick()
-	if UI.Thumper ~= nil and UI.Thumper.LayoutShown then
-		local comp = Component.GetFrame("ThumperInfo")
-		if comp ~= nil and UI.Thumper.CurrentHeight ~= nil then
-			IBPinTop(comp, "ThumperInfo", "FrameScale:ThumperInfo", UI.Thumper.CurrentHeight)
-		end
-		local sf = Component.GetFrame("SquadFrames")
-		if sf ~= nil and SquadsState ~= nil and SquadsState.CurrentHeight ~= nil then
-			IBPinTop(sf, "SquadFrames", "FrameScale:SquadFrames", SquadsState.CurrentHeight)
-		end
-		IBPinTimer:Schedule(0.1)
-	end
-end
-
-function IBStartPinTimer()
-	if IBPinTimer == nil then
-		IBPinTimer = Callback2.Create()
-		IBPinTimer:Bind(IBPinTick)
-	end
-	IBPinTimer:Cancel()
-	IBPinTimer:Schedule(0.1)
-end
-
 function UI.Thumper.SetHeightKeepTop(comp, height)
 	UI.Thumper.CurrentHeight = height
-	IBPinTop(comp, "ThumperInfo", "FrameScale:ThumperInfo", height)
+	local b = comp:GetBounds()
+	if b ~= nil and b.top ~= nil and b.height ~= height then
+		comp:SetDims("top:" .. math.floor(b.top + 0.5) .. "; height:" .. height)
+		IBRestoreFrameScale(comp, "FrameScale:ThumperInfo")
+	elseif b == nil then
+		comp:SetDims("height:" .. height)
+		IBRestoreFrameScale(comp, "FrameScale:ThumperInfo")
+	end
 end
 
 -- Same rules as the other InfoBucket panels, plus: hidden when no thumper is nearby
@@ -2517,9 +2441,6 @@ OnMessageOption.__DISPLAY =
 		ThumperOldDisplay(message)
 		UI.Thumper.LayoutShown = (message == true)
 		UI.Thumper.Refresh()
-		if message == true then
-			IBStartPinTimer()
-		end
 	end
 
 local ThumperOldLoaded = OnMessageOption.__LOADED
@@ -2827,6 +2748,8 @@ function SquadsPreviewMembers()
 		{ name = "You", battleframe = "medic", isMe = true, isLeader = true, health = 1500, maxHealth = 1500, pct = 1, state = "living" },
 		{ name = "Squadmate 1", battleframe = "berzerker", health = 620, maxHealth = 1400, pct = 0.44, state = "living", voip = true, isTalking = true, preview = { distance = 42, angle = 45 } },
 		{ name = "Squadmate 2", battleframe = "guardian", health = 0, maxHealth = 1800, pct = 0, bleed = 0.6, state = "incapacitated", preview = { distance = 120, angle = -100 } },
+		{ name = "Squadmate 3", battleframe = "recon", health = 900, maxHealth = 1100, pct = 0.82, state = "living", preview = { distance = 75, angle = 160 } },
+		{ name = "Squadmate 4", battleframe = "bunker", health = 1300, maxHealth = 1600, pct = 0.81, state = "living", preview = { distance = 30, angle = -30 } },
 	}
 end
 
@@ -2863,7 +2786,16 @@ end
 
 function SquadsSetHeightKeepTop(frame, height)
 	SquadsState.CurrentHeight = height
-	IBPinTop(frame, "SquadFrames", "FrameScale:SquadFrames", height)
+	local b = frame:GetBounds()
+	if b ~= nil and b.top ~= nil then
+		if b.height ~= height then
+			frame:SetDims("top:" .. math.floor(b.top + 0.5) .. "; height:" .. height)
+			IBRestoreFrameScale(frame, "FrameScale:SquadFrames")
+		end
+	else
+		frame:SetDims("height:" .. height)
+		IBRestoreFrameScale(frame, "FrameScale:SquadFrames")
+	end
 end
 
 -- Draws all rows (names, icons, health). Arrows are done in SquadsUpdateArrows.
@@ -2875,22 +2807,12 @@ function SquadsDrawHud()
 	local list = SquadsState.Members
 	local squadPreview = false
 	if SquadsState.LayoutShown then
-		-- show sample rows while the HUD Editor is open and there is nothing real to show
-		local realRows = 0
-		if SquadsInSquad() then
-			for _, m in ipairs(list) do
-				if SquadsSettings.ShowSelf or not m.isMe then
-					realRows = realRows + 1
-				end
-			end
-		end
-		if realRows == 0 then
-			list = SquadsPreviewMembers()
-			squadPreview = true
-		end
+		-- HUD Editor open: always show all example rows (even while in a squad)
+		list = SquadsPreviewMembers()
+		squadPreview = true
 	end
 	-- "Show yourself" off: leave your own row out, the others move up
-	if not SquadsSettings.ShowSelf then
+	if not SquadsSettings.ShowSelf and not squadPreview then
 		local others = {}
 		for _, m in ipairs(list) do
 			if not m.isMe then
@@ -2904,7 +2826,7 @@ function SquadsDrawHud()
 	-- leader header: only while you are in a squad and you are the leader
 	local header = SquadsInSquad() and SquadsIAmLeader()
 	if squadPreview then
-		header = true     -- layout mode preview: show it so the frame can be placed
+		header = false    -- example rows fill all 5 slots of the frame
 	end
 	SquadsState.HeaderOffset = header and HEADER_HEIGHT or 0
 	Component.GetWidget("HeaderStar"):Show(header)
@@ -2915,7 +2837,12 @@ function SquadsDrawHud()
 		SquadsPlaceRow(n, SquadsState.HeaderOffset)
 		SquadsDrawRow(n, list[n])
 	end
-	SquadsSetHeightKeepTop(frame, math.max(1, count) * ROW_HEIGHT + 4 + SquadsState.HeaderOffset)
+	if SquadsState.LayoutShown then
+		-- HUD Editor: full height, the same as the editor box
+		SquadsSetHeightKeepTop(frame, MAX_ROWS * ROW_HEIGHT + 4)   -- XML height 314
+	else
+		SquadsSetHeightKeepTop(frame, math.max(1, count) * ROW_HEIGHT + 4 + SquadsState.HeaderOffset)
+	end
 	for n = 1, MAX_ROWS do
 		SquadsSetBarMask(n, SquadsState.BarWidth[n] or 0, (n - 1) * ROW_HEIGHT + (SquadsState.HeaderOffset or 0) + 29)
 	end
@@ -6421,9 +6348,6 @@ local function TargetShowPreview()
 	if not (UI.General.Enabled and UI.Target.Enabled) then
 		return
 	end
-	if TargetFrameShown or TargetHolding then
-		return   -- a real target is showing
-	end
 	CancelTargetFade()
 	TargetPreviewShown = true
 	UI.Target.Frame:SetParam("alpha", 1)
@@ -6455,11 +6379,25 @@ local function TargetHidePreview()
 		return
 	end
 	TargetPreviewShown = false
-	if TargetFrameShown or TargetHolding then
-		return   -- a real target took over
-	end
 	CancelTargetFade()
+	if TargetFrameShown and TentityId ~= nil then
+		-- a real target is showing: draw it again
+		TargetMain({entityId = TentityId})
+		return
+	end
+	if TargetFrameShown or TargetHolding then
+		return   -- a held target stays as it is
+	end
 	ClearAndHideTargetFrame()
+end
+
+-- while the sample is showing, real target updates must not replace it
+local TargetPreviewOldMain = TargetMain
+TargetMain = function(args)
+	TargetPreviewOldMain(args)
+	if TargetPreviewShown then
+		TargetShowPreview()
+	end
 end
 
 local TargetPreviewOldDisplay = OnMessageOption.__DISPLAY
