@@ -864,7 +864,17 @@ function OnOptionChange(id, val)
 		g_Loaded = true;
 	end
 
-	if (g_Loaded) then
+	if (g_Loaded and IB_ApplyingBatch) then
+		-- Batched settings: remember what needs refreshing, refresh once at the end of the batch.
+		IB_BatchStyle = IB_BatchStyle or g_doUpdateStyle;
+		IB_BatchVis = IB_BatchVis or g_doUpdateVisibility;
+		IB_BatchLay = IB_BatchLay or g_doUpdateLayout;
+		IB_BatchConf = IB_BatchConf or g_doUpdateConfiguration;
+		g_doUpdateStyle = false;
+		g_doUpdateVisibility = false;
+		g_doUpdateLayout = false;
+		g_doUpdateConfiguration = false;
+	elseif (g_Loaded) then
 		if (g_doUpdateStyle) then
 			for _,PLATE in pairs(w_PLATES) do
 				PLATE_CreateElements(PLATE);
@@ -1013,7 +1023,9 @@ end
 
 
 function OnPlayerReady()
-	IB_RequestNameplateSync()
+	if (not IB_GotSync) then
+		IB_RequestNameplateSync()
+	end
 	-- ARES-35 fix: do not depend only on the "__LOADED" option signal for showing names.
 	if (not g_Loaded) then
 		g_Loaded = true;
@@ -4116,7 +4128,69 @@ local function IB_DecodeOption(data)
 	return id, value
 end
 
+-- Batched settings from InfoBucket: "SYNC|ID=type:value;ID=type:value;...".
+-- Apply every value first, then refresh the plates one single time.
+IB_ApplyingBatch = false;
+local function IB_ApplyBatch(data)
+	local body = string.sub(data, 6);
+	local style, vis, lay, conf = false, false, false, false;
+	IB_ApplyingBatch = true;
+	IB_BatchStyle, IB_BatchVis, IB_BatchLay, IB_BatchConf = false, false, false, false;
+	for item in string.gmatch(body, "[^;]+") do
+		local id, kind, value = string.match(item, "^([^|=]+)=([^:]*):(.*)$");
+		if id ~= nil then
+			if kind == "b" then
+				value = (value == "true");
+			elseif kind == "n" then
+				value = tonumber(value);
+			elseif kind == "c" then
+				value = { tint = value };
+			end
+			if value ~= nil then
+				if IB_BOOL_OPTIONS[id] and type(value) ~= "boolean" then
+					value = (value == "true" or value == true);
+				end
+				OnOptionChange(id, value);
+			end
+		end
+	end
+	IB_ApplyingBatch = false;
+	style, vis, lay, conf = IB_BatchStyle, IB_BatchVis, IB_BatchLay, IB_BatchConf;
+	if (g_Loaded) then
+		if style then
+			for _,PLATE in pairs(w_PLATES) do
+				PLATE_CreateElements(PLATE);
+				PLATE.vitals = {};
+				PLATE_UpdateInfo(PLATE);
+				PLATE_UpdateVitals(PLATE, 0);
+				PLATE_UpdateStatus(PLATE, 0);
+				PLATE_UpdateConfiguration(PLATE, 0.1);
+			end
+		elseif vis then
+			for _,PLATE in pairs(w_PLATES) do
+				PLATE_UpdateVisibility(PLATE);
+				PLATE_UpdateConfiguration(PLATE, 0.1);
+				PLATE_UpdateInfo(PLATE);
+			end
+		elseif lay then
+			for _,PLATE in pairs(w_PLATES) do
+				PLATE_UpdateLayout(PLATE);
+				PLATE_UpdateConfiguration(PLATE, 0.1);
+			end
+		elseif conf then
+			for _,PLATE in pairs(w_PLATES) do
+				PLATE_UpdateConfiguration(PLATE, 0.1);
+			end
+		end
+	end
+end
+
 function IB_OnNameplateOption(data)
+	if type(data) == "string" and string.sub(data, 1, 5) == "SYNC|" then
+		IB_GotSync = true;
+		IB_ApplyBatch(data);
+		return;
+	end
 	local id, value = IB_DecodeOption(data)
 	if id == nil or value == nil then
 		return
@@ -4128,8 +4202,11 @@ function IB_OnNameplateOption(data)
 end
 
 -- Ask InfoBucket to send every nameplate setting
+IB_GotSync = false;   -- true once a batched settings message arrived
+
+-- Ask InfoBucket to send every nameplate setting. Log lines show the component
+-- name in lower case ("infobucket"), so only that spelling is used.
 function IB_RequestNameplateSync()
-	Component.PostMessage("Infobucket:_Liaison", "NP_SYNC", "InfobucketPlates")
 	Component.PostMessage("infobucket:_Liaison", "NP_SYNC", "InfobucketPlates")
 end
 

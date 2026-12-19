@@ -7266,14 +7266,24 @@ local function NP_Send(id)
 		return
 	end
 	local msg = id .. "|" .. NP_Encode(id, v)
-	Component.PostMessage("InfobucketPlates:_Liaison", "NP_OPT", msg)
 	Component.PostMessage("infobucketplates:_Liaison", "NP_OPT", msg)
 end
 
+-- Send every nameplate setting in ONE message: "SYNC|ID=type:value;ID=type:value;...".
+-- InfobucketPlates applies them all and refreshes the plates only once.
+-- (Before, each setting was its own message, sent twice for two name spellings,
+-- and every message rebuilt all plates. That froze the game for seconds on /reloadui.)
 local function NP_SendAll()
+	local parts = {}
 	for _, id in ipairs(NP_IDS) do
-		NP_Send(id)
+		local v = NP_Values[id]
+		if v ~= nil then
+			local enc = NP_Encode(id, v)
+			enc = string.gsub(enc, "|", ":", 1)   -- "b|true" -> "b:true"
+			table.insert(parts, id .. "=" .. enc)
+		end
 	end
+	Component.PostMessage("infobucketplates:_Liaison", "NP_OPT", "SYNC|" .. table.concat(parts, ";"))
 end
 
 -- Grey out nameplate options that do nothing right now (same rules PlayerPlates used)
