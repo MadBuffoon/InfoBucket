@@ -7299,6 +7299,7 @@ local function NP_SendAll()
 	table.insert(parts, "DEP_CIRCLES=b:" .. tostring(DEPLOYABLES == nil or DEPLOYABLES.Circles ~= false))
 	table.insert(parts, "DEP_CIRCLE_STYLE=s:" .. tostring((DEPLOYABLES and DEPLOYABLES.CircleStyle) or "both"))
 	table.insert(parts, "DEP_HIDE_NAMES=b:" .. tostring(DEPLOYABLES == nil or DEPLOYABLES.HideNames ~= false))
+	table.insert(parts, "DEP_SHOW_HEALTH=b:" .. tostring(DEPLOYABLES ~= nil and DEPLOYABLES.ShowHealthCircle == true))
 	Component.PostMessage("infobucketplates:_Liaison", "NP_OPT", "SYNC|" .. table.concat(parts, ";"))
 end
 
@@ -7377,6 +7378,7 @@ DEPLOYABLES = {
 	Circles = true,   -- Show Nameplate Timer Circles (sent to InfobucketPlates)
 	CircleStyle = "both", -- Timer Circle Style: "both", "drain" or "solid"
 	HideNames = true,    -- Hide Deployable Names (sent to InfobucketPlates)
+	ShowHealthCircle = false,   -- Show Health Circle (inner ring = health in Both style; sent to InfobucketPlates)
 	SentTimers = {}, -- key -> "created|duration" last sent to InfobucketPlates
 }
 
@@ -7972,6 +7974,7 @@ InterfaceOptions.AddChoiceMenu({id = "DEP_CircleStyle", label = "Timer Circle St
 InterfaceOptions.AddChoiceEntry({menuId = "DEP_CircleStyle", val = "both", label = "Both", subtab = {"Deployables"}})
 InterfaceOptions.AddChoiceEntry({menuId = "DEP_CircleStyle", val = "drain", label = "Draining Ring", subtab = {"Deployables"}})
 InterfaceOptions.AddChoiceEntry({menuId = "DEP_CircleStyle", val = "solid", label = "Solid Ring", subtab = {"Deployables"}})
+InterfaceOptions.AddCheckBox({id = "DEP_ShowHealthCircle", label = "Show Health Circle", default = false, subtab = {"Deployables"}, tooltip = "In the Both timer circle style, show the inner ring as your deployable's live health inside the 3D timer circle. When off, the inner ring is the normal solid ring."})
 InterfaceOptions.AddCheckBox({id = "DEP_HideNames", label = "Hide Deployable Names", default = true, subtab = {"Deployables"}, tooltip = "Hide the normal nameplate (name and health bar) of deployables that show a 3D timer circle or Restock + in the world, so the name does not overlap it."})
 InterfaceOptions.AddChoiceMenu({id = "DEP_GrowDirection", label = "Grow Direction", default = "down", subtab = {"Deployables"}})
 InterfaceOptions.AddChoiceEntry({menuId = "DEP_GrowDirection", val = "down", label = "Down", subtab = {"Deployables"}})
@@ -8015,6 +8018,9 @@ function IB_Deployables_HandleOption(id, val)
 		if val ~= "drain" and val ~= "solid" then val = "both" end
 		DEPLOYABLES.CircleStyle = val
 		Component.PostMessage("infobucketplates:_Liaison", "NP_OPT", "DEP_CIRCLE_STYLE|s|" .. val)
+	elseif id == "DEP_ShowHealthCircle" then
+		DEPLOYABLES.ShowHealthCircle = DEP_Bool(val, false)
+		Component.PostMessage("infobucketplates:_Liaison", "NP_OPT", "DEP_SHOW_HEALTH|b|" .. tostring(DEPLOYABLES.ShowHealthCircle))
 	elseif id == "DEP_HideNames" then
 		DEPLOYABLES.HideNames = DEP_Bool(val, true)
 		Component.PostMessage("infobucketplates:_Liaison", "NP_OPT", "DEP_HIDE_NAMES|b|" .. tostring(DEPLOYABLES.HideNames))

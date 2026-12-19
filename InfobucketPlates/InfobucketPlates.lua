@@ -4257,7 +4257,8 @@ Liaison.BindMessage("NP_OPT", function(data) IB_OnNameplateOption(data) end)   -
 -- ##########################################################################
 local DEP_Timers = {};        -- tag -> { created = ms, duration = seconds (0 = count up) }
 local DEP_CirclesOn = true;
-local DEP_CircleStyle = "both";   -- "both", "drain" or "solid" (Timer Circle Style)   -- "Show Nameplate Timer Circles" (InfoBucket > Deployables)
+local DEP_CircleStyle = "both";
+local DEP_ShowHealth = false;   -- Show Health Circle (InfoBucket > Deployables, default off)   -- "both", "drain" or "solid" (Timer Circle Style)   -- "Show Nameplate Timer Circles" (InfoBucket > Deployables)
 local DEP_TimerCount = 0;
 local DEP_Cycle = nil;
 
@@ -4853,7 +4854,7 @@ local function WF_DrawCircle(M, t)
 		if (C.SOLID ~= nil) then
 			C.SOLID:SetDims("center-x:50%; center-y:50%; width:100%; height:100%;");
 			-- Solid Ring mode: the solid ring. Both mode: this same inner ring shows Health.
-			if (style == "both" and C.SOLID.SetTexture ~= nil) then
+			if (style == "both" and DEP_ShowHealth and C.SOLID.SetTexture ~= nil) then
 				C.SOLID:SetTexture("dep_charge", "c100");
 				M.HP_TEX = true;
 			elseif (C.SOLID.SetTexture ~= nil) then
@@ -4901,7 +4902,7 @@ local function WF_DrawCircle(M, t)
 		M.CIRCLE_SHOWN = true;
 	end
 	-- Draw health after the circle group is shown.
-	if (DEP_CircleStyle == "both") then
+	if (DEP_CircleStyle == "both" and DEP_ShowHealth) then
 		WF_DrawHealth(M);
 	end
 end
@@ -5056,10 +5057,46 @@ end
 local HP_OldUpdateVitals = PLATE_UpdateVitals;
 PLATE_UpdateVitals = function(PLATE, dur)
 	HP_OldUpdateVitals(PLATE, dur);
-	if (PLATE ~= nil and PLATE.tag ~= nil and DEP_CircleStyle == "both") then
+	if (PLATE ~= nil and PLATE.tag ~= nil and DEP_CircleStyle == "both" and DEP_ShowHealth) then
 		local M = WF_Markers[PLATE.tag];
 		if (M ~= nil and M.CIRCLE_SHOWN) then
 			WF_DrawHealth(M);
 		end
 	end
+end
+
+-- ##########################################################################
+-- Show Health Circle (InfoBucket > Deployables, default off)
+-- In Both style, on = the inner ring shows live health; off = the inner ring is
+-- the normal solid ring (in the timer colour). Other styles are not changed.
+-- Arrives on its own ("DEP_SHOW_HEALTH|b|true") or inside the batched SYNC.
+-- ##########################################################################
+local function DEP_SetShowHealth(v)
+	local on = (v == true or v == "true");
+	if (on ~= DEP_ShowHealth) then
+		DEP_ShowHealth = on;
+		for _, M in pairs(WF_Markers) do
+			M.STYLE = nil;      -- re-apply ring textures / sizes on the next draw
+			M.HP_TEX = nil;
+			M.COLOR = nil;
+		end
+		DEP_UpdateAllCircles();   -- also redraws the world markers
+	end
+end
+
+local SH_OldOnNameplateOption = IB_OnNameplateOption;
+IB_OnNameplateOption = function(data)
+	if (type(data) == "string") then
+		if (string.sub(data, 1, 5) == "SYNC|") then
+			local v = string.match(data, "DEP_SHOW_HEALTH=b:([^;]*)");
+			if (v ~= nil) then
+				DEP_SetShowHealth(v);
+			end
+		elseif (string.sub(data, 1, 16) == "DEP_SHOW_HEALTH|") then
+			local _, _, v = string.match(data, "^([^|]+)|([^|]*)|(.*)$");
+			DEP_SetShowHealth(v);
+			return;
+		end
+	end
+	return SH_OldOnNameplateOption(data);
 end
