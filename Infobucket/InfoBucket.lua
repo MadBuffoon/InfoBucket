@@ -427,6 +427,7 @@ function OnComponentLoad() --Starter
 	end
 InterfaceOptions.SetCallbackFunc(function(id, val)--These three lines are part of the in-game options. Basically any time a setting is changed it will pass those changes to the lua file, rather than make the changes itself (cause it wouldn't know wnat to do with them). So we tell it to run "OnMessage" whenever it tries to message the lua, which lets us see the args and react to them.
 		OnMessage({type=id, data=val})
+		NP_HandleOption(id, val)
 		end)
 	SquadsInit()
 	ActionBarOnComponentLoad()   -- Skill slots
@@ -7112,3 +7113,195 @@ OnMessageOption.ENABLED = function(message)
 	if ReloadUiOldEnabled ~= nil then ReloadUiOldEnabled(message) end
 	ReloadUiUpdate()
 end
+
+
+-- ##########################################################################
+-- Nameplates (PlayerPlates merged in as the companion component InfobucketPlates)
+-- All nameplate settings are on the "Nameplates" tab here. Each change is sent
+-- to InfobucketPlates as "ID|type|value". InfobucketPlates asks for all settings
+-- with NP_SYNC when it loads, so the load order does not matter.
+-- ##########################################################################
+	-- General
+	InterfaceOptions.AddCheckBox({subtab = {"Nameplates"}, id="NP_ENABLED", label="Enable Nameplates", default=true, tooltip="Enable or Disable PlayerPlates"})
+
+	InterfaceOptions.StartGroup({subtab = {"Nameplates"}, label="Style & Layout"});
+	InterfaceOptions.AddChoiceMenu({subtab = {"Nameplates"}, id="NP_PLATE_STYLE", label="Plate Style", default="tenths", tooltip="Changes Healthbar Style"});
+		InterfaceOptions.AddChoiceEntry({subtab = {"Nameplates"}, menuId="NP_PLATE_STYLE", label="SlimHP", val="slimhp"});
+		InterfaceOptions.AddChoiceEntry({subtab = {"Nameplates"}, menuId="NP_PLATE_STYLE", label="Tenths", val="tenths"});
+		InterfaceOptions.AddChoiceEntry({subtab = {"Nameplates"}, menuId="NP_PLATE_STYLE", label="Beta", val="beta"});
+		InterfaceOptions.AddChoiceEntry({subtab = {"Nameplates"}, menuId="NP_PLATE_STYLE", label="Modern", val="modern"});
+	InterfaceOptions.AddSlider({subtab = {"Nameplates"}, id="NP_PLATE_SCALE", label="Scale Plates", default=1.5, min=.5, max=2, inc=0.01, format="%0.0f", multi=100, suffix="%"})
+	InterfaceOptions.AddSlider({subtab = {"Nameplates"}, id="NP_PLATE_MOVE", label="Move Plates Up/Down", default=160, min=160, max=320, inc=10, multi=1, suffix=""})
+	InterfaceOptions.AddSlider({subtab = {"Nameplates"}, id="NP_PLATE_ALPHA", label="Plate Transparency", default=1.0, min=0, max=1, inc=0.01, format="%0.0f", multi=100, suffix="%"})
+	InterfaceOptions.AddSlider({subtab = {"Nameplates"}, id="NP_SHADOW_ALPHA", label="Shadow Transparency", default=0.8, min=0, max=1, inc=0.01, format="%0.0f", multi=100, suffix="%"})
+	InterfaceOptions.StopGroup();
+
+	InterfaceOptions.StartGroup({subtab = {"Nameplates"}, label="Display & Text"});
+	InterfaceOptions.AddChoiceMenu({subtab = {"Nameplates"}, id="NP_NUMBERHP", label="HP Numbers of target", default="enemyonly", tooltip="Adds HP numbers under the targets health bar"});
+		InterfaceOptions.AddChoiceEntry({subtab = {"Nameplates"}, menuId="NP_NUMBERHP", label="None", val="none"});
+		InterfaceOptions.AddChoiceEntry({subtab = {"Nameplates"}, menuId="NP_NUMBERHP", label="Enemy only", val="enemyonly"});
+		InterfaceOptions.AddChoiceEntry({subtab = {"Nameplates"}, menuId="NP_NUMBERHP", label="Everything", val="both"});
+	InterfaceOptions.AddChoiceMenu({subtab = {"Nameplates"}, id="NP_SHOW_TITLES", label="Show Titles", default="sin_view_only", tooltip="Chose when to see a Players title"});
+		InterfaceOptions.AddChoiceEntry({subtab = {"Nameplates"}, menuId="NP_SHOW_TITLES", label="Always", val="always"});
+		InterfaceOptions.AddChoiceEntry({subtab = {"Nameplates"}, menuId="NP_SHOW_TITLES", label="SIN View Only", val="sin_view_only"});
+		InterfaceOptions.AddChoiceEntry({subtab = {"Nameplates"}, menuId="NP_SHOW_TITLES", label="Never", val="never"});
+	InterfaceOptions.AddChoiceMenu({subtab = {"Nameplates"}, id="NP_SHOW_ARMYTAG", label="Show Army Tag", default="sin_view_only", tooltip="Chose when to see a Players Army tag"});
+		InterfaceOptions.AddChoiceEntry({subtab = {"Nameplates"}, menuId="NP_SHOW_ARMYTAG", label="Always", val="always"});
+		InterfaceOptions.AddChoiceEntry({subtab = {"Nameplates"}, menuId="NP_SHOW_ARMYTAG", label="SIN View Only", val="sin_view_only"});
+		InterfaceOptions.AddChoiceEntry({subtab = {"Nameplates"}, menuId="NP_SHOW_ARMYTAG", label="Never", val="never"});
+	InterfaceOptions.AddCheckBox({subtab = {"Nameplates"}, id="NP_INTERESTED_PLAYERS", label="Always Show Players Names", default=false})
+	InterfaceOptions.AddCheckBox({subtab = {"Nameplates"}, id="NP_INTERESTED_SQUAD", label="Always Show Squad/Army Names", default=true})
+	InterfaceOptions.AddCheckBox({subtab = {"Nameplates"}, id="NP_INTERESTED_VENDORS", label="Always Show Vendor Names", default=true, tooltip="Show vendor names and the $ icon within the Vendors visibility range without aiming at them. Off: vendor names only show when aimed at or in SIN view."})
+	InterfaceOptions.AddCheckBox({subtab = {"Nameplates"}, id="NP_HIDE_FULL_HEALTHBARS", label="Hide Full Health Bars", default=true, tooltip="Hides Healthbar of non-hostile NPC's when they are at full Health"})
+	InterfaceOptions.AddSlider({subtab = {"Nameplates"}, id="NP_CORPSE_FADE", label="Fade Corpse Delay", default=1000, min=0, max=5000, inc=1000, suffix="ms", tooltip="How long before a corpse fades (1000ms = 1second)"})
+	InterfaceOptions.StopGroup();
+
+	-- Colors
+	InterfaceOptions.StartGroup({subtab = {"Nameplates"}, label="Color Modes"});
+	InterfaceOptions.AddChoiceMenu({subtab = {"Nameplates"}, id="NP_COLOR_SETTINGS_NAME", label="Name Color Mode", default="relationship", tooltip="Color to use for the Name"});
+		InterfaceOptions.AddChoiceEntry({subtab = {"Nameplates"}, menuId="NP_COLOR_SETTINGS_NAME", label="Use Relationship Color", val="relationship"});
+		InterfaceOptions.AddChoiceEntry({subtab = {"Nameplates"}, menuId="NP_COLOR_SETTINGS_NAME", label="Use Difficulty Color", val="stage"});
+	InterfaceOptions.AddChoiceMenu({subtab = {"Nameplates"}, id="NP_COLOR_SETTINGS_HEALTH_BAR", label="Health Bar Color Mode", default="stage", tooltip="Color to use for the Health Bar"});
+		InterfaceOptions.AddChoiceEntry({subtab = {"Nameplates"}, menuId="NP_COLOR_SETTINGS_HEALTH_BAR", label="Use Relationship Color", val="relationship"});
+		InterfaceOptions.AddChoiceEntry({subtab = {"Nameplates"}, menuId="NP_COLOR_SETTINGS_HEALTH_BAR", label="Use Difficulty Color", val="stage"});
+	InterfaceOptions.StopGroup();
+
+	InterfaceOptions.StartGroup({subtab = {"Nameplates"}, label="Relationship Colors"});
+	InterfaceOptions.AddColorPicker({subtab = {"Nameplates"}, id="NP_COLOR_PICKER_RELATIONSHIP_HOSTILE", label="Hostile", default={tint=Component.LookupColor("hostile").rgb}});
+	InterfaceOptions.AddColorPicker({subtab = {"Nameplates"}, id="NP_COLOR_PICKER_RELATIONSHIP_NEUTRAL", label="Neutral", default={tint=Component.LookupColor("neutral").rgb}});
+	InterfaceOptions.AddColorPicker({subtab = {"Nameplates"}, id="NP_COLOR_PICKER_RELATIONSHIP_NPC", label="Friendly NPC", default={tint=Component.LookupColor("npc").rgb}});
+	InterfaceOptions.AddColorPicker({subtab = {"Nameplates"}, id="NP_COLOR_PICKER_RELATIONSHIP_SQUAD", label="Squad", default={tint=Component.LookupColor("squad").rgb}});
+	InterfaceOptions.AddColorPicker({subtab = {"Nameplates"}, id="NP_COLOR_PICKER_RELATIONSHIP_FRIEND", label="Friend", default={tint=Component.LookupColor("me").rgb}});
+	InterfaceOptions.AddColorPicker({subtab = {"Nameplates"}, id="NP_COLOR_PICKER_RELATIONSHIP_ARMY", label="Army", default={tint="#FF00FF"}});
+	InterfaceOptions.AddColorPicker({subtab = {"Nameplates"}, id="NP_COLOR_PICKER_RELATIONSHIP_STATION", label="Stations", default={tint=Component.LookupColor("me").rgb}});
+	InterfaceOptions.StopGroup();
+
+	-- Visibility & Loot
+	InterfaceOptions.StartGroup({subtab = {"Nameplates"}, label="Visibility Range"});
+	InterfaceOptions.AddSlider({subtab = {"Nameplates"}, id="NP_INC_VIS_BATTLEFRAME_STATIONS", label="Battleframe Stations", default=100, min=0, inc=10, max=200, suffix="m"})
+	InterfaceOptions.AddSlider({subtab = {"Nameplates"}, id="NP_INC_VIS_VENDORS", label="Vendors", default=100, min=0, inc=10, max=200, suffix="m"})
+	InterfaceOptions.AddSlider({subtab = {"Nameplates"}, id="NP_INC_VIS_GLIDER_PADS", label="Glider Pads", default=100, min=0, inc=10, max=200, suffix="m"})
+	InterfaceOptions.AddSlider({subtab = {"Nameplates"}, id="NP_INC_VIS_ARES_ITEMS", label="ARES Mission Items", default=100, min=0, inc=10, max=200, suffix="m"});
+	InterfaceOptions.AddSlider({subtab = {"Nameplates"}, id="NP_INC_VIS_LOOT", label="Loot", default=200, min=0, inc=10, max=200, suffix="m"})
+	InterfaceOptions.AddSlider({subtab = {"Nameplates"}, id="NP_INC_VIS_POWERUPS", label="Ammo/Health Stations", default=40, min=0, inc=10, max=200, suffix="m"})
+	InterfaceOptions.AddSlider({subtab = {"Nameplates"}, id="NP_INC_VIS_SIN_IMPRINTS", label="SIN Imprints", default=200, min=0, inc=10, max=200, suffix="m"})
+	InterfaceOptions.AddSlider({subtab = {"Nameplates"}, id="NP_INC_VIS_ARCPORT", label="Melding Fragment Arcfolders", default=100, min=0, inc=10, max=200, suffix="m"})
+	InterfaceOptions.AddSlider({subtab = {"Nameplates"}, id="NP_INC_VIS_GARAGE", label="Battleframe Garage", default=150, min=0, inc=10, max=200, suffix="m"})
+	InterfaceOptions.StopGroup();
+
+	InterfaceOptions.StartGroup({subtab = {"Nameplates"}, label="Powerups & Loot"});
+	InterfaceOptions.AddCheckBox({subtab = {"Nameplates"}, id="NP_HIDE_POWERUPS", label="Hide Powerups", default=false, tooltip="Hide nameplates for powerups (Ammo/Health Powerups, Damage Up!, Refresh!, Supercharge!) and Ammo/Health Stations"})
+
+	InterfaceOptions.AddCheckBox({subtab = {"Nameplates"}, id="NP_HIDE_SALVAGE", label="Hide Salvage Loot", default=true, tooltip="Don't show Salvage quality Loot"})
+	InterfaceOptions.AddCheckBox({subtab = {"Nameplates"}, id="NP_HIDE_COMMON", label="Hide Common Loot", default=true, tooltip="Don't show Common quality Loot"})
+	InterfaceOptions.AddCheckBox({subtab = {"Nameplates"}, id="NP_HIDE_UNCOMMON", label="Hide Uncommon Loot", default=false, tooltip="Don't show Uncommon quality Loot"})
+	InterfaceOptions.AddCheckBox({subtab = {"Nameplates"}, id="NP_HIDE_RARE", label="Hide Rare Loot", default=false, tooltip="Don't show Rare quality Loot"})
+	InterfaceOptions.AddCheckBox({subtab = {"Nameplates"}, id="NP_HIDE_EPIC", label="Hide Epic Loot", default=false, tooltip="Don't show Epic quality Loot"})
+	InterfaceOptions.StopGroup();
+
+local NP_IDS = {
+	"ENABLED", "PLATE_STYLE", "PLATE_SCALE", "PLATE_MOVE", "PLATE_ALPHA", "SHADOW_ALPHA",
+	"NUMBERHP", "SHOW_TITLES", "SHOW_ARMYTAG", "INTERESTED_PLAYERS", "INTERESTED_SQUAD",
+	"INTERESTED_VENDORS", "HIDE_FULL_HEALTHBARS", "CORPSE_FADE",
+	"COLOR_SETTINGS_NAME", "COLOR_SETTINGS_HEALTH_BAR",
+	"COLOR_PICKER_RELATIONSHIP_HOSTILE", "COLOR_PICKER_RELATIONSHIP_NEUTRAL", "COLOR_PICKER_RELATIONSHIP_NPC",
+	"COLOR_PICKER_RELATIONSHIP_SQUAD", "COLOR_PICKER_RELATIONSHIP_FRIEND", "COLOR_PICKER_RELATIONSHIP_ARMY",
+	"COLOR_PICKER_RELATIONSHIP_STATION",
+	"INC_VIS_BATTLEFRAME_STATIONS", "INC_VIS_VENDORS", "INC_VIS_GLIDER_PADS", "INC_VIS_ARES_ITEMS",
+	"INC_VIS_LOOT", "INC_VIS_POWERUPS", "INC_VIS_SIN_IMPRINTS", "INC_VIS_ARCPORT", "INC_VIS_GARAGE",
+	"HIDE_POWERUPS", "HIDE_SALVAGE", "HIDE_COMMON", "HIDE_UNCOMMON", "HIDE_RARE", "HIDE_EPIC",
+}
+local NP_Values = {}       -- last value of each nameplate option (without the NP_ prefix)
+local NP_Loaded = false    -- true after all saved options have been sent to us
+
+local function NP_ToBool(v, default)
+	if v == nil then return default end
+	if v == true or v == "true" then return true end
+	if v == false or v == "false" then return false end
+	return default
+end
+
+-- Turns an option value into "type|value" text for the message
+local function NP_Encode(id, v)
+	if type(v) == "table" then
+		-- colour picker: {tint = "RRGGBB", alpha = ...}; may arrive as JSON text
+		return "c|" .. tostring(v.tint or "")
+	end
+	if type(v) == "boolean" then
+		return "b|" .. tostring(v)
+	end
+	if type(v) == "number" then
+		return "n|" .. tostring(v)
+	end
+	if type(v) == "string" and string.sub(id, 1, 13) == "COLOR_PICKER_" then
+		local tint = v
+		if jsontotable ~= nil and string.sub(v, 1, 1) == "{" then
+			local t = jsontotable(v)
+			if type(t) == "table" and t.tint ~= nil then
+				tint = t.tint
+			end
+		end
+		return "c|" .. tostring(tint)
+	end
+	return "s|" .. tostring(v)
+end
+
+local function NP_Send(id)
+	local v = NP_Values[id]
+	if v == nil then
+		return
+	end
+	local msg = id .. "|" .. NP_Encode(id, v)
+	Component.PostMessage("InfobucketPlates:_Liaison", "NP_OPT", msg)
+	Component.PostMessage("infobucketplates:_Liaison", "NP_OPT", msg)
+end
+
+local function NP_SendAll()
+	for _, id in ipairs(NP_IDS) do
+		NP_Send(id)
+	end
+end
+
+-- Grey out nameplate options that do nothing right now (same rules PlayerPlates used)
+local function NP_UpdateAvailability()
+	if InterfaceOptions.DisableOption == nil then
+		return
+	end
+	local enabled = NP_ToBool(NP_Values["ENABLED"], true)
+	local hidePowerups = NP_ToBool(NP_Values["HIDE_POWERUPS"], false)
+	local ids = { "PLATE_STYLE", "PLATE_ALPHA", "SHADOW_ALPHA", "SHOW_TITLES", "INTERESTED_PLAYERS",
+		"INTERESTED_SQUAD", "INTERESTED_VENDORS", "INC_VIS_ARES_ITEMS", "INC_VIS_BATTLEFRAME_STATIONS",
+		"INC_VIS_GLIDER_PADS", "INC_VIS_VENDORS", "INC_VIS_LOOT", "INC_VIS_ARCPORT", "INC_VIS_GARAGE", "HIDE_POWERUPS" }
+	for _, id in ipairs(ids) do
+		InterfaceOptions.DisableOption("NP_" .. id, not enabled)
+	end
+	InterfaceOptions.DisableOption("NP_INC_VIS_POWERUPS", not (enabled and not hidePowerups))
+end
+
+-- Called for every option message. Returns true if it was a nameplate option.
+function NP_HandleOption(id, val)
+	if id == "__LOADED" then
+		NP_Loaded = true
+		NP_SendAll()
+		NP_UpdateAvailability()
+		return false
+	end
+	if type(id) ~= "string" or string.sub(id, 1, 3) ~= "NP_" then
+		return false
+	end
+	local key = string.sub(id, 4)
+	NP_Values[key] = val
+	if NP_Loaded then
+		NP_Send(key)
+	end
+	if key == "ENABLED" or key == "HIDE_POWERUPS" then
+		NP_UpdateAvailability()
+	end
+	return true
+end
+
+-- InfobucketPlates asks for all settings (sent to our Liaison frame)
+require "lib/lib_Liaison"
+Liaison.BindMessage("NP_SYNC", function(data)
+	NP_SendAll()
+end)
