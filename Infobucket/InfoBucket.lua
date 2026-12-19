@@ -5559,8 +5559,13 @@ local function drawChargeNumber(SLOT, abilityId)
 	local state = Player.GetAbilityState(abilityId)
 	local isReady = type(state) == "table" and state.isReady == true
 
-	-- Where the game shows its own long cooldown, sync the running recharge to it.
-	if gameRecharge and d.missing > 0 then
+	-- Where the game shows its own long cooldown, the skill has 0 charges.
+	-- Set the tracker itself to 0 (all charges missing), so after /reloadui
+	-- (when earlier uses were not counted) it does not think charges are left.
+	-- The first charge comes back when the game cooldown ends; the next
+	-- recharges follow one duration apart.
+	if gameRecharge then
+		d.missing = max
 		d.endTime = t + remaining
 		d.duration = total
 	end
