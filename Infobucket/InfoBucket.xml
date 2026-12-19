@@ -91,6 +91,20 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 		<Event name="ON_VEHICLE_INFO_CHANGED"				bind="OnEntityInfoChanged"/>
 		<Event name="ON_CARRYABLE_OBJECT_INFO_CHANGED"		bind="OnEntityInfoChanged"/>
 		<Event name="ON_DUEL_UPDATED"			bind="OnDuelUpdated"/>
+		<!-- InfoBucket Chat (Stage 1) -->
+		<Event name="ON_BEGIN_CHAT"					bind="IBChat_OnBeginChat"/>
+		<Event name="MY_BEGIN_CHAT"					bind="IBChat_OnBeginChat"/>
+		<Event name="ON_CHAT_SCROLL"				bind="IBChat_OnChatScroll"/>
+		<Event name="MY_CHAT_SCROLL"				bind="IBChat_OnChatScroll"/>
+		<Event name="MY_SLASH_HANDLER"				bind="IBChat_OnSlashHandler"/>
+		<Event name="MY_FOSTER_CHAT_TAB"			bind="IBChat_OnFosterRequest"/>
+		<Event name="ON_CHAT_MESSAGE"				bind="IBChat_OnChatMessage"/>
+		<Event name="MY_CHAT_MESSAGE"				bind="IBChat_OnChatMessage"/>
+		<Event name="ON_LOOT_COLLECTED"				bind="IBChat_OnLootCollected"/>
+		<Event name="ON_ENCOUNTER_REWARD"			bind="IBChat_OnEncounterReward"/>
+		<Event name="MY_SYSTEM_MESSAGE"				bind="IBChat_OnSystemMessage"/>
+		<Event name="ON_CHANNEL_JOIN"				bind="IBChat_OnJoinChannel"/>
+		<Event name="ON_CHANNEL_LEAVE"				bind="IBChat_OnLeaveChannel"/>
 	</Events>
 	<Textures>
 		<Texture name="Plate" src="./textures/EntityPlates.dds" premultiplied="true">
@@ -1592,6 +1606,65 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 				</Group>
 			</Children>
 		</FullscreenFrame>
+		<!-- InfoBucket Chat (Stage 1): our chat window, bottom-left, drawn on top of the stock chat (stock depth is -20) -->
+		<HUDFrame name="IBChat" dimensions="left:0; bottom:100%-2; width:520; height:250" depth="-10">
+			<Children>
+				<!-- dark semi-transparent panel -->
+				<StillArt id="IBChatBack" dimensions="dock:fill" style="texture:colors; region:black; tint:#05080C; alpha:0.88; eatsmice:false"/>
+				<!-- top tab bar: "All" tab and a "+" placeholder for Stage 2 -->
+				<Group id="IBChatTabs" dimensions="left:0; right:100%; top:0; height:22">
+					<StillArt dimensions="dock:fill" style="texture:colors; region:black; tint:#101820; alpha:0.9; eatsmice:false"/>
+					<StillArt dimensions="left:2; width:60; top:2; height:18" style="texture:colors; region:white; tint:#2D5F86; alpha:0.9; eatsmice:false"/>
+					<Text dimensions="left:2; width:60; top:2; height:18" style="font:Demi_10; halign:center; valign:center; color:#FFFFFF; drop-shadow:true; eatsmice:false">All</Text>
+					<Text id="IBChatPlus" dimensions="left:66; width:22; top:2; height:18" style="font:Demi_12; halign:center; valign:center; color:#B8B8B8; eatsmice:false">+</Text>
+					<FocusBox dimensions="left:66; width:22; top:2; height:18">
+						<Events>
+							<OnMouseUp bind="IBChat_OnPlusClick"/>
+						</Events>
+					</FocusBox>
+				</Group>
+				<!-- message list (mouse wheel scrolls) -->
+				<Group id="IBChatList" dimensions="left:0; right:100%; top:24; bottom:100%-26" style="clip-children:true">
+					<FocusBox dimensions="dock:fill">
+						<Events>
+							<OnScroll bind="IBChat_OnListScroll"/>
+						</Events>
+					</FocusBox>
+				</Group>
+				<!-- "jump to bottom" button, only shown while scrolled up -->
+				<Group id="IBChatJump" dimensions="right:100%-6; width:110; bottom:100%-28; height:18" style="visible:false">
+					<StillArt dimensions="dock:fill" style="texture:colors; region:white; tint:#2D5F86; alpha:0.9; eatsmice:false"/>
+					<Text dimensions="dock:fill" style="font:Demi_9; halign:center; valign:center; color:#FFFFFF; eatsmice:false">Jump to bottom</Text>
+					<FocusBox dimensions="dock:fill">
+						<Events>
+							<OnMouseUp bind="IBChat_OnJumpClick"/>
+						</Events>
+					</FocusBox>
+				</Group>
+				<!-- input bar -->
+				<Group id="IBChatInputGroup" dimensions="left:2; right:100%-2; bottom:100%-2; height:22">
+					<StillArt dimensions="dock:fill" style="texture:colors; region:black; tint:#18222C; alpha:0.95; eatsmice:false"/>
+					<Text id="IBChatChannel" dimensions="width:220; left:6; height:100%" style="font:Demi_11; halign:left; valign:center; clip:false; wrap:false; eatsmice:false"/>
+					<TextInput id="IBChatInput" dimensions="dock:fill" style="font:Demi_11; valign:center; wrap:false; maxlen:256; texture:colors; region:transparent;">
+						<Events>
+							<OnLostFocus bind="IBChat_OnLostFocus"/>
+							<OnSubmit bind="IBChat_OnSubmit"/>
+							<OnTextChange bind="IBChat_OnTextChange"/>
+							<OnTab bind="IBChat_OnTabKey"/>
+							<OnPrevious bind="IBChat_OnUpArrow"/>
+							<OnNext bind="IBChat_OnDownArrow"/>
+						</Events>
+					</TextInput>
+					<!-- click catcher: opens chat when the input bar is clicked while not typing -->
+					<FocusBox id="IBChatInputClick" dimensions="dock:fill">
+						<Events>
+							<OnMouseUp bind="IBChat_OnInputBarClick"/>
+						</Events>
+					</FocusBox>
+				</Group>
+			</Children>
+			<OnEscape bind="IBChat_OnEscape"/>
+		</HUDFrame>
 	</Frames>
 
 </Component>

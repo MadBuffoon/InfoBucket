@@ -14,6 +14,7 @@ require "lib/lib_math";
 require "lib/lib_PopupWindow";   -- Squads (1.4): the Squad Menu window
 require "lib/lib_MapMarker";    -- Thumper map markers
 require "./InfoBucketPlates";     -- Nameplates (folded in from the InfobucketPlates folder)
+require "./InfoBucketChat";       -- InfoBucket Chat (Stage 1)
 require "lib/lib_UserKeybinds";  -- Squads (1.4): the Squad Menu key
 end
 
@@ -417,6 +418,8 @@ InterfaceOptions.StartGroup({label = "Show / Hide Sections", subtab = {"General"
 		tooltip = "Turns the Deployables section on or off. Same as \"Enable Deployables\" in the Deployables tab."})
 	InterfaceOptions.AddCheckBox({id="GeneralToggleNameplates", label="Show nameplates", default=true, subtab = {"General"},
 		tooltip = "Turns the nameplates on or off. Same as \"Enable Nameplates\" in the Nameplates tab."})
+	InterfaceOptions.AddCheckBox({id="GeneralToggleChat", label="Show chat", default=true, subtab = {"General"},
+		tooltip = "Turns the InfoBucket chat window on or off. When it is off, the stock chat works as usual."})
 InterfaceOptions.StopGroup({subtab = {"General"}})
 end
 --#######################################
@@ -8160,4 +8163,37 @@ end
 function IBPlates_OnCharacterInfoChanged(...)
 	SquadsOnEntityInfoChanged(...)
 	IBPlates_Call(OnEntityInfoChanged, ...)
+end
+
+-- ##########################################################################
+-- InfoBucket Chat (Stage 1): hooks into shared events and the "Show chat" option
+-- ##########################################################################
+do
+	local ChatOldComponentLoad = IBPlates_OnComponentLoad
+	function IBPlates_OnComponentLoad(...)
+		ChatOldComponentLoad(...)
+		IBChat_OnComponentLoad()
+	end
+
+	local ChatOldPlayerReady = IBPlates_OnPlayerReady
+	function IBPlates_OnPlayerReady(...)
+		ChatOldPlayerReady(...)
+		IBChat_OnPlayerReady()
+	end
+
+	local ChatOldHudShow = IBPlates_OnHudShow
+	function IBPlates_OnHudShow(...)
+		ChatOldHudShow(...)
+		IBChat_OnHudShow(...)
+	end
+
+	local ChatOldTeamChanged = OnTeamChanged
+	function OnTeamChanged(...)
+		if ChatOldTeamChanged ~= nil then ChatOldTeamChanged(...) end
+		IBChat_OnTeamChanged()
+	end
+
+	OnMessageOption.GeneralToggleChat = function(message)
+		IBChat_OnOption(message)
+	end
 end
