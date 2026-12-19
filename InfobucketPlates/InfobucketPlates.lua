@@ -4342,20 +4342,23 @@ function DEP_UpdateCircle(PLATE)
 		PLATE.DEP_COLOR = color;
 	end
 	if (PLATE.DEP_STYLE ~= DEP_CircleStyle) then
-		-- both: draining ring inside + full solid ring outside
+		-- both: draining ring outside + full solid ring inside (flipped)
 		-- drain: draining ring + faint dark track
 		-- solid: only the full solid ring (same size as the draining ring)
 		local style = DEP_CircleStyle;
 		if (C.TRACK ~= nil) then
 			C.TRACK:Show(style ~= "solid");
 		end
+		-- solid ring always stays at 100% (inside, around the text)
 		if (C.SOLID ~= nil) then
-			if (style == "solid") then
-				C.SOLID:SetDims("center-x:50%; center-y:50%; width:100%; height:100%;");
-			else
-				C.SOLID:SetDims("center-x:50%; center-y:50%; width:138%; height:138%;");
-			end
+			C.SOLID:SetDims("center-x:50%; center-y:50%; width:100%; height:100%;");
 			C.SOLID:Show(style ~= "drain");
+		end
+		-- draining ring: bigger (outside) in Both, normal size in Draining Ring
+		if (style == "both") then
+			C.RING:SetDims("center-x:50%; center-y:50%; width:138%; height:138%;");
+		else
+			C.RING:SetDims("center-x:50%; center-y:50%; width:100%; height:100%;");
 		end
 		PLATE.DEP_STYLE = style;
 		PLATE.DEP_FRAME = nil;   -- re-apply the draining ring visibility for the new style
@@ -4601,6 +4604,7 @@ PLATE_UpdateVisibility = function(PLATE)
 			Component.GenerateEvent("MY_HIDE_ENTITY_PLATE", {entityId=PLATE.entityId, hide=true});
 		end
 	end
+	FS_UpdatePlateScale(PLATE);
 end
 
 -- After a plate's widgets are (re)built, put the badge back if needed.
@@ -4616,6 +4620,10 @@ end
 -- A recycled plate must not carry the "+" to its next entity.
 local RS_OldRecycleOut = PLATE_RecycleOut;
 PLATE_RecycleOut = function(PLATE)
+	if (PLATE ~= nil and PLATE.FS_FIXED and PLATE.FRAME ~= nil) then
+		PLATE.FRAME:SetScaleRamp(0, 0, 1, 1);
+		PLATE.FS_FIXED = nil;
+	end
 	if (PLATE ~= nil and PLATE.RS_BADGE ~= nil) then
 		PLATE.RS_BADGE:Show(false);
 		PLATE.RS_SHOWN = false;
@@ -4642,5 +4650,29 @@ PP_RefreshPulse = function(...)
 	end
 	for _, PLATE in pairs(w_PLATES) do
 		RS_UpdateBadge(PLATE);
+		FS_UpdatePlateScale(PLATE);
+	end
+end
+
+-- ##########################################################################
+-- Fixed scale for plates that show a deployable timer circle or a Restock "+"
+-- TrackingFrames normally shrink with distance. SetScaleRamp(near, far, scaleAtNear, scaleAtFar)
+-- makes the scale grow with distance (same ramp the stock objective markers use,
+-- commented in stock EntityPlates), which keeps the plate about the same size on
+-- screen. Only plates with a timer circle or Restock "+" get it; other plates keep
+-- the normal scaling. When the circle/badge goes away (or the plate is recycled)
+-- the plate goes back to normal scaling.
+-- ##########################################################################
+function FS_UpdatePlateScale(PLATE)
+	if (PLATE == nil or PLATE.FRAME == nil) then
+		return;
+	end
+	local want = (PLATE.DEP_SHOWN == true) or (PLATE.RS_SHOWN == true);
+	if (want and not PLATE.FS_FIXED) then
+		PLATE.FRAME:SetScaleRamp(1, 1000, 0.1, 100);
+		PLATE.FS_FIXED = true;
+	elseif ((not want) and PLATE.FS_FIXED) then
+		PLATE.FRAME:SetScaleRamp(0, 0, 1, 1);   -- no ramp: normal distance scaling again
+		PLATE.FS_FIXED = nil;
 	end
 end
