@@ -2883,6 +2883,7 @@ function SquadsRefreshAll()
 	SquadsState.MyName = Player.GetInfo()
 	SquadsState.MyId = Player.GetTargetId()
 	SquadsReadSquad()
+	SquadsDropSquadmatesFromNearby()
 	-- forget the menu selection if that person left
 	if SquadsState.Selected ~= nil then
 		local found = false
@@ -3064,9 +3065,80 @@ function SquadsNearbyLevel(info)
 	return "-"
 end
 
+-- Nearby should not list people who are in my squad (they are on the Squad tab).
+-- Current squad members, read straight from the roster: by cleaned lower-case
+-- name and by tostring(entityId). My own name and id are included too.
+local function SquadsSquadLookup()
+	local names, ids = {}, {}
+	if SquadsState.MyName ~= nil then
+		names[SquadsCleanName(SquadsState.MyName)] = true
+	end
+	if SquadsState.MyId ~= nil then
+		ids[tostring(SquadsState.MyId)] = true
+	end
+	if Squad ~= nil and Squad.GetRoster ~= nil then
+		local roster = Squad.GetRoster()
+		if roster ~= nil and roster.members ~= nil then
+			for _, m in ipairs(roster.members) do
+				if m.name ~= nil then
+					names[SquadsCleanName(m.name)] = true
+				end
+				if m.entityId ~= nil then
+					ids[tostring(m.entityId)] = true
+				end
+			end
+		end
+	end
+	return names, ids
+end
+
+-- True if this player (id / name / info) is in my squad right now
+function SquadsIsInMySquad(key, id, name, info)
+	if info ~= nil and (info.squad_member == true or info.squad_leader == true) then
+		return true
+	end
+	local names, ids = SquadsSquadLookup()
+	if id ~= nil and ids[tostring(id)] then
+		return true
+	end
+	if key ~= nil and ids[tostring(key)] then
+		return true
+	end
+	if name ~= nil and names[SquadsCleanName(name)] then
+		return true
+	end
+	if name ~= nil and Squad.GetIndexOf ~= nil and Squad.GetIndexOf(name) ~= nil then
+		return true
+	end
+	return false
+end
+
+-- Removes everyone who is in my squad from the Nearby cache
+-- (for example someone who just accepted an invite).
+function SquadsDropSquadmatesFromNearby()
+	for key, k in pairs(SquadsState.Known) do
+		if SquadsIsInMySquad(key, k.id, k.name, nil) or k.squadMember == true or k.squadLeader == true then
+			SquadsDebug("nearby: removed squad mate " .. key .. " " .. tostring(k.name))
+			SquadsState.Known[key] = nil
+		end
+	end
+	for key, id in pairs(SquadsState.Nearby) do
+		local info = Game.GetTargetInfo(id)
+		local name = (info ~= nil) and info.name or nil
+		if SquadsIsInMySquad(key, id, name, info) then
+			SquadsState.Nearby[key] = nil
+		end
+	end
+end
+
 -- Remembers a player we could read, so they stay listed while the game
 -- stops giving their info (for example while they are not targeted).
+-- Squad mates are never remembered for Nearby.
 function SquadsRemember(key, id, info)   -- global on purpose: SquadsOnLookAt is defined earlier in the file
+	if SquadsIsInMySquad(key, id, info.name, info) then
+		SquadsState.Known[key] = nil
+		return
+	end
 	local k = SquadsState.Known[key]
 	if k == nil then
 		k = { id = id }
@@ -3076,6 +3148,7 @@ function SquadsRemember(key, id, info)   -- global on purpose: SquadsOnLookAt is
 	k.battleframe = info.battleframe
 	k.level = SquadsNearbyLevel(info)
 	k.squadMember = (info.squad_member == true)
+	k.squadLeader = (info.squad_leader == true)
 	k.hostile = (info.hostile == true)
 end
 
@@ -3143,11 +3216,10 @@ function SquadsTrackNearby()
 		elseif k.lastSeen == nil and k.seenTick == nil then
 			SquadsMarkSeen(k)
 		end
-		if SquadsIsSquadmate(k) then
-			-- squadmates are never kept as lost cache
-			if SquadsState.Nearby[key] == nil and at == nil and SquadsState.LookedKey ~= key then
-				SquadsState.Known[key] = nil
-			end
+		if SquadsIsSquadmate(k) or SquadsIsInMySquad(key, id, k.name, nil) then
+			-- squad mates are not shown on Nearby: forget them
+			SquadsState.Known[key] = nil
+			SquadsState.Nearby[key] = nil
 		elseif SquadsSecondsSinceSeen(k, now) > KEEP_SECONDS then
 			SquadsDebug("drop: " .. key .. " " .. tostring(k.name) .. " not seen for " .. KEEP_SECONDS .. "s")
 			SquadsState.Known[key] = nil
@@ -3243,21 +3315,17 @@ function SquadsGetNearbyPlayers()
 			k = nil
 		end
 
+		if k ~= nil and (SquadsIsSquadmate(k) or SquadsIsInMySquad(key, id, k.name, info)) then
+			-- in my squad: not listed on Nearby, and not kept in the cache
+			SquadsState.Known[key] = nil
+			k = nil
+		end
+
 		if k ~= nil then
 			local at = SquadsGetMemberPosition(id)
 			local looked = (SquadsState.LookedKey == key)
-			if SquadsIsSquadmate(k) or (k.name ~= nil and Squad.GetIndexOf(k.name) ~= nil) then
-				-- squadmates: only shown while live / nearby, never as a lost countdown
-				if (at ~= nil) or available or looked then
-					SquadsMarkSeen(k)
-					local d = SquadsDistanceTo(at)
-					if d ~= nil then
-						k.lastDistance = d
-					end
-					AddPlayer(id, k.name, k.battleframe, k.level, true, k.hostile, false, k.lastDistance, nil, k.lastSeen, k.seenTick)
-				end
-			else
-				-- not in squad: live only with a readable position or while looked at;
+			do
+				-- live only with a readable position or while looked at;
 				-- otherwise count down from the last time they were seen
 				if at ~= nil or looked then
 					SquadsMarkSeen(k)
@@ -3285,14 +3353,6 @@ function SquadsGetNearbyPlayers()
 			end
 		end
 		-- info nil and never seen as a player: keep the id and check again later
-	end
-
-	-- squad members are always known from the squad roster, even when not loaded nearby
-	for _, m in ipairs(SquadsState.Members) do
-		if not m.isMe and m.name ~= nil and m.entityId ~= nil and not seen[string.lower(m.name)]
-				and (SquadsState.Nearby[tostring(m.entityId)] ~= nil or SquadsGetMemberPosition(m.entityId) ~= nil) then
-			AddPlayer(m.entityId, m.name, m.battleframe, (m.battleframe ~= nil and m.battleframe ~= "") and tostring(m.battleframe) or "-", true, false, false, nil, nil, now, SquadsMenuTicks)
-		end
 	end
 
 	-- live rows first, then the cached rows; inside each group the most recently seen player on top
