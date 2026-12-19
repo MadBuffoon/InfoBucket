@@ -4658,7 +4658,7 @@ end
 -- in the 3D world, so it gets smaller as you walk away.
 -- ##########################################################################
 local WF_Markers = {};          -- tag -> marker {FRAME, ANCHOR, GROUP, ...}
-local WF_WORLD_SCALE = 0.1;     -- size of the marker in the world (tune if too big/small)
+local WF_WORLD_SCALE = 1;       -- size of the marker (1 = same pixel size as a normal nameplate)
 WF_Remove = nil;
 
 local function WF_Create(tag, entityId)

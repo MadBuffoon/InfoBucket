@@ -503,7 +503,6 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 		</BluePrint>
 		<!-- Standalone 3D world marker for a deployable: timer circle and/or Restock "+" -->
 		<BluePrint name="world_dep_marker" instantiable="true">
-			<Group name="root" dimensions="dock:fill">
 				<Group name="dep_timer" dimensions="center-x:50%; center-y:50%; width:44; height:44" style="visible:false;">
 					<StillArt name="bg" dimensions="dock:fill" style="texture:dep_circle; tint:#000000; alpha:0.7;" />
 					<StillArt name="track" dimensions="dock:fill" style="texture:dep_ring; tint:#000000; alpha:0.25;" />
@@ -517,7 +516,6 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 					<StillArt name="bar_h" dimensions="center-x:50%; center-y:50%; width:58%; height:16%" style="texture:colors; region:white; tint:#FFFFFF;" />
 					<StillArt name="bar_v" dimensions="center-x:50%; center-y:50%; width:16%; height:58%" style="texture:colors; region:white; tint:#FFFFFF;" />
 				</Group>
-			</Group>
 		</BluePrint>
 	</BluePrints>
 	
