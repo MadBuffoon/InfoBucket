@@ -1486,13 +1486,24 @@ function IBChat_OnMenuRename()
 	Component.SetInputMode("cursor")
 	Component.SetTextInput(IBCHAT_RENAME_INPUT)
 	IBCHAT_RENAME_INPUT:SetFocus()
+	-- labels in white, set from Lua so they always show
+	local title = Component.GetWidget("IBChatRenameTitle")
+	if title ~= nil then title:SetText("Rename Tab") title:SetTextColor("#FFFFFF") end
+	local save = Component.GetWidget("IBChatRenameSaveText")
+	if save ~= nil then save:SetText("Save") save:SetTextColor("#FFFFFF") end
+	local cancel = Component.GetWidget("IBChatRenameCancelText")
+	if cancel ~= nil then cancel:SetText("Cancel") cancel:SetTextColor("#FFFFFF") end
 end
 
 local function IBCHAT_CloseRename()
 	IBCHAT_RenameTab = nil
 	IBCHAT_RENAME:Show(false)
+	if IBCHAT_RENAME_INPUT.HasFocus == nil or IBCHAT_RENAME_INPUT:HasFocus() then IBCHAT_RENAME_INPUT:ReleaseFocus() end
 	Component.SetTextInput(nil)
 	Component.SetInputMode("game")
+	-- Enter / Esc that closed the rename box can also fire begin-chat:
+	-- ignore those for a moment, same as after closing chat.
+	IBCHAT_ClosedAt = IBCHAT_Now()
 end
 
 function IBChat_OnRenameSubmit(args)

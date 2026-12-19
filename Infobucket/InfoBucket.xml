@@ -2077,16 +2077,36 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 			<OnEscape bind="IBChat_OnMenuOutside"/>
 		</PanelFrame>
 		<!-- Stage 2: rename tab -->
-		<PanelFrame name="IBChatRename" dimensions="center-x:50%; center-y:40%; width:260; height:64" depth="-40" topmost="true" visible="false">
+		<!-- Stage 2: rename tab popup: title, input, Save / Cancel -->
+		<PanelFrame name="IBChatRename" dimensions="center-x:50%; center-y:40%; width:280; height:112" depth="-40" topmost="true" visible="false">
 			<Children>
 				<StillArt dimensions="dock:fill" style="texture:colors; region:black; tint:#0A0F14; alpha:0.97; eatsmice:false"/>
-				<Text dimensions="left:8; right:100%-8; top:4; height:20" style="font:Demi_10; halign:left; valign:center; color:#B8B8B8; eatsmice:false">Rename Tab (Enter = save, Esc = cancel)</Text>
-				<StillArt dimensions="left:8; right:100%-8; top:30; height:24" style="texture:colors; region:white; tint:#1C2A38; alpha:0.9; eatsmice:false"/>
-				<TextInput id="IBChatRenameInput" dimensions="left:12; right:100%-12; top:30; height:24" class="#TextInput" style="font:Demi_11; valign:center; wrap:false; maxlen:20; texture:colors; region:transparent;">
+				<StillArt dimensions="left:0; right:100%; top:0; height:26" style="texture:colors; region:white; tint:#2D5F86; alpha:0.95; eatsmice:false"/>
+				<Text id="IBChatRenameTitle" dimensions="left:8; right:100%-8; top:0; height:26" style="font:Demi_11; halign:left; valign:center; color:#FFFFFF; drop-shadow:true; eatsmice:false">Rename Tab</Text>
+				<StillArt dimensions="left:8; right:100%-8; top:34; height:26" style="texture:colors; region:white; tint:#1C2A38; alpha:0.95; eatsmice:false"/>
+				<TextInput id="IBChatRenameInput" dimensions="left:12; right:100%-12; top:34; height:26" class="#TextInput" style="font:Demi_11; valign:center; wrap:false; maxlen:20; color:#FFFFFF; texture:colors; region:transparent;">
 					<Events>
 						<OnSubmit bind="IBChat_OnRenameSubmit"/>
 					</Events>
 				</TextInput>
+				<Group id="IBChatRenameSave" dimensions="left:8; width:128; top:72; height:30">
+					<StillArt dimensions="dock:fill" style="texture:colors; region:white; tint:#2D6A3A; alpha:0.95; eatsmice:false"/>
+					<Text id="IBChatRenameSaveText" dimensions="dock:fill" style="font:Demi_11; halign:center; valign:center; color:#FFFFFF; drop-shadow:true; eatsmice:false">Save</Text>
+					<FocusBox dimensions="dock:fill">
+						<Events>
+							<OnMouseUp bind="IBChat_OnRenameSubmit"/>
+						</Events>
+					</FocusBox>
+				</Group>
+				<Group id="IBChatRenameCancel" dimensions="right:100%-8; width:128; top:72; height:30">
+					<StillArt dimensions="dock:fill" style="texture:colors; region:white; tint:#6A2D2D; alpha:0.95; eatsmice:false"/>
+					<Text id="IBChatRenameCancelText" dimensions="dock:fill" style="font:Demi_11; halign:center; valign:center; color:#FFFFFF; drop-shadow:true; eatsmice:false">Cancel</Text>
+					<FocusBox dimensions="dock:fill">
+						<Events>
+							<OnMouseUp bind="IBChat_OnRenameCancel"/>
+						</Events>
+					</FocusBox>
+				</Group>
 			</Children>
 			<OnEscape bind="IBChat_OnRenameCancel"/>
 		</PanelFrame>
