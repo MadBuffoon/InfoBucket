@@ -4668,7 +4668,7 @@ local function WF_Create(tag, entityId)
 	M.FRAME = Component.CreateFrame("TrackingFrame");
 	M.FRAME:SetBounds(-80, -100, 160, 200);
 	M.FRAME:SetScene("world");
-	M.FRAME:SetParam("cullalpha", 0);
+	M.FRAME:SetParam("cullalpha", 1);   -- 1 = fully visible even where the deployable model is in front (0 = hidden behind it)
 	M.ANCHOR = M.FRAME:GetAnchor();
 	local ok = M.ANCHOR:BindToEntity(entityId, "FX_Head", false, true);
 	if (ok) then
