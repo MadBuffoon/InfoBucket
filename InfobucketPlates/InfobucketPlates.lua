@@ -4275,6 +4275,7 @@ local function DEP_GetCircle(PLATE)
 		PLATE.DEP_SHOWN = nil;
 		PLATE.DEP_TEXT = nil;
 		PLATE.DEP_COLOR = nil;
+		PLATE.DEP_FRAME = nil;
 	end
 	return PLATE.DEP_CIRCLE;
 end
@@ -4297,21 +4298,35 @@ function DEP_UpdateCircle(PLATE)
 		return false;
 	end
 	local elapsed = (DEP_NowMs() - t.created) / 1000;
-	local text, color;
+	local text, color, frame;
 	if (t.duration ~= nil and t.duration > 0) then
 		local remaining = math.max(0, t.duration - elapsed);
 		local ratio = remaining / t.duration;
 		text = DEP_FormatCircle(remaining, false);
-		if (ratio > 0.35) then
-			color = "#33DD33";      -- green: more than 35% left
-		elseif (ratio >= 0.15) then
-			color = "#FFD633";      -- yellow: 15% to 35% left
+		-- The ring drains: frame n of chargeCircleSheet shows n% of the circle
+		-- (opposite of the slot 4 charge ring, which fills up).
+		frame = math.floor(ratio * 100 + 0.5);
+		if (frame > 100) then frame = 100; end
+		if (ratio > 0.5) then
+			color = "#33FF33";      -- green: more than 50% left
+		elseif (ratio >= 0.2) then
+			color = "#FFDD00";      -- yellow: 20% to 50% left
 		else
-			color = "#FF3333";      -- red: less than 15% left
+			color = "#FF3333";      -- red: less than 20% left
 		end
 	else
 		text = DEP_FormatCircle(elapsed, true);
 		color = "#80E0FF";          -- light cyan: counting up, no known length
+		frame = 100;                -- full ring
+	end
+	if (PLATE.DEP_FRAME ~= frame) then
+		if (frame < 1) then
+			C.RING:Show(false);     -- empty: only the faint dark track stays
+		else
+			C.RING:SetRegion("c" .. frame);
+			C.RING:Show(true);
+		end
+		PLATE.DEP_FRAME = frame;
 	end
 	if (PLATE.DEP_TEXT ~= text) then
 		C.TEXT:SetText(text);
