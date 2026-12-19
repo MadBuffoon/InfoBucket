@@ -3577,13 +3577,15 @@ function SquadsAnswerInvite()
 			log("[InfoBucket Squads] auto accept skipped: already in a squad")
 			return
 		end
-		-- same call the stock SquadManager uses (MY_SQUAD_HANDLER ignores the name)
-		local ok = Squad.AcceptInvite(name)
-		log("[InfoBucket Squads] auto accept " .. tostring(name) .. ": " .. tostring(ok))
+		-- Let the stock SquadManager accept: it accepts the last invite it showed
+		-- (Squad.AcceptInvite) AND removes its "Squad Invitation" notification.
+		Component.GenerateEvent("MY_SQUAD_HANDLER", { action = "accept" })
+		log("[InfoBucket Squads] auto accept " .. tostring(name) .. " (via stock SquadManager)")
 		SquadsTellUser("Auto-accepted squad invite from " .. tostring(name))
 	else
-		Squad.DeclineInvite(name, "SQUAD_DECLINE_AUTO")
-		log("[InfoBucket Squads] auto decline " .. tostring(name))
+		-- Let the stock SquadManager decline, so it also removes its notification
+		Component.GenerateEvent("MY_SQUAD_HANDLER", { action = "decline" })
+		log("[InfoBucket Squads] auto decline " .. tostring(name) .. " (via stock SquadManager)")
 		SquadsTellUser("Auto-declined squad invite from " .. tostring(name))
 	end
 end
