@@ -910,6 +910,8 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 								</Events>
 							</FocusBox>
 						</Group>
+						<!-- Nearby tab only: how players get on the list -->
+						<Text id="NearbyFootnote" dimensions="left:10; right:100%-10; top:430; height:18" style="font:Demi_9; halign:center; valign:center; clip:true; wrap:false; color:#B8B8B8; drop-shadow:true; visible:false; eatsmice:false"/>
 						<Text id="MenuHint" dimensions="left:10; right:100%-12; top:457; height:18" style="font:Demi_8; halign:right; valign:center; clip:true; wrap:false; color:#B8B8B8; drop-shadow:true; eatsmice:false"/>
 					</Group>
 				</Group>

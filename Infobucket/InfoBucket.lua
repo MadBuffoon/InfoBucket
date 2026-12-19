@@ -3875,6 +3875,10 @@ function SquadsDrawMenu()
 	Component.GetWidget("AutoInviteHint"):Show(onSquad)
 	Component.GetWidget("BtnInviteFriends"):Show(onSquad)
 	Component.GetWidget("BtnInviteOthers"):Show(onSquad)
+	-- Nearby tab only: footnote under the list
+	local note = Component.GetWidget("NearbyFootnote")
+	note:SetText("Note: Look at a player once to add them to the list (held for 60s).")
+	note:Show(not onSquad)
 	if onSquad then
 		SquadsDrawSquadTab()
 	else
