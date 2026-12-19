@@ -4353,7 +4353,7 @@ function DEP_UpdateCircle(PLATE)
 			if (style == "solid") then
 				C.SOLID:SetDims("center-x:50%; center-y:50%; width:100%; height:100%;");
 			else
-				C.SOLID:SetDims("center-x:50%; center-y:50%; width:118%; height:118%;");
+				C.SOLID:SetDims("center-x:50%; center-y:50%; width:138%; height:138%;");
 			end
 			C.SOLID:Show(style ~= "drain");
 		end
@@ -4572,7 +4572,7 @@ function RS_UpdateBadge(PLATE)
 	if (PLATE.RS_POS ~= pos) then
 		if (aboveTimer) then
 			-- timer circle: bottom +31, 44 tall (outer ring up to ~+79); badge 32 tall on top of it
-			B:SetDims("center-x:50%; bottom:100%+82; width:32; height:32;");
+			B:SetDims("center-x:50%; bottom:100%+87; width:32; height:32;");
 		else
 			B:SetDims("center-x:50%; bottom:100%+31; width:32; height:32;");
 		end
