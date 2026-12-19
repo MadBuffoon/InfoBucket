@@ -445,6 +445,7 @@ local function IBCHAT_OpenNow()
 		if serial == IBCHAT_OpenSerial then IBCHAT_SubmitArmed = true end
 	end, nil, 0.3)
 	IBCHAT_INPUTGROUP:Show(true)
+	IBCHAT_INPUT:Show(true)   -- text box only exists on screen while typing
 	IBCHAT_HistIdx = 0
 	IBCHAT_UpdateChannelTag()
 	IBCHAT_SetInputText(IBCHAT_PendingText or "")
@@ -492,6 +493,7 @@ function IBChat_CloseInput(fromEscape)
 	IBCHAT_SetInputText("")
 	if IBCHAT_INPUT.HasFocus == nil or IBCHAT_INPUT:HasFocus() then IBCHAT_INPUT:ReleaseFocus() end
 	Component.SetTextInput(nil)
+	IBCHAT_INPUT:Show(false)   -- hide again so it cannot take focus by itself
 	-- always release InfoBucket's own cursor lock (same as stock LeaveChatMode)
 	Component.SetInputMode(nil)
 	-- the window stays clickable so the input bar and mouse wheel work
@@ -658,8 +660,33 @@ function IBChat_OnEscape()
 	end
 end
 
+-- Click on the input bar while the text box is hidden: open our input.
+function IBChat_OnInputBarClick()
+	if IBCHAT_Typing or not IBCHAT_ShouldShow() then return end
+	IBCHAT_PendingText = ""
+	IBCHAT_OpenNow()
+end
+
+-- Give the mouse back after switching Stock on/off, unless we are typing or a
+-- text box (Rename / Copy Name) is open.
+local function IBCHAT_ReleaseAfterStockToggle()
+	if IBCHAT_Typing then return end
+	if IBCHAT_TextBoxOpen ~= nil and IBCHAT_TextBoxOpen() then return end
+	if IBCHAT_INPUT.HasFocus == nil or IBCHAT_INPUT:HasFocus() then IBCHAT_INPUT:ReleaseFocus() end
+	Component.SetTextInput(nil)
+	IBCHAT_INPUT:Show(false)
+	Component.SetInputMode(nil)
+end
+
 function IBChat_OnGotFocus()
 	IBCHAT_Log("input got focus, typing=" .. tostring(IBCHAT_Typing))
+	-- The text box is hidden while idle. If it still gets focus then, it was
+	-- not the player: give the focus and the mouse back.
+	if not IBCHAT_Typing and IBCHAT_INPUT.IsShown ~= nil and not IBCHAT_INPUT:IsShown() then
+		IBCHAT_Log("got focus while hidden, ignored")
+		IBCHAT_INPUT:ReleaseFocus()
+		return
+	end
 	-- After Esc the game can give our input focus again for a moment.
 	-- Do not start typing again for that same opening.
 	if not IBCHAT_Typing and IBCHAT_ClosedSerial >= 0 and IBCHAT_ClosedSerial + 1 == IBCHAT_OpenSerial then
@@ -1041,6 +1068,7 @@ local function IBCHAT_SetShowStock(on, quiet)
 	IBCHAT_ShowStock = on and true or false
 	Component.SaveSetting("IBChatShowStock", IBCHAT_ShowStock and "1" or "0")
 	IBCHAT_ApplyStockMode()
+	IBCHAT_ReleaseAfterStockToggle()
 	if not quiet then
 		if IBCHAT_ShowStock then
 			IBCHAT_System("Base game chat window is ON (compare mode). Type /ibchat stock to hide it.")
@@ -1118,6 +1146,7 @@ function IBChat_OnComponentLoad()
 
 	InterfaceOptions.AddMovableFrame({ frame = IBCHAT_FRAME, label = "InfoBucket Chat", scalable = true })
 	IBCHAT_INPUTGROUP:Show(true)
+	IBCHAT_INPUT:Show(false)
 	IBCHAT_JUMP:Show(false)
 	-- make sure the tab labels are set (same text as in the XML)
 	local tabAll = Component.GetWidget("IBChatTabAll")
