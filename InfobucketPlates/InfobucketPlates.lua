@@ -4775,6 +4775,36 @@ function WF_HealthPct(M)
 	return 1;
 end
 
+-- Debug: log the raw health values behind the inner Health ring.
+-- Once per deployable, and again only when the raw values change (no spam).
+local IB_DEP_HP_Last = {};
+local function IB_DEP_HP_Dump(v)
+	if (v == nil) then return "nil"; end
+	if (type(v) ~= "table") then return tostring(v) .. " (" .. type(v) .. ")"; end
+	local parts = {};
+	for k, val in pairs(v) do
+		parts[#parts + 1] = tostring(k) .. "=" .. tostring(val) .. " (" .. type(val) .. ")";
+	end
+	table.sort(parts);
+	if (#parts == 0) then return "{}"; end
+	return "{" .. table.concat(parts, ", ") .. "}";
+end
+local function IB_DEP_HP_Log(M, id, live, pct, frame)
+	if (log == nil) then return end
+	local PLATE = w_PLATES[M.tag];
+	local saved = nil;
+	if (PLATE ~= nil) then saved = PLATE.vitals; end
+	local key = tostring(M.tag);
+	local sig = IB_DEP_HP_Dump(live) .. " / " .. IB_DEP_HP_Dump(saved) .. " / " .. tostring(pct) .. " / " .. tostring(frame);
+	if (IB_DEP_HP_Last[key] == sig) then return end
+	IB_DEP_HP_Last[key] = sig;
+	log("[IB_DEP_HP] id=" .. tostring(id) .. " type=" .. type(id) .. " tag=" .. key
+		.. " | GetTargetVitals=" .. IB_DEP_HP_Dump(live)
+		.. " | PLATE.vitals=" .. IB_DEP_HP_Dump(saved)
+		.. " | pct=" .. tostring(pct) .. " frame=" .. tostring(frame)
+		.. " style=" .. tostring(DEP_CircleStyle));
+end
+
 function WF_DrawHealth(M)
 	-- Use the inner "solid" ring widget: it is the ring that was visible in Both mode before.
 	-- The separate "health" widget never showed up in game, so it stays hidden.
@@ -4809,6 +4839,12 @@ function WF_DrawHealth(M)
 		H:SetParam("tint", color);
 		M.HP_COLOR = color;
 	end
+	local dbgId = M.entityId;
+	local dbgPlate = w_PLATES[M.tag];
+	if (dbgPlate ~= nil and dbgPlate.entityId ~= nil) then dbgId = dbgPlate.entityId; end
+	local dbgLive = nil;
+	if (dbgId ~= nil and Game.GetTargetVitals ~= nil) then dbgLive = Game.GetTargetVitals(dbgId); end
+	IB_DEP_HP_Log(M, dbgId, dbgLive, pct, frame);
 end
 
 local function WF_DrawCircle(M, t)
