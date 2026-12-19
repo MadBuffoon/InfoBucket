@@ -1733,6 +1733,23 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 					     are above the strip and clipped away. The base game handles all typing. -->
 					<Group id="IBChatInputHost" dimensions="dock:fill" style="clip:true"/>
 				</Group>
+				<!-- resize wedge: triangle in the lower-right corner, shown only while the mouse cursor is visible -->
+				<Group id="IBChatWedge_main" dimensions="right:100%; width:18; bottom:100%; height:18" style="visible:false">
+					<StillArt id="IBChatWedgeBar_main_0" dimensions="right:100%; width:3; bottom:100%-15; height:3" style="texture:colors; region:white; tint:#DCEEFF; alpha:0.95; eatsmice:false"/>
+					<StillArt id="IBChatWedgeBar_main_1" dimensions="right:100%; width:6; bottom:100%-12; height:3" style="texture:colors; region:white; tint:#6FA8DC; alpha:0.95; eatsmice:false"/>
+					<StillArt id="IBChatWedgeBar_main_2" dimensions="right:100%; width:9; bottom:100%-9; height:3" style="texture:colors; region:white; tint:#DCEEFF; alpha:0.95; eatsmice:false"/>
+					<StillArt id="IBChatWedgeBar_main_3" dimensions="right:100%; width:12; bottom:100%-6; height:3" style="texture:colors; region:white; tint:#6FA8DC; alpha:0.95; eatsmice:false"/>
+					<StillArt id="IBChatWedgeBar_main_4" dimensions="right:100%; width:15; bottom:100%-3; height:3" style="texture:colors; region:white; tint:#DCEEFF; alpha:0.95; eatsmice:false"/>
+					<StillArt id="IBChatWedgeBar_main_5" dimensions="right:100%; width:18; bottom:100%-0; height:3" style="texture:colors; region:white; tint:#6FA8DC; alpha:0.95; eatsmice:false"/>
+					<FocusBox tag="main" dimensions="dock:fill">
+						<Events>
+							<OnMouseDown bind="IBChat_OnResizeDown"/>
+							<OnMouseUp bind="IBChat_OnDragUp"/>
+							<OnMouseEnter bind="IBChat_OnWedgeEnter"/>
+							<OnMouseLeave bind="IBChat_OnWedgeLeave"/>
+						</Events>
+					</FocusBox>
+				</Group>
 			</Children>
 			<!-- Stock chat is moved ("fostered") into this hidden group, far off the screen,
 			     so its input box and messages cannot cover ours. The stock chat keeps working. -->
@@ -1769,6 +1786,23 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 						</Events>
 					</FocusBox>
 				</Group>
+				<!-- resize wedge: triangle in the lower-right corner, shown only while the mouse cursor is visible -->
+				<Group id="IBChatWedge_float1" dimensions="right:100%; width:18; bottom:100%; height:18" style="visible:false">
+					<StillArt id="IBChatWedgeBar_float1_0" dimensions="right:100%; width:3; bottom:100%-15; height:3" style="texture:colors; region:white; tint:#DCEEFF; alpha:0.95; eatsmice:false"/>
+					<StillArt id="IBChatWedgeBar_float1_1" dimensions="right:100%; width:6; bottom:100%-12; height:3" style="texture:colors; region:white; tint:#6FA8DC; alpha:0.95; eatsmice:false"/>
+					<StillArt id="IBChatWedgeBar_float1_2" dimensions="right:100%; width:9; bottom:100%-9; height:3" style="texture:colors; region:white; tint:#DCEEFF; alpha:0.95; eatsmice:false"/>
+					<StillArt id="IBChatWedgeBar_float1_3" dimensions="right:100%; width:12; bottom:100%-6; height:3" style="texture:colors; region:white; tint:#6FA8DC; alpha:0.95; eatsmice:false"/>
+					<StillArt id="IBChatWedgeBar_float1_4" dimensions="right:100%; width:15; bottom:100%-3; height:3" style="texture:colors; region:white; tint:#DCEEFF; alpha:0.95; eatsmice:false"/>
+					<StillArt id="IBChatWedgeBar_float1_5" dimensions="right:100%; width:18; bottom:100%-0; height:3" style="texture:colors; region:white; tint:#6FA8DC; alpha:0.95; eatsmice:false"/>
+					<FocusBox tag="float1" dimensions="dock:fill">
+						<Events>
+							<OnMouseDown bind="IBChat_OnResizeDown"/>
+							<OnMouseUp bind="IBChat_OnDragUp"/>
+							<OnMouseEnter bind="IBChat_OnWedgeEnter"/>
+							<OnMouseLeave bind="IBChat_OnWedgeLeave"/>
+						</Events>
+					</FocusBox>
+				</Group>
 			</Children>
 		</PanelFrame>
 		<!-- Stage 2: undocked chat tab window 2 -->
@@ -1799,6 +1833,23 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 					<FocusBox tag="2" dimensions="dock:fill">
 						<Events>
 							<OnMouseUp bind="IBChat_OnFloatJumpClick"/>
+						</Events>
+					</FocusBox>
+				</Group>
+				<!-- resize wedge: triangle in the lower-right corner, shown only while the mouse cursor is visible -->
+				<Group id="IBChatWedge_float2" dimensions="right:100%; width:18; bottom:100%; height:18" style="visible:false">
+					<StillArt id="IBChatWedgeBar_float2_0" dimensions="right:100%; width:3; bottom:100%-15; height:3" style="texture:colors; region:white; tint:#DCEEFF; alpha:0.95; eatsmice:false"/>
+					<StillArt id="IBChatWedgeBar_float2_1" dimensions="right:100%; width:6; bottom:100%-12; height:3" style="texture:colors; region:white; tint:#6FA8DC; alpha:0.95; eatsmice:false"/>
+					<StillArt id="IBChatWedgeBar_float2_2" dimensions="right:100%; width:9; bottom:100%-9; height:3" style="texture:colors; region:white; tint:#DCEEFF; alpha:0.95; eatsmice:false"/>
+					<StillArt id="IBChatWedgeBar_float2_3" dimensions="right:100%; width:12; bottom:100%-6; height:3" style="texture:colors; region:white; tint:#6FA8DC; alpha:0.95; eatsmice:false"/>
+					<StillArt id="IBChatWedgeBar_float2_4" dimensions="right:100%; width:15; bottom:100%-3; height:3" style="texture:colors; region:white; tint:#DCEEFF; alpha:0.95; eatsmice:false"/>
+					<StillArt id="IBChatWedgeBar_float2_5" dimensions="right:100%; width:18; bottom:100%-0; height:3" style="texture:colors; region:white; tint:#6FA8DC; alpha:0.95; eatsmice:false"/>
+					<FocusBox tag="float2" dimensions="dock:fill">
+						<Events>
+							<OnMouseDown bind="IBChat_OnResizeDown"/>
+							<OnMouseUp bind="IBChat_OnDragUp"/>
+							<OnMouseEnter bind="IBChat_OnWedgeEnter"/>
+							<OnMouseLeave bind="IBChat_OnWedgeLeave"/>
 						</Events>
 					</FocusBox>
 				</Group>
@@ -1835,6 +1886,23 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 						</Events>
 					</FocusBox>
 				</Group>
+				<!-- resize wedge: triangle in the lower-right corner, shown only while the mouse cursor is visible -->
+				<Group id="IBChatWedge_float3" dimensions="right:100%; width:18; bottom:100%; height:18" style="visible:false">
+					<StillArt id="IBChatWedgeBar_float3_0" dimensions="right:100%; width:3; bottom:100%-15; height:3" style="texture:colors; region:white; tint:#DCEEFF; alpha:0.95; eatsmice:false"/>
+					<StillArt id="IBChatWedgeBar_float3_1" dimensions="right:100%; width:6; bottom:100%-12; height:3" style="texture:colors; region:white; tint:#6FA8DC; alpha:0.95; eatsmice:false"/>
+					<StillArt id="IBChatWedgeBar_float3_2" dimensions="right:100%; width:9; bottom:100%-9; height:3" style="texture:colors; region:white; tint:#DCEEFF; alpha:0.95; eatsmice:false"/>
+					<StillArt id="IBChatWedgeBar_float3_3" dimensions="right:100%; width:12; bottom:100%-6; height:3" style="texture:colors; region:white; tint:#6FA8DC; alpha:0.95; eatsmice:false"/>
+					<StillArt id="IBChatWedgeBar_float3_4" dimensions="right:100%; width:15; bottom:100%-3; height:3" style="texture:colors; region:white; tint:#DCEEFF; alpha:0.95; eatsmice:false"/>
+					<StillArt id="IBChatWedgeBar_float3_5" dimensions="right:100%; width:18; bottom:100%-0; height:3" style="texture:colors; region:white; tint:#6FA8DC; alpha:0.95; eatsmice:false"/>
+					<FocusBox tag="float3" dimensions="dock:fill">
+						<Events>
+							<OnMouseDown bind="IBChat_OnResizeDown"/>
+							<OnMouseUp bind="IBChat_OnDragUp"/>
+							<OnMouseEnter bind="IBChat_OnWedgeEnter"/>
+							<OnMouseLeave bind="IBChat_OnWedgeLeave"/>
+						</Events>
+					</FocusBox>
+				</Group>
 			</Children>
 		</PanelFrame>
 		<!-- Stage 2: undocked chat tab window 4 -->
@@ -1865,6 +1933,23 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 					<FocusBox tag="4" dimensions="dock:fill">
 						<Events>
 							<OnMouseUp bind="IBChat_OnFloatJumpClick"/>
+						</Events>
+					</FocusBox>
+				</Group>
+				<!-- resize wedge: triangle in the lower-right corner, shown only while the mouse cursor is visible -->
+				<Group id="IBChatWedge_float4" dimensions="right:100%; width:18; bottom:100%; height:18" style="visible:false">
+					<StillArt id="IBChatWedgeBar_float4_0" dimensions="right:100%; width:3; bottom:100%-15; height:3" style="texture:colors; region:white; tint:#DCEEFF; alpha:0.95; eatsmice:false"/>
+					<StillArt id="IBChatWedgeBar_float4_1" dimensions="right:100%; width:6; bottom:100%-12; height:3" style="texture:colors; region:white; tint:#6FA8DC; alpha:0.95; eatsmice:false"/>
+					<StillArt id="IBChatWedgeBar_float4_2" dimensions="right:100%; width:9; bottom:100%-9; height:3" style="texture:colors; region:white; tint:#DCEEFF; alpha:0.95; eatsmice:false"/>
+					<StillArt id="IBChatWedgeBar_float4_3" dimensions="right:100%; width:12; bottom:100%-6; height:3" style="texture:colors; region:white; tint:#6FA8DC; alpha:0.95; eatsmice:false"/>
+					<StillArt id="IBChatWedgeBar_float4_4" dimensions="right:100%; width:15; bottom:100%-3; height:3" style="texture:colors; region:white; tint:#DCEEFF; alpha:0.95; eatsmice:false"/>
+					<StillArt id="IBChatWedgeBar_float4_5" dimensions="right:100%; width:18; bottom:100%-0; height:3" style="texture:colors; region:white; tint:#6FA8DC; alpha:0.95; eatsmice:false"/>
+					<FocusBox tag="float4" dimensions="dock:fill">
+						<Events>
+							<OnMouseDown bind="IBChat_OnResizeDown"/>
+							<OnMouseUp bind="IBChat_OnDragUp"/>
+							<OnMouseEnter bind="IBChat_OnWedgeEnter"/>
+							<OnMouseLeave bind="IBChat_OnWedgeLeave"/>
 						</Events>
 					</FocusBox>
 				</Group>
@@ -2138,86 +2223,6 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 		<PanelFrame name="IBChatStockHolderFrame" dimensions="left:-5000; top:-5000; width:400; height:225" depth="-19" permanent="true" noclick="true" nofocus="true">
 			<Children>
 				<Group id="IBChatStockHolder" dimensions="dock:fill"/>
-			</Children>
-		</PanelFrame>
-		<!-- InfoBucket Chat resize wedge: its own small frame so it always draws on top
-		     of the chat window (the base game chat inside the input strip can cover
-		     widgets inside the window). Placed by Lua at the window's lower-right corner. -->
-		<PanelFrame name="IBChatWedgeMain" dimensions="left:-500; top:-500; width:18; height:18" depth="-35" topmost="true" permanent="true" visible="false">
-			<Children>
-				<StillArt id="IBChatWedgeMainArt" dimensions="dock:fill" style="texture:IBChatWedge; eatsmice:false"/>
-				<FocusBox tag="main" dimensions="dock:fill">
-					<Events>
-						<OnMouseDown bind="IBChat_OnResizeDown"/>
-						<OnMouseUp bind="IBChat_OnDragUp"/>
-						<OnMouseEnter bind="IBChat_OnWedgeEnter"/>
-						<OnMouseLeave bind="IBChat_OnWedgeLeave"/>
-					</Events>
-				</FocusBox>
-			</Children>
-		</PanelFrame>
-		<!-- InfoBucket Chat resize wedge: its own small frame so it always draws on top
-		     of the chat window (the base game chat inside the input strip can cover
-		     widgets inside the window). Placed by Lua at the window's lower-right corner. -->
-		<PanelFrame name="IBChatWedgeFloat1" dimensions="left:-500; top:-500; width:18; height:18" depth="-35" topmost="true" permanent="true" visible="false">
-			<Children>
-				<StillArt id="IBChatWedgeFloat1Art" dimensions="dock:fill" style="texture:IBChatWedge; eatsmice:false"/>
-				<FocusBox tag="float1" dimensions="dock:fill">
-					<Events>
-						<OnMouseDown bind="IBChat_OnResizeDown"/>
-						<OnMouseUp bind="IBChat_OnDragUp"/>
-						<OnMouseEnter bind="IBChat_OnWedgeEnter"/>
-						<OnMouseLeave bind="IBChat_OnWedgeLeave"/>
-					</Events>
-				</FocusBox>
-			</Children>
-		</PanelFrame>
-		<!-- InfoBucket Chat resize wedge: its own small frame so it always draws on top
-		     of the chat window (the base game chat inside the input strip can cover
-		     widgets inside the window). Placed by Lua at the window's lower-right corner. -->
-		<PanelFrame name="IBChatWedgeFloat2" dimensions="left:-500; top:-500; width:18; height:18" depth="-35" topmost="true" permanent="true" visible="false">
-			<Children>
-				<StillArt id="IBChatWedgeFloat2Art" dimensions="dock:fill" style="texture:IBChatWedge; eatsmice:false"/>
-				<FocusBox tag="float2" dimensions="dock:fill">
-					<Events>
-						<OnMouseDown bind="IBChat_OnResizeDown"/>
-						<OnMouseUp bind="IBChat_OnDragUp"/>
-						<OnMouseEnter bind="IBChat_OnWedgeEnter"/>
-						<OnMouseLeave bind="IBChat_OnWedgeLeave"/>
-					</Events>
-				</FocusBox>
-			</Children>
-		</PanelFrame>
-		<!-- InfoBucket Chat resize wedge: its own small frame so it always draws on top
-		     of the chat window (the base game chat inside the input strip can cover
-		     widgets inside the window). Placed by Lua at the window's lower-right corner. -->
-		<PanelFrame name="IBChatWedgeFloat3" dimensions="left:-500; top:-500; width:18; height:18" depth="-35" topmost="true" permanent="true" visible="false">
-			<Children>
-				<StillArt id="IBChatWedgeFloat3Art" dimensions="dock:fill" style="texture:IBChatWedge; eatsmice:false"/>
-				<FocusBox tag="float3" dimensions="dock:fill">
-					<Events>
-						<OnMouseDown bind="IBChat_OnResizeDown"/>
-						<OnMouseUp bind="IBChat_OnDragUp"/>
-						<OnMouseEnter bind="IBChat_OnWedgeEnter"/>
-						<OnMouseLeave bind="IBChat_OnWedgeLeave"/>
-					</Events>
-				</FocusBox>
-			</Children>
-		</PanelFrame>
-		<!-- InfoBucket Chat resize wedge: its own small frame so it always draws on top
-		     of the chat window (the base game chat inside the input strip can cover
-		     widgets inside the window). Placed by Lua at the window's lower-right corner. -->
-		<PanelFrame name="IBChatWedgeFloat4" dimensions="left:-500; top:-500; width:18; height:18" depth="-35" topmost="true" permanent="true" visible="false">
-			<Children>
-				<StillArt id="IBChatWedgeFloat4Art" dimensions="dock:fill" style="texture:IBChatWedge; eatsmice:false"/>
-				<FocusBox tag="float4" dimensions="dock:fill">
-					<Events>
-						<OnMouseDown bind="IBChat_OnResizeDown"/>
-						<OnMouseUp bind="IBChat_OnDragUp"/>
-						<OnMouseEnter bind="IBChat_OnWedgeEnter"/>
-						<OnMouseLeave bind="IBChat_OnWedgeLeave"/>
-					</Events>
-				</FocusBox>
 			</Children>
 		</PanelFrame>
 	</Frames>

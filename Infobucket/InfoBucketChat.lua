@@ -870,6 +870,12 @@ IBCHAT_ParkStockChat = function ()
 		foster = IBCHAT_GetHolderPath(),
 		fosterheight = h,
 	})
+	-- the base game chat was just added to our input strip: put the resize
+	-- wedges back on top of it
+	if IBCHAT_RaiseWedges ~= nil then
+		callback(IBCHAT_RaiseWedges, nil, 0.1)
+		callback(IBCHAT_RaiseWedges, nil, 1.2)
+	end
 end
 
 -- Retry after load: only if the stock chat was given back in the meantime.
@@ -1739,7 +1745,7 @@ local function IBCHAT_Cursor()
 	return x, y
 end
 
-local function IBCHAT_CursorVisible()
+local function IBCHAT_CursorIsVisible()
 	return Component.GetInputMode ~= nil and Component.GetInputMode() == "cursor"
 end
 
@@ -1815,17 +1821,16 @@ local function IBCHAT_RestoreAllGeom()
 end
 
 -- ---------- resize wedges ----------
--- Each wedge is its own small frame placed at the lower-right corner of its
--- window, so it is never covered by the base game chat inside the window.
-local IBCHAT_WEDGE = 18
+-- The wedge is a Group inside each chat window, anchored to the window's
+-- lower-right corner (right:100%; bottom:100%), so it needs no position maths.
+-- It is the last child of the window. The base game chat is moved into the
+-- input strip after we load, and widgets added later can draw on top, so the
+-- wedge is moved to the end again (removed and created again) after that.
 local IBCHAT_WedgeTimer = nil
-local IBCHAT_WedgeHover = {}
+local IBCHAT_WedgeLastState = nil
 
-local function IBCHAT_WedgeFrame(key)
-	if key == "main" then return Component.GetFrame("IBChatWedgeMain") end
-	local n = string.match(key or "", "^float(%d)$")
-	if n ~= nil then return Component.GetFrame("IBChatWedgeFloat" .. n) end
-	return nil
+local function IBCHAT_WedgeGroup(key)
+	return Component.GetWidget("IBChatWedge_" .. key)
 end
 
 local function IBCHAT_WindowShown(key)
@@ -1834,38 +1839,81 @@ local function IBCHAT_WindowShown(key)
 		local n = tonumber(string.match(key, "^float(%d)$"))
 		if n == nil or IBCHAT_Floats[n] == nil or IBCHAT_Floats[n].tab == nil then return false end
 	end
-	local frame = IBCHAT_FrameForKey(key)
-	if frame == nil then return false end
-	if frame.IsVisible ~= nil then return frame:IsVisible() end
-	return true
+	return IBCHAT_FrameForKey(key) ~= nil
+end
+
+-- Cursor visible: same check the header drag uses (it works in game).
+-- Also true while the base game chat input is open, which uses cursor mode.
+local function IBCHAT_CursorIsVisible()
+	if Component.GetInputMode == nil then return false end
+	local m = Component.GetInputMode()
+	return m == "cursor"
 end
 
 local IBCHAT_UpdateWedges
 IBCHAT_UpdateWedges = function ()
 	if not IBCHAT_Loaded then return end
-	local vis = IBCHAT_CursorVisible()
+	local vis = IBCHAT_CursorIsVisible()
 	local keys = { "main", "float1", "float2", "float3", "float4" }
+	local shownMain = false
 	for _, key in ipairs(keys) do
-		local wedge = IBCHAT_WedgeFrame(key)
-		local win = IBCHAT_FrameForKey(key)
-		if wedge ~= nil and win ~= nil then
-			if vis and IBCHAT_WindowShown(key) then
-				local x, y, w, h = IBCHAT_FrameRect(win)
-				if x ~= nil then
-					wedge:SetDims(string.format("left:%d; top:%d; width:%d; height:%d",
-						math.floor(x + w - IBCHAT_WEDGE + 0.5), math.floor(y + h - IBCHAT_WEDGE + 0.5), IBCHAT_WEDGE, IBCHAT_WEDGE))
-				end
-				wedge:Show(true)
-			else
-				wedge:Show(false)
-			end
+		local wedge = IBCHAT_WedgeGroup(key)
+		if wedge ~= nil then
+			local show = vis and IBCHAT_WindowShown(key)
+			wedge:Show(show and true or false)
+			if key == "main" then shownMain = show and true or false end
 		end
+	end
+	-- one quiet log line only when the state changes
+	local mode = Component.GetInputMode ~= nil and tostring(Component.GetInputMode()) or "n/a"
+	local state = mode .. "/" .. tostring(vis) .. "/" .. tostring(shownMain)
+	if state ~= IBCHAT_WedgeLastState then
+		IBCHAT_WedgeLastState = state
+		local x, y, w, h = IBCHAT_FrameRect(IBCHAT_FRAME)
+		log("[IBChat] wedges: inputMode=" .. mode .. " cursor=" .. tostring(vis)
+			.. " mainShown=" .. tostring(shownMain)
+			.. " main=" .. tostring(x) .. "," .. tostring(y) .. "," .. tostring(w) .. "," .. tostring(h)
+			.. " wedgeWidget=" .. tostring(IBCHAT_WedgeGroup("main") ~= nil))
 	end
 end
 
 local function IBCHAT_WedgeTick()
 	IBCHAT_UpdateWedges()
 	IBCHAT_WedgeTimer:Schedule(0.1)
+end
+
+-- Build the wedge XML (same as in InfoBucket.xml) so it can be created again
+-- as the last child of its window, on top of the base game chat.
+local function IBCHAT_WedgeXml(key)
+	local xml = "<Group id='IBChatWedge_" .. key .. "' dimensions='right:100%; width:18; bottom:100%; height:18' style='visible:false'>"
+	for i = 0, 5 do
+		local w = 3 * (i + 1)
+		local bottom = 3 * (5 - i)
+		local col = (i % 2 == 0) and "#DCEEFF" or "#6FA8DC"
+		xml = xml .. "<StillArt id='IBChatWedgeBar_" .. key .. "_" .. i .. "' dimensions='right:100%; width:" .. w .. "; bottom:100%-" .. bottom .. "; height:3' style='texture:colors; region:white; tint:" .. col .. "; alpha:0.95; eatsmice:false'/>"
+	end
+	xml = xml .. "<FocusBox tag='" .. key .. "' dimensions='dock:fill'><Events>"
+		.. "<OnMouseDown bind='IBChat_OnResizeDown'/>"
+		.. "<OnMouseUp bind='IBChat_OnDragUp'/>"
+		.. "<OnMouseEnter bind='IBChat_OnWedgeEnter'/>"
+		.. "<OnMouseLeave bind='IBChat_OnWedgeLeave'/>"
+		.. "</Events></FocusBox></Group>"
+	return xml
+end
+
+-- Remove the wedge and create it again, so it becomes the last child (on top).
+function IBCHAT_RaiseWedges()
+	if not IBCHAT_Loaded then return end
+	local keys = { "main", "float1", "float2", "float3", "float4" }
+	for _, key in ipairs(keys) do
+		local frame = IBCHAT_FrameForKey(key)
+		local old = IBCHAT_WedgeGroup(key)
+		if frame ~= nil then
+			if old ~= nil then Component.RemoveWidget(old) end
+			Component.CreateWidget(IBCHAT_WedgeXml(key), frame)
+		end
+	end
+	IBCHAT_UpdateWedges()
 end
 
 -- ---------- drag state ----------
@@ -1921,7 +1969,7 @@ local function IBCHAT_DragKey(args)
 end
 
 function IBChat_OnHeaderDown(args)
-	if not IBCHAT_CursorVisible() then return end
+	if not IBCHAT_CursorIsVisible() then return end
 	local key = IBCHAT_DragKey(args)
 	local frame = key and IBCHAT_FrameForKey(key)
 	if frame == nil then return end
@@ -1931,7 +1979,7 @@ function IBChat_OnHeaderDown(args)
 end
 
 function IBChat_OnResizeDown(args)
-	if not IBCHAT_CursorVisible() then return end
+	if not IBCHAT_CursorIsVisible() then return end
 	local key = IBCHAT_DragKey(args)
 	local frame = key and IBCHAT_FrameForKey(key)
 	if frame == nil then return end
@@ -1956,7 +2004,7 @@ end
 -- Called from the input mode handler: grips only while the cursor is visible,
 -- and a drag ends if the cursor disappears.
 function IBCHAT_DragOnModeChanged()
-	local vis = IBCHAT_CursorVisible()
+	local vis = IBCHAT_CursorIsVisible()
 	IBCHAT_UpdateWedges()
 	if not vis and IBCHAT_Drag ~= nil then IBCHAT_FinishDrag() end
 	if IBCHAT_MainView ~= nil then
@@ -1975,19 +2023,25 @@ function IBCHAT_DragInit()
 	callback(IBCHAT_RestoreAllGeom, nil, 1.0)
 end
 
-local function IBCHAT_WedgeArt(args)
+local function IBCHAT_WedgeHover(args, hover)
 	local key = IBCHAT_DragKey(args)
-	if key == nil then return nil end
-	local name = key == "main" and "IBChatWedgeMainArt" or ("IBChatWedgeFloat" .. string.sub(key, 6) .. "Art")
-	return Component.GetWidget(name)
+	if key == nil then return end
+	for i = 0, 5 do
+		local bar = Component.GetWidget("IBChatWedgeBar_" .. key .. "_" .. i)
+		if bar ~= nil then
+			if hover then
+				bar:SetParam("tint", "#FFFFFF")
+			else
+				bar:SetParam("tint", (i % 2 == 0) and "#DCEEFF" or "#6FA8DC")
+			end
+		end
+	end
 end
 
 function IBChat_OnWedgeEnter(args)
-	local art = IBCHAT_WedgeArt(args)
-	if art ~= nil then art:SetParam("texture", "IBChatWedgeHover") end
+	IBCHAT_WedgeHover(args, true)
 end
 
 function IBChat_OnWedgeLeave(args)
-	local art = IBCHAT_WedgeArt(args)
-	if art ~= nil then art:SetParam("texture", "IBChatWedge") end
+	IBCHAT_WedgeHover(args, false)
 end
