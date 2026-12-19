@@ -2298,15 +2298,20 @@ function UI.Thumper.SetMaskFill(name, fillPx, top)
 		.. "; top:" .. IBMaskPct(top, h) .. "; height:" .. IBMaskPct(6, h))
 end
 
+-- Never change the size of the movable HUDFrame itself: SetDims on it drops
+-- the place and anchor the HUD Editor saved (the frame can jump sideways when
+-- dragged, and it no longer lines up with the blue editor box when scaled).
+-- The frame always keeps its full XML height. Only the background behind the
+-- rows is made shorter when fewer rows are shown (and full height in the HUD Editor).
 function UI.Thumper.SetHeightKeepTop(comp, height)
-	UI.Thumper.CurrentHeight = height
-	local b = comp:GetBounds()
-	if b ~= nil and b.top ~= nil and b.height ~= height then
-		comp:SetDims("top:" .. math.floor(b.top + 0.5) .. "; height:" .. height)
-		IBRestoreFrameScale(comp, "FrameScale:ThumperInfo")
-	elseif b == nil then
-		comp:SetDims("height:" .. height)
-		IBRestoreFrameScale(comp, "FrameScale:ThumperInfo")
+	UI.Thumper.CurrentHeight = UI.Thumper.FrameHeight
+	local back = Component.GetWidget("Black12")
+	if back ~= nil then
+		if UI.Thumper.LayoutShown or height >= UI.Thumper.FrameHeight then
+			back:SetDims("left:0%; width:100%; top:0%; height:100%")
+		else
+			back:SetDims("left:0%; width:100%; top:0; height:" .. height)
+		end
 	end
 end
 
@@ -2784,17 +2789,18 @@ function SquadsSetBarMask(n, w, top)
 		.. "; top:" .. IBMaskPct(top, h) .. "; height:" .. IBMaskPct(6, h))
 end
 
+-- Same as the Thumper Monitor: the movable HUDFrame keeps its full XML height
+-- (314). Only the background behind the rows gets shorter.
 function SquadsSetHeightKeepTop(frame, height)
-	SquadsState.CurrentHeight = height
-	local b = frame:GetBounds()
-	if b ~= nil and b.top ~= nil then
-		if b.height ~= height then
-			frame:SetDims("top:" .. math.floor(b.top + 0.5) .. "; height:" .. height)
-			IBRestoreFrameScale(frame, "FrameScale:SquadFrames")
+	local full = MAX_ROWS * ROW_HEIGHT + 4
+	SquadsState.CurrentHeight = full
+	local back = Component.GetWidget("SquadBack")
+	if back ~= nil then
+		if SquadsState.LayoutShown or height >= full then
+			back:SetDims("left:0%; width:100%; top:0%; height:100%")
+		else
+			back:SetDims("left:0%; width:100%; top:0; height:" .. height)
 		end
-	else
-		frame:SetDims("height:" .. height)
-		IBRestoreFrameScale(frame, "FrameScale:SquadFrames")
 	end
 end
 
