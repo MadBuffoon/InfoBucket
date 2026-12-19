@@ -7163,9 +7163,9 @@ end
 		InterfaceOptions.AddChoiceEntry({subtab = {"Nameplates"}, menuId="NP_SHOW_ARMYTAG", label="Always", val="always"});
 		InterfaceOptions.AddChoiceEntry({subtab = {"Nameplates"}, menuId="NP_SHOW_ARMYTAG", label="SIN View Only", val="sin_view_only"});
 		InterfaceOptions.AddChoiceEntry({subtab = {"Nameplates"}, menuId="NP_SHOW_ARMYTAG", label="Never", val="never"});
-	InterfaceOptions.AddCheckBox({subtab = {"Nameplates"}, id="NP_INTERESTED_PLAYERS", label="Always Show Players Names", default=false})
+	InterfaceOptions.AddCheckBox({subtab = {"Nameplates"}, id="NP_INTERESTED_PLAYERS", label="Always Show Players Names", default=true})
 	InterfaceOptions.AddCheckBox({subtab = {"Nameplates"}, id="NP_INTERESTED_SQUAD", label="Always Show Squad/Army Names", default=true})
-	InterfaceOptions.AddCheckBox({subtab = {"Nameplates"}, id="NP_INTERESTED_VENDORS", label="Always Show Vendor Names", default=true, tooltip="Show vendor names and the $ icon within the Vendors visibility range without aiming at them. Off: vendor names only show when aimed at or in SIN view."})
+	InterfaceOptions.AddCheckBox({subtab = {"Nameplates"}, id="NP_INTERESTED_VENDORS", label="Always Show Vendor Names", default=false, tooltip="Show vendor names and the $ icon within the Vendors visibility range without aiming at them. Off: vendor names only show when aimed at or in SIN view."})
 	InterfaceOptions.AddCheckBox({subtab = {"Nameplates"}, id="NP_HIDE_FULL_HEALTHBARS", label="Hide Full Health Bars", default=true, tooltip="Hides Healthbar of non-hostile NPC's when they are at full Health"})
 	InterfaceOptions.AddSlider({subtab = {"Nameplates"}, id="NP_CORPSE_FADE", label="Fade Corpse Delay", default=1000, min=0, max=5000, inc=1000, suffix="ms", tooltip="How long before a corpse fades (1000ms = 1second)"})
 	InterfaceOptions.StopGroup({subtab = {"Nameplates"}});
@@ -7206,8 +7206,8 @@ end
 	InterfaceOptions.StartGroup({subtab = {"Nameplates"}, label="Powerups & Loot"});
 	InterfaceOptions.AddCheckBox({subtab = {"Nameplates"}, id="NP_HIDE_POWERUPS", label="Hide Powerups", default=false, tooltip="Hide nameplates for powerups (Ammo/Health Powerups, Damage Up!, Refresh!, Supercharge!) and Ammo/Health Stations"})
 
-	InterfaceOptions.AddCheckBox({subtab = {"Nameplates"}, id="NP_HIDE_SALVAGE", label="Hide Salvage Loot", default=true, tooltip="Don't show Salvage quality Loot"})
-	InterfaceOptions.AddCheckBox({subtab = {"Nameplates"}, id="NP_HIDE_COMMON", label="Hide Common Loot", default=true, tooltip="Don't show Common quality Loot"})
+	InterfaceOptions.AddCheckBox({subtab = {"Nameplates"}, id="NP_HIDE_SALVAGE", label="Hide Salvage Loot", default=false, tooltip="Don't show Salvage quality Loot"})
+	InterfaceOptions.AddCheckBox({subtab = {"Nameplates"}, id="NP_HIDE_COMMON", label="Hide Common Loot", default=false, tooltip="Don't show Common quality Loot"})
 	InterfaceOptions.AddCheckBox({subtab = {"Nameplates"}, id="NP_HIDE_UNCOMMON", label="Hide Uncommon Loot", default=false, tooltip="Don't show Uncommon quality Loot"})
 	InterfaceOptions.AddCheckBox({subtab = {"Nameplates"}, id="NP_HIDE_RARE", label="Hide Rare Loot", default=false, tooltip="Don't show Rare quality Loot"})
 	InterfaceOptions.AddCheckBox({subtab = {"Nameplates"}, id="NP_HIDE_EPIC", label="Hide Epic Loot", default=false, tooltip="Don't show Epic quality Loot"})
