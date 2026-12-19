@@ -354,7 +354,8 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 
 	<Frames>
 		<!-- Your health: current on top (white), max below (blue) -->
-		<HUDFrame name="HealthInfo" dimensions="center-x:44%; width:124; center-y:50%; height:60">
+		<!-- default: bottom row, just left of Skill Slot 1 (slot circle centre is 65 px above the bottom) -->
+		<HUDFrame name="HealthInfo" dimensions="center-x:50%-272; width:124; bottom:100%-35; height:60">
 			<Children>
 				<StillArt id="Black1" dimensions="dock:fill;" style="texture:SoftPanel; region:panel; visible:true"/>
 				<Text id="HPLabelFrame" dimensions="left:4%; width:92%; top:4%; height:52%" style="font:Bold_19; halign:center; valign:center; clip:true; wrap:false; drop-shadow:true;"/>
@@ -363,7 +364,8 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 			<OnMessage bind="OnMessage"/>
 		</HUDFrame>
 		<!-- Ammo: clip on top (white), reserve below (blue), thin bars on the left (clip) and right (reserve) -->
-		<HUDFrame name="AmmoInfo" dimensions="center-x:55%; width:108; center-y:50%; height:62">
+		<!-- default: bottom row, just right of Skill Slot 5 -->
+		<HUDFrame name="AmmoInfo" dimensions="center-x:50%+264; width:108; bottom:100%-34; height:62">
 			<Children>
 				<StillArt id="Black2" dimensions="dock:fill;" style="texture:SoftPanel; region:panel; visible:true"/>
 				<!-- dark tracks behind the two thin bars -->
