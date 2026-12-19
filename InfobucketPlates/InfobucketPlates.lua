@@ -4577,7 +4577,7 @@ function RS_UpdateBadge(PLATE)
 			-- timer circle: bottom +31, 44 tall (outer ring up to ~+79); badge 32 tall on top of it
 			B:SetDims("center-x:50%; bottom:100%+87; width:32; height:32;");
 		else
-			B:SetDims("center-x:50%; bottom:100%+31; width:32; height:32;");
+			B:SetDims("center-x:50%; bottom:100%+31; width:44; height:44;");   -- same spot and size as the timer circle
 		end
 		PLATE.RS_POS = pos;
 	end
