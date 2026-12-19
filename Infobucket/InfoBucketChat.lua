@@ -146,6 +146,10 @@ local IBCHAT_CloseRename          -- rename popup (Stage 2), defined later
 local IBCHAT_RenameIsOpen         -- returns true while the rename popup is open
 local IBCHAT_DragOnModeChanged    -- drag / resize (defined at the end)
 local IBCHAT_DragInit
+-- Global mouse cursor state, from the game event ON_INPUT_MODE_CHANGED (args.mode).
+-- Component.GetInputMode() only tells whether THIS addon turned the cursor on
+-- (e.g. the Rename Tab box), not whether Alt or the base game chat did.
+local IBCHAT_GlobalCursor = false
 
 local IBCHAT_DEBUG = false
 local function IBCHAT_Log(msg)
@@ -375,6 +379,10 @@ local function IBCHAT_ShowWaitingMessages()
 end
 
 function IBChat_OnInputModeChanged(args)
+	-- global cursor state (same test Ares35Comfort uses: anything but "game")
+	if type(args) == "table" and args.mode ~= nil then
+		IBCHAT_GlobalCursor = (args.mode ~= "game")
+	end
 	IBCHAT_Log("input mode changed to " .. tostring(type(args) == "table" and args.mode) .. " typing=" .. tostring(IBCHAT_Typing))
 	local m = type(args) == "table" and args.mode or Component.GetInputMode()
 	if m ~= "cursor" then IBCHAT_ShowWaitingMessages() end
@@ -1563,7 +1571,7 @@ function IBChat_OnMenuRename()
 	if i == nil then return end
 	IBCHAT_RenameTab = i
 	-- remember whether the cursor was already showing before the rename box
-	IBCHAT_RenameWasCursor = (Component.GetInputMode ~= nil and Component.GetInputMode() == "cursor")
+	IBCHAT_RenameWasCursor = IBCHAT_GlobalCursor
 	IBCHAT_RENAME_INPUT:SetText(IBCHAT_Tabs[i].name or "")
 	IBCHAT_RENAME:Show(true)
 	Component.SetInputMode("cursor")
@@ -1756,7 +1764,7 @@ local function IBCHAT_Cursor()
 end
 
 local function IBCHAT_CursorIsVisible()
-	return Component.GetInputMode ~= nil and Component.GetInputMode() == "cursor"
+	return IBCHAT_GlobalCursor
 end
 
 -- Current place and size of a frame in screen pixels.
@@ -1852,12 +1860,10 @@ local function IBCHAT_WindowShown(key)
 	return IBCHAT_FrameForKey(key) ~= nil
 end
 
--- Cursor visible: same check the header drag uses (it works in game).
--- Also true while the base game chat input is open, which uses cursor mode.
+-- Cursor visible anywhere on screen (Alt mouse mode, base game chat open,
+-- Rename Tab open...). Comes from the global ON_INPUT_MODE_CHANGED event.
 local function IBCHAT_CursorIsVisible()
-	if Component.GetInputMode == nil then return false end
-	local m = Component.GetInputMode()
-	return m == "cursor"
+	return IBCHAT_GlobalCursor
 end
 
 local IBCHAT_UpdateWedges
@@ -1942,7 +1948,7 @@ local function IBCHAT_DragKey(args)
 end
 
 function IBChat_OnHeaderDown(args)
-	if not IBCHAT_CursorIsVisible() then return end
+	-- a FocusBox only gets clicks while the mouse cursor is on screen
 	local key = IBCHAT_DragKey(args)
 	local frame = key and IBCHAT_FrameForKey(key)
 	if frame == nil then return end
@@ -1952,7 +1958,7 @@ function IBChat_OnHeaderDown(args)
 end
 
 function IBChat_OnResizeDown(args)
-	if not IBCHAT_CursorIsVisible() then return end
+	-- a FocusBox only gets clicks while the mouse cursor is on screen
 	local key = IBCHAT_DragKey(args)
 	local frame = key and IBCHAT_FrameForKey(key)
 	if frame == nil then return end
