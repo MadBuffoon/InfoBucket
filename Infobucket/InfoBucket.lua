@@ -412,6 +412,10 @@ InterfaceOptions.StartGroup({label = "Show / Hide Sections", subtab = {"General"
 		tooltip = "Turns the Squads section on or off. Same as \"Show squad\" in the Squads tab."})
 	InterfaceOptions.AddCheckBox({id="GeneralToggleSkillSlots", label="Show skill slots", default=true, subtab = {"General"},
 		tooltip = "Turns the Skill Slots on or off. Same as \"Show skill slots\" in the Skill Slots tab."})
+	InterfaceOptions.AddCheckBox({id="GeneralToggleDeployables", label="Show deployables", default=true, subtab = {"General"},
+		tooltip = "Turns the Deployables section on or off. Same as \"Enable Deployables\" in the Deployables tab."})
+	InterfaceOptions.AddCheckBox({id="GeneralToggleNameplates", label="Show nameplates", default=true, subtab = {"General"},
+		tooltip = "Turns the nameplates on or off. Same as \"Enable Nameplates\" in the Nameplates tab."})
 InterfaceOptions.StopGroup({subtab = {"General"}})
 end
 --#######################################
@@ -6818,6 +6822,10 @@ do
 			frames = {Component.GetFrame("ActionBarSlot1"), Component.GetFrame("ActionBarSlot2"),
 				Component.GetFrame("ActionBarSlot3"), Component.GetFrame("ActionBarSlot4"),
 				Component.GetFrame("ActionBarSlot5")}},
+		{section = "DEP_Enabled", general = "GeneralToggleDeployables", frames = {Component.GetFrame("DeployablesInfo")},
+			apply = function(message) IB_Deployables_HandleOption("DEP_Enabled", message) end},
+		{section = "NP_ENABLED", general = "GeneralToggleNameplates", frames = {},
+			apply = function(message) NP_HandleOption("NP_ENABLED", message) end},
 	}
 		local sectionState = {}     -- last known on/off value of each section
 	local togglesLoaded = false -- true after all saved options have been sent
@@ -6856,6 +6864,8 @@ do
 		local old = OnMessageOption[item.section]
 		local handler = function(message)
 			if old ~= nil then old(message) end
+			-- sections handled outside OnMessageOption (Deployables, Nameplates)
+			if item.apply ~= nil then item.apply(message) end
 			sectionState[item.section] = toOnOff(message)
 			updateEditorBoxes(item)
 			if togglesLoaded then

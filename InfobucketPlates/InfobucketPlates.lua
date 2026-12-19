@@ -365,6 +365,9 @@ local c_UseStageColor = "stage";
 function OnOptionChange(id, val)
 	if id == "ENABLED" then
 		io_Enabled = val;
+		if (WF_SyncAll ~= nil) then
+			WF_SyncAll();   -- remove 3D timer circles / Restock + when off, bring them back when on
+		end
 		for _, PLATE in pairs(w_PLATES) do
 			PLATE.GROUP:Show(io_Enabled);
 			-- ARES-35 fix: give the stock plates back when PlayerPlates is turned off.
@@ -4897,7 +4900,8 @@ end
 -- Update one marker: which entity, does it need a circle and/or a "+".
 local function WF_Update(tag, PLATE)
 	local t = nil;
-	if (DEP_CirclesOn) then
+	-- Nameplates turned off (Enable Nameplates / Show nameplates): no 3D markers either.
+	if (DEP_CirclesOn and io_Enabled) then
 		t = DEP_Timers[tag];
 	end
 	local restock = false;
