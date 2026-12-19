@@ -1714,6 +1714,16 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 							</Events>
 						</FocusBox>
 					</Group>
+					<!-- compare mode: show / hide the base game chat window (same as /ibchat stock) -->
+					<Group id="IBChatStockToggle" dimensions="right:100%-4; width:62; top:2; height:18">
+						<StillArt dimensions="dock:fill" style="texture:colors; region:white; tint:#1C2A38; alpha:0.9; eatsmice:false"/>
+						<Text id="IBChatStockToggleText" dimensions="dock:fill" style="font:Demi_9; halign:center; valign:center; color:#FFFFFF; drop-shadow:true; eatsmice:false">Stock: on</Text>
+						<FocusBox dimensions="dock:fill">
+							<Events>
+								<OnMouseUp bind="IBChat_OnStockToggle"/>
+							</Events>
+						</FocusBox>
+					</Group>
 				</Group>
 				<!-- message list (mouse wheel scrolls) -->
 				<Group id="IBChatList" dimensions="left:0; right:100%; top:23; bottom:100%-25" style="clip-children:true">

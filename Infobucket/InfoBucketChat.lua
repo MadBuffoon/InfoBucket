@@ -30,6 +30,7 @@
 require "lib/lib_Callback2"
 require "lib/lib_InterfaceOptions"
 require "lib/lib_Items"
+require "lib/lib_Slash"
 
 -- ------------------------------------------
 -- Widgets
@@ -863,6 +864,10 @@ end
 local IBCHAT_HOLDER = Component.GetWidget("IBChatInputHost")
 local IBCHAT_HolderPath = nil
 local IBCHAT_StockParked = false     -- true while the stock chat is in our off-screen holder
+-- Compare mode: show the base game chat window in its normal spot next to ours.
+-- Default ON for testing. Saved as IBChatShowStock ("1" / "0").
+local IBCHAT_ShowStock = true
+local IBCHAT_ApplyStockMode   -- defined below
 local IBCHAT_ExternalFoster = false  -- true while Lobby / Garage / etc. borrowed the stock chat
 
 local function IBCHAT_GetHolderPath()
@@ -874,6 +879,7 @@ end
 
 IBCHAT_ParkStockChat = function ()
 	if not IBCHAT_Loaded or not IBCHAT_Enabled or IBCHAT_ExternalFoster then return end
+	if IBCHAT_ShowStock then return end   -- compare mode: leave the stock chat where it is
 	-- do not move the stock chat again if it is already in our input strip
 	if IBCHAT_StockParked then return end
 	-- stock chat works out its line spacing from fosterheight - 25
@@ -903,7 +909,46 @@ end
 local function IBCHAT_UnparkStockChat()
 	if not IBCHAT_StockParked then return end
 	IBCHAT_StockParked = false
+	-- foster = nil gives the stock chat back to its normal full window (R5Chat OnFosterRequest)
 	Component.GenerateEvent("MY_FOSTER_CHAT_TAB", { foster = nil })
+end
+
+IBCHAT_ApplyStockMode = function ()
+	if not IBCHAT_Loaded or IBCHAT_ExternalFoster then return end
+	if IBCHAT_ShowStock or not IBCHAT_Enabled then
+		IBCHAT_UnparkStockChat()
+	else
+		IBCHAT_StockParked = false
+		IBCHAT_ParkStockChat()
+	end
+	local t = Component.GetWidget("IBChatStockToggleText")
+	if t ~= nil then
+		t:SetText(IBCHAT_ShowStock and "Stock: on" or "Stock: off")
+		t:SetTextColor("#FFFFFF")
+	end
+end
+
+local function IBCHAT_SetShowStock(on, quiet)
+	IBCHAT_ShowStock = on and true or false
+	Component.SaveSetting("IBChatShowStock", IBCHAT_ShowStock and "1" or "0")
+	IBCHAT_ApplyStockMode()
+	if not quiet then
+		if IBCHAT_ShowStock then
+			IBCHAT_System("Base game chat window is ON (compare mode). Type /ibchat stock to hide it.")
+		else
+			IBCHAT_System("Base game chat window is OFF. Type /ibchat stock to show it.")
+		end
+	end
+end
+
+function IBChat_OnStockToggle()
+	IBCHAT_SetShowStock(not IBCHAT_ShowStock)
+end
+
+local function IBCHAT_LoadShowStock()
+	local v = Component.GetSetting("IBChatShowStock")
+	-- default ON for testing
+	IBCHAT_ShowStock = not (v == "0" or v == 0 or v == false)
 end
 
 -- The Lobby, Garage, New You and Crafting screens borrow the stock chat.
@@ -925,7 +970,9 @@ function IBChat_OnFosterRequest(args)
 		-- they gave it back: park it off screen again
 		IBCHAT_ExternalFoster = false
 		IBCHAT_Fostered = false
-		if IBCHAT_Typing then
+		if IBCHAT_ShowStock then
+			-- compare mode: the stock chat stays in its normal window
+		elseif IBCHAT_Typing then
 			IBCHAT_ParkAfterTyping = true   -- park it once typing ends
 		else
 			IBCHAT_ParkStockChat()
@@ -942,7 +989,7 @@ function IBChat_OnOption(value)
 	if IBCHAT_Loaded then
 		IBCHAT_ApplyVisibility()
 		InterfaceOptions.DisableFrameMobility(IBCHAT_FRAME, not IBCHAT_Enabled)
-		if IBCHAT_Enabled then IBCHAT_ParkStockChat() else IBCHAT_UnparkStockChat() end
+		if IBCHAT_Enabled then IBCHAT_ApplyStockMode() else IBCHAT_UnparkStockChat() end
 	end
 end
 
@@ -970,9 +1017,21 @@ function IBChat_OnComponentLoad()
 	if plus ~= nil then plus:SetText("+") end
 	IBCHAT_UpdateChannelTag()
 	IBCHAT_TabsInit()
+	IBCHAT_LoadShowStock()
 	IBCHAT_ApplyVisibility()
 	IBCHAT_RefreshFloats()
-	IBCHAT_ParkStockChat()
+	IBCHAT_ApplyStockMode()
+	-- register /ibchat (stock chat forwards it to us through lib_Slash)
+	if LIB_SLASH ~= nil and LIB_SLASH.BindCallback ~= nil then
+		LIB_SLASH.BindCallback({ slash_list = "ibchat", description = "InfoBucket Chat: /ibchat stock shows or hides the base game chat window", func = function(args)
+			local a = string.lower(tostring(args and args[1] or ""))
+			if a == "stock" or a == "" then
+				IBCHAT_SetShowStock(not IBCHAT_ShowStock)
+			else
+				IBCHAT_System("Usage: /ibchat stock")
+			end
+		end })
+	end
 	-- try again a little later, in case the stock chat was not ready yet
 	callback(IBCHAT_RetryPark, nil, 1.0)
 	callback(IBCHAT_RetryPark, nil, 3.0)
@@ -1303,7 +1362,7 @@ IBCHAT_UpdateTabBar = function ()
 		total = total + w
 	end
 	local n = #slots
-	local avail = barW - 4 - IBCHAT_DRAG_STRIP - IBCHAT_PLUS_W - IBCHAT_TAB_GAP - math.max(0, n - 1) * IBCHAT_TAB_GAP
+	local avail = barW - 4 - IBCHAT_DRAG_STRIP - 66 - IBCHAT_PLUS_W - IBCHAT_TAB_GAP - math.max(0, n - 1) * IBCHAT_TAB_GAP
 	local scale = 1
 	if total > avail and total > 0 then scale = math.max(0.2, avail / total) end
 
