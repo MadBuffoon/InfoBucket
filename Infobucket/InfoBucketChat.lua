@@ -518,8 +518,13 @@ function IBChat_CloseInput(fromEscape)
 		IBCHAT_Layout()
 	end
 	if IBCHAT_UpdateWedges ~= nil then IBCHAT_UpdateWedges() end   -- corners held back while typing
-	-- always release InfoBucket's own cursor lock (same as stock LeaveChatMode)
-	Component.SetInputMode(nil)
+	-- always release InfoBucket's own cursor lock (same as stock LeaveChatMode),
+	-- unless a right-click menu or popup is open: it needs the cursor to stay on.
+	if IBCHAT_MenuKeepsCursor ~= nil and IBCHAT_MenuKeepsCursor() then
+		IBCHAT_CursorHeldForMenu = true
+	else
+		Component.SetInputMode(nil)
+	end
 	-- the window stays clickable so the input bar and mouse wheel work
 end
 
@@ -1748,11 +1753,41 @@ end
 
 -- ---------- tab menu ----------
 
+-- true while a tab menu, player menu, Rename Tab or Copy Name box is open
+function IBCHAT_MenuKeepsCursor()
+	if IBCHAT_MenuTab ~= nil then return true end
+	if IBCHAT_PlayerMenuName ~= nil then return true end
+	if IBCHAT_CopyOpen then return true end
+	if IBCHAT_RenameIsOpen ~= nil and IBCHAT_RenameIsOpen() then return true end
+	return false
+end
+IBCHAT_CursorHeldForMenu = false
+
+-- Right-click while typing: close typing but keep the cursor on for the menu.
+local function IBCHAT_CloseTypingForMenu()
+	if IBCHAT_Typing then
+		IBCHAT_CursorHeldForMenu = true
+		IBChat_CloseInput(true)
+	end
+	if IBCHAT_CursorHeldForMenu then Component.SetInputMode("cursor") end
+end
+
+-- A menu closed: if typing was closed for it, give the mouse back now,
+-- unless another menu / popup is still open.
+function IBCHAT_ReleaseMenuCursor()
+	if not IBCHAT_CursorHeldForMenu then return end
+	if IBCHAT_MenuKeepsCursor() or IBCHAT_MenuToRename then return end
+	IBCHAT_CursorHeldForMenu = false
+	if IBCHAT_Typing then return end
+	Component.SetInputMode(nil)
+end
+
 local function IBCHAT_CloseMenu()
 	IBCHAT_MenuTab = nil
 	if IBCHAT_MENU ~= nil then IBCHAT_MENU:Show(false) end
 	if IBCHAT_CATCHER ~= nil then IBCHAT_CATCHER:Show(false) end
 	if IBCHAT_ClosePlayerMenu ~= nil then IBCHAT_ClosePlayerMenu() end
+	IBCHAT_ReleaseMenuCursor()
 end
 
 local function IBCHAT_UpdateMenu()
@@ -1792,11 +1827,13 @@ local function IBCHAT_OpenMenu(tabIndex)
 end
 
 function IBChat_OnTabRightClick(args)
+	IBCHAT_CloseTypingForMenu()
 	local slot = tonumber(args.widget:GetTag())
 	IBCHAT_OpenMenu(slot and IBCHAT_TabForSlot(slot))
 end
 
 function IBChat_OnFloatRightClick(args)
+	IBCHAT_CloseTypingForMenu()
 	local f = tonumber(args.widget:GetTag())
 	if f ~= nil and IBCHAT_Floats[f] ~= nil then IBCHAT_OpenMenu(IBCHAT_Floats[f].tab) end
 end
@@ -1895,7 +1932,9 @@ end
 -- ---------- rename ----------
 function IBChat_OnMenuRename()
 	local i = IBCHAT_MenuTab
+	IBCHAT_MenuToRename = true
 	IBCHAT_CloseMenu()
+	IBCHAT_MenuToRename = false
 	if i == nil then return end
 	IBCHAT_RenameTab = i
 	-- remember whether the cursor was already showing before the rename box
@@ -1918,6 +1957,7 @@ IBCHAT_RenameIsOpen = function() return IBCHAT_RenameTab ~= nil end
 IBCHAT_CloseRename = function()
 	IBCHAT_RenameTab = nil
 	IBCHAT_RENAME:Show(false)
+	IBCHAT_CursorHeldForMenu = false
 	if IBCHAT_RENAME_INPUT.HasFocus == nil or IBCHAT_RENAME_INPUT:HasFocus() then IBCHAT_RENAME_INPUT:ReleaseFocus() end
 	Component.SetTextInput(nil)
 	-- Always release InfoBucket's own cursor lock (same as stock chat
@@ -2416,6 +2456,7 @@ function IBChat_OnLineRightClick(args)
 	if name == nil then return end
 	name = tostring(name)
 	if name == "" then return end
+	IBCHAT_CloseTypingForMenu()
 	IBCHAT_CloseMenu()
 	IBCHAT_PlayerMenuName = name
 	local mine = IBCHAT_IsSelf(name)
@@ -2472,6 +2513,7 @@ function IBChat_OnPlayerMenuLeave(args) IBCHAT_HoverRow(args, false) end
 -- selected in a text box; Ctrl+C copies the selected text.
 IBCHAT_CopyClose = function ()
 	IBCHAT_CopyOpen = false
+	IBCHAT_CursorHeldForMenu = false
 	local f = Component.GetFrame("IBChatCopyName")
 	if f ~= nil then f:Show(false) end
 	local inp = Component.GetWidget("IBChatCopyNameInput")
