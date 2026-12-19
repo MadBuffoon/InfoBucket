@@ -7818,7 +7818,10 @@ function DEP_SendPlateTimer(key, row)
 	end
 	created = math.floor(created)
 	duration = math.floor(duration * 10 + 0.5) / 10
-	local sig = tostring(created) .. "|" .. tostring(duration)
+	-- health: the same value the Deployables list shows (0..1). InfobucketPlates gets no
+	-- vitals for our own deployables (Game.GetTargetVitals returns nil there), so send it.
+	local health = math.floor(math.max(0, math.min(1, tonumber(row.health) or 1)) * 1000 + 0.5) / 1000
+	local sig = tostring(created) .. "|" .. tostring(duration) .. "|" .. tostring(health)
 	if DEPLOYABLES.SentTimers[key] ~= sig then
 		DEPLOYABLES.SentTimers[key] = sig
 		Component.PostMessage("infobucketplates:_Liaison", "DEP_TIMER", key .. "|" .. sig)

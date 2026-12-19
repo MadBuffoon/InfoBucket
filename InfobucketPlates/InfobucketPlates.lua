@@ -4430,11 +4430,15 @@ end
 
 Liaison.BindMessage("DEP_TIMER", function(data)
 	if (type(data) ~= "string") then return end
-	local id, created, duration = string.match(data, "^([^|]+)|([^|]*)|(.*)$");
+	local id, created, duration, health = string.match(data, "^([^|]+)|([^|]*)|([^|]*)|?(.*)$");
 	if (id == nil) then return end
-	DEP_Timers[id] = { created = tonumber(created) or DEP_NowMs(), duration = tonumber(duration) or 0 };
+	DEP_Timers[id] = { created = tonumber(created) or DEP_NowMs(), duration = tonumber(duration) or 0, health = tonumber(health) };
 	DEP_Recount();
 	DEP_RefreshPlate(id);
+	-- health may have changed: redraw the 3D marker right away
+	if (WF_SyncAll ~= nil) then
+		WF_SyncAll();
+	end
 	DEP_StartCycle();
 end)
 
@@ -4731,6 +4735,14 @@ function WF_HealthPct(M)
 	-- Game.GetTargetVitals returns health_pct (0..1), Health and MaxHealth (the working
 	-- Deployables panel in InfoBucket reads health_pct first). Use health_pct when it is
 	-- above 0; otherwise Health / MaxHealth; otherwise, if nothing says 0, assume full.
+	-- Health sent by InfoBucket with DEP_TIMER (same value as the Deployables list).
+	local sent = DEP_Timers[M.tag];
+	if (sent ~= nil and tonumber(sent.health) ~= nil) then
+		local hp = tonumber(sent.health);
+		if (hp < 0) then hp = 0; end
+		if (hp > 1) then hp = 1; end
+		return hp;
+	end
 	local PLATE = w_PLATES[M.tag];
 	local id = M.entityId;
 	if (PLATE ~= nil and PLATE.entityId ~= nil) then
@@ -4775,36 +4787,6 @@ function WF_HealthPct(M)
 	return 1;
 end
 
--- Debug: log the raw health values behind the inner Health ring.
--- Once per deployable, and again only when the raw values change (no spam).
-local IB_DEP_HP_Last = {};
-local function IB_DEP_HP_Dump(v)
-	if (v == nil) then return "nil"; end
-	if (type(v) ~= "table") then return tostring(v) .. " (" .. type(v) .. ")"; end
-	local parts = {};
-	for k, val in pairs(v) do
-		parts[#parts + 1] = tostring(k) .. "=" .. tostring(val) .. " (" .. type(val) .. ")";
-	end
-	table.sort(parts);
-	if (#parts == 0) then return "{}"; end
-	return "{" .. table.concat(parts, ", ") .. "}";
-end
-local function IB_DEP_HP_Log(M, id, live, pct, frame)
-	if (log == nil) then return end
-	local PLATE = w_PLATES[M.tag];
-	local saved = nil;
-	if (PLATE ~= nil) then saved = PLATE.vitals; end
-	local key = tostring(M.tag);
-	local sig = IB_DEP_HP_Dump(live) .. " / " .. IB_DEP_HP_Dump(saved) .. " / " .. tostring(pct) .. " / " .. tostring(frame);
-	if (IB_DEP_HP_Last[key] == sig) then return end
-	IB_DEP_HP_Last[key] = sig;
-	log("[IB_DEP_HP] id=" .. tostring(id) .. " type=" .. type(id) .. " tag=" .. key
-		.. " | GetTargetVitals=" .. IB_DEP_HP_Dump(live)
-		.. " | PLATE.vitals=" .. IB_DEP_HP_Dump(saved)
-		.. " | pct=" .. tostring(pct) .. " frame=" .. tostring(frame)
-		.. " style=" .. tostring(DEP_CircleStyle));
-end
-
 function WF_DrawHealth(M)
 	-- Use the inner "solid" ring widget: it is the ring that was visible in Both mode before.
 	-- The separate "health" widget never showed up in game, so it stays hidden.
@@ -4839,12 +4821,6 @@ function WF_DrawHealth(M)
 		H:SetParam("tint", color);
 		M.HP_COLOR = color;
 	end
-	local dbgId = M.entityId;
-	local dbgPlate = w_PLATES[M.tag];
-	if (dbgPlate ~= nil and dbgPlate.entityId ~= nil) then dbgId = dbgPlate.entityId; end
-	local dbgLive = nil;
-	if (dbgId ~= nil and Game.GetTargetVitals ~= nil) then dbgLive = Game.GetTargetVitals(dbgId); end
-	IB_DEP_HP_Log(M, dbgId, dbgLive, pct, frame);
 end
 
 local function WF_DrawCircle(M, t)
