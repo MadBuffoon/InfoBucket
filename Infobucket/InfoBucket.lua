@@ -1202,6 +1202,9 @@ function OnEntityVitalsChanged(args)
 	end
 end
 
+local TargetKnownColour = nil     -- last name colour we worked out
+local TargetKnownColourId = nil   -- ...and the target id it belongs to
+
 function TargetMain(args)
 	if not (UI.General.Enabled and UI.Target.Enabled) then
 		return
@@ -1234,33 +1237,66 @@ function TargetMain(args)
 
 	-- Work out the name colour and whether this kind of target is filtered out.
 	local filtered = false
+	local colourKnown = true
+	local nameColour = nil
 	if (target.damageable == true and target.hostile == true) then --Hostile Damageable Target
 		UI.Target.Name:SetTextColor(COLORS.HOSTILE)
+		TargetKnownColour = COLORS.HOSTILE
+		TargetKnownColourId = Temp_TentityId
 		filtered = (TargetHostile == false)
 	elseif (target.damageable == false and target.hostile == true) then --Hostile Non-Damageable Target
 		UI.Target.Name:SetTextColor(COLORS.NONHOSTILE)
+		TargetKnownColour = COLORS.NONHOSTILE
+		TargetKnownColourId = Temp_TentityId
 		filtered = (TargetNonHostile == false)
 	elseif (target.hostile == true and target.missionGiver == true) then --Hostile MissionGiver
 		UI.Target.Name:SetTextColor(COLORS.HMISSIONGIVER)
+		TargetKnownColour = COLORS.HMISSIONGIVER
+		TargetKnownColourId = Temp_TentityId
 		filtered = (UI.Target.TargetMissionGiver == false)
 	elseif (target.hostile == false and target.squad_member == true) then --Squad Member
 		UI.Target.Name:SetTextColor(COLORS.SQUADMEMBER)
+		TargetKnownColour = COLORS.SQUADMEMBER
+		TargetKnownColourId = Temp_TentityId
 		filtered = (TargetSquad == false)
 	elseif (target.hostile == false and target.squad_leader == true) then --Squad Leader
 		UI.Target.Name:SetTextColor(COLORS.SQUADLEADER)
+		TargetKnownColour = COLORS.SQUADLEADER
+		TargetKnownColourId = Temp_TentityId
 		filtered = (TargetSquad == false)
 	elseif (target.hostile == false and target.squad_member == false and target.squad_leader == false and target.isNpc == false) then --Friendly Non-Squad Member/Leader Non-NPC
 		UI.Target.Name:SetTextColor(COLORS.PLAYER)
+		TargetKnownColour = COLORS.PLAYER
+		TargetKnownColourId = Temp_TentityId
 		filtered = (TargetPLAYER == false)
 	elseif (target.hostile == false and target.isNpc == true) then --Friendly NPC
 		UI.Target.Name:SetTextColor(COLORS.NPC)
+		TargetKnownColour = COLORS.NPC
+		TargetKnownColourId = Temp_TentityId
 		filtered = (TargetFriendlyNPC == false)
 	elseif (target.hostile == false and target.missionGiver == true) then --Friendly MissionGiver
 		UI.Target.Name:SetTextColor(COLORS.FMISSIONGIVER)
+		TargetKnownColour = COLORS.FMISSIONGIVER
+		TargetKnownColourId = Temp_TentityId
 		filtered = (TargetFriendlyMissionGiver == false)
 	else --Everything Else Not Included Above
-		UI.Target.Name:SetTextColor(COLORS.WHITE)
+		nameColour = COLORS.WHITE
 		filtered = (TargetOther == false)
+		-- If the game left out the hostility / type info for a moment, this is not a
+		-- real "other" target: keep the colour this target already had.
+		if target.hostile == nil then
+			colourKnown = false
+		end
+	end
+	if nameColour ~= nil then
+		if not colourKnown and TargetKnownColour ~= nil and TargetKnownColourId ~= nil
+			and tostring(TargetKnownColourId) == tostring(Temp_TentityId) then
+			nameColour = TargetKnownColour
+		else
+			TargetKnownColour = nameColour
+			TargetKnownColourId = Temp_TentityId
+		end
+		UI.Target.Name:SetTextColor(nameColour)
 	end
 	if filtered then
 		-- Filtered-out target types hide as before (no hold).
@@ -1597,8 +1633,13 @@ function UI.Thumper.Read(entry)
 
 	local data = { id = entry.id, seen = entry.seen, kind = kind }
 
-	-- Short name, like "Personal Stock" or "Squad T2"
-	data.name = UI.Thumper.ShortName(info.thumper_name, kind, entry.tier)
+	-- Short name, like "Personal Stock" or "Squad T2".
+	-- Other players' thumpers are just called "Thumper".
+	if kind == "mine" then
+		data.name = UI.Thumper.ShortName(info.thumper_name, kind, entry.tier)
+	else
+		data.name = "Thumper"
+	end
 
 	-- Health (a percentage, the game does not give the real numbers)
 	local vitals = Game.GetTargetVitals(entry.id)
@@ -1644,10 +1685,9 @@ function UI.Thumper.FillRow(comp, n, d)
 	local nameColour = COLORS.STOCK_GREEN
 	if d.kind == "squad" then
 		nameColour = COLORS.STOCK_BLUE
-	elseif d.kind == "other" then
-		nameColour = COLORS.GREY
-	elseif d.kind == "hostile" then
-		nameColour = COLORS.LOW_RED
+	elseif d.kind == "other" or d.kind == "hostile" then
+		-- other players' thumpers from outside the squad: white
+		nameColour = COLORS.WHITE
 	end
 	local nameLabel = Component.GetWidget("ThumperName" .. n)
 	nameLabel:SetText(d.name)
@@ -1794,12 +1834,34 @@ end
 -- Changes the panel height without moving its top edge.
 -- (If the panel is placed by its middle or bottom, a new height would move the top,
 -- so we read where the top is now and place the panel by its top edge.)
+-- Changing a frame's size with SetDims puts its scale back to 100%, so put the
+-- scale chosen in the HUD Editor back after the height change.
+function IBRestoreFrameScale(frame, settingName)
+	if frame == nil then
+		return
+	end
+	local scale = tonumber(Component.GetSetting(settingName))
+	if scale == nil then
+		local v = Component.GetSetting(string.lower(settingName))
+		if type(v) == "string" then
+			v = string.match(v, "[%d%.]+")
+		end
+		scale = tonumber(v)
+	end
+	if scale ~= nil and scale > 0 and scale ~= 100 then
+		frame:SetParam("ScaleX", scale / 100)
+		frame:SetParam("ScaleY", scale / 100)
+	end
+end
+
 function UI.Thumper.SetHeightKeepTop(comp, height)
 	local b = comp:GetBounds()
 	if b ~= nil and b.top ~= nil and b.height ~= height then
 		comp:SetDims("top:" .. math.floor(b.top + 0.5) .. "; height:" .. height)
+		IBRestoreFrameScale(comp, "FrameScale:ThumperInfo")
 	elseif b == nil then
 		comp:SetDims("height:" .. height)
+		IBRestoreFrameScale(comp, "FrameScale:ThumperInfo")
 	end
 end
 
@@ -2269,9 +2331,11 @@ function SquadsSetHeightKeepTop(frame, height)
 	if b ~= nil and b.top ~= nil then
 		if b.height ~= height then
 			frame:SetDims("top:" .. math.floor(b.top + 0.5) .. "; height:" .. height)
+			IBRestoreFrameScale(frame, "FrameScale:SquadFrames")
 		end
 	else
 		frame:SetDims("height:" .. height)
+		IBRestoreFrameScale(frame, "FrameScale:SquadFrames")
 	end
 end
 
@@ -3311,10 +3375,11 @@ function SquadsAnswerInvite()
 		if Squad.IsInSquad() then
 			return
 		end
-		Component.GenerateEvent("MY_SQUAD_HANDLER", { action = "accept", text = name })
+		-- same call the stock SquadManager uses (MY_SQUAD_HANDLER ignores the name)
+		Squad.AcceptInvite(name)
 		SquadsTellUser("Auto-accepted squad invite from " .. tostring(name))
 	else
-		Component.GenerateEvent("MY_SQUAD_HANDLER", { action = "decline", text = name })
+		Squad.DeclineInvite(name, "SQUAD_DECLINE_AUTO")
 		SquadsTellUser("Auto-declined squad invite from " .. tostring(name))
 	end
 end
