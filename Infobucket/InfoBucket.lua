@@ -5568,15 +5568,17 @@ local function drawChargeNumber(SLOT, abilityId)
 	local left = max - d.missing
 
 	-- Safety net only. The timers themselves are never changed here.
-	-- A long cooldown while not ready means no charges are left.
-	if gameRecharge and not isReady then
+	-- While the game shows its cooldown countdown for this skill, no charges are left,
+	-- even if the game still says the ability is ready.
+	if gameRecharge then
 		d.forceZero = true
-	elseif isReady then
+	elseif isReady or not SLOT.inCooldown then
+		-- countdown finished: show the counted charges again
 		d.forceZero = false
 	end
 	if d.forceZero and left > 0 then left = 0 end
-	-- If the ability is ready, at least one charge is left.
-	if isReady and left == 0 then left = 1 end
+	-- If the ability is ready (and no cooldown countdown is running), at least one charge is left.
+	if isReady and not gameRecharge and not d.forceZero and left == 0 then left = 1 end
 
 	if left ~= d.lastShown then
 		d.lastShown = left
