@@ -358,7 +358,11 @@ function IBChat_OnInputModeChanged(args)
 end
 
 local function IBCHAT_Now()
-	if System ~= nil and System.GetClientTime ~= nil then return System.GetClientTime() end
+	-- System.GetClientTime() is the game clock in MILLISECONDS. In ARES-35 it
+	-- comes back as a userdata, so convert it with tonumber before doing maths.
+	if System ~= nil and System.GetClientTime ~= nil then
+		return tonumber(System.GetClientTime())
+	end
 	return nil
 end
 
@@ -436,7 +440,7 @@ function IBChat_OnBeginChat(args)
 	-- The Enter that SENT a message can also fire ON_BEGIN_CHAT right after
 	-- our input closed. Ignore begin-chat events for a short moment after
 	-- closing, otherwise chat opens again and the cursor stays on.
-	if IBCHAT_ClosedAt ~= nil and IBCHAT_Now() ~= nil and (IBCHAT_Now() - IBCHAT_ClosedAt) < 0.3 then
+	if IBCHAT_ClosedAt ~= nil and IBCHAT_Now() ~= nil and (IBCHAT_Now() - IBCHAT_ClosedAt) < 300 then
 		IBCHAT_Log("ignored begin chat right after closing")
 		-- with inputLock the stock chat still points text input at its own
 		-- (off-screen) input box here; make sure nothing keeps the cursor
