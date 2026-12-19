@@ -712,9 +712,67 @@ function IBCHAT_RefocusAfterLost()
 end
 
 -- Shortly after the input lost focus while typing (see IBChat_OnLostFocus).
-function IBCHAT_CheckFocusAfterLost()
+-- Nameplates and other parts of InfoBucket create / remove widgets and frames
+-- during combat. Doing that can take the keyboard away from our text box.
+-- Remember when it last happened, so a focus loss caused by it is not
+-- mistaken for Esc.
+IBCHAT_WidgetChangeAt = nil
+IBCHAT_LostFocusSerial = 0
+local function IBCHAT_NoteWidgetChange()
+	IBCHAT_WidgetChangeAt = IBCHAT_Now()
+end
+do
+	local createWidget = Component.CreateWidget
+	local removeWidget = Component.RemoveWidget
+	local createFrame = Component.CreateFrame
+	if createWidget ~= nil then
+		Component.CreateWidget = function(...)
+			IBCHAT_NoteWidgetChange()
+			return createWidget(...)
+		end
+	end
+	if removeWidget ~= nil then
+		Component.RemoveWidget = function(...)
+			IBCHAT_NoteWidgetChange()
+			return removeWidget(...)
+		end
+	end
+	if createFrame ~= nil then
+		Component.CreateFrame = function(...)
+			IBCHAT_NoteWidgetChange()
+			return createFrame(...)
+		end
+	end
+end
+
+function IBCHAT_CheckFocusAfterLost(serial)
+	if serial ~= nil and serial ~= IBCHAT_LostFocusSerial then return end
 	if not IBCHAT_Typing then return end   -- Esc / Enter already closed it
 	if IBCHAT_INPUT.HasFocus ~= nil and IBCHAT_INPUT:HasFocus() then return end
+	local now = IBCHAT_Now()
+	if IBCHAT_WidgetChangeAt ~= nil and now ~= nil and now - IBCHAT_WidgetChangeAt < 400 then
+		-- something in InfoBucket changed widgets just now (combat plates):
+		-- the player did not press Esc, so keep typing
+		IBCHAT_Log("focus lost after widget change: keep typing")
+		IBCHAT_TakeFocus()
+		return
+	end
+	-- check once more a little later: a plate can be created just after the focus loss
+	if serial ~= nil and serial >= 0 then
+		callback(function()
+			if serial ~= IBCHAT_LostFocusSerial or not IBCHAT_Typing then return end
+			if IBCHAT_INPUT.HasFocus ~= nil and IBCHAT_INPUT:HasFocus() then return end
+			local t = IBCHAT_Now()
+			if IBCHAT_WidgetChangeAt ~= nil and t ~= nil and IBCHAT_LostAt ~= nil and IBCHAT_WidgetChangeAt >= IBCHAT_LostAt - 400 then
+				IBCHAT_TakeFocus()
+				return
+			end
+			IBCHAT_Log("input still without keyboard after lost focus: close typing")
+			IBChat_CloseInput(true)
+		end, nil, 0.15)
+		IBCHAT_LostAt = now
+		return
+	end
 	IBCHAT_Log("input still without keyboard after lost focus: close typing")
 	IBChat_CloseInput(true)
 end
@@ -758,7 +816,8 @@ function IBChat_OnLostFocus()
 		-- if the text box got the keyboard back by itself, keep typing;
 		-- if it is still without the keyboard, the player pressed Esc (or
 		-- clicked away): close typing like stock chat does.
-		callback(IBCHAT_CheckFocusAfterLost, nil, 0.05)
+		IBCHAT_LostFocusSerial = IBCHAT_LostFocusSerial + 1
+		callback(IBCHAT_CheckFocusAfterLost, IBCHAT_LostFocusSerial, 0.05)
 	end
 end
 
