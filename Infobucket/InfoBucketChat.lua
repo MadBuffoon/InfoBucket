@@ -1070,6 +1070,7 @@ IBCHAT_MainView = nil   -- { LIST, JUMP, lines, scroll, tab }
 IBCHAT_Floats = {}      -- [i] = { FRAME, LIST, JUMP, TITLE, lines, scroll, tab }
 local IBCHAT_MenuTab = nil    -- tab index the tab menu is open for
 local IBCHAT_RenameTab = nil
+local IBCHAT_RenameWasCursor = false
 local IBCHAT_MENU = nil
 local IBCHAT_CATCHER = nil
 local IBCHAT_RENAME = nil
@@ -1561,6 +1562,8 @@ function IBChat_OnMenuRename()
 	IBCHAT_CloseMenu()
 	if i == nil then return end
 	IBCHAT_RenameTab = i
+	-- remember whether the cursor was already showing before the rename box
+	IBCHAT_RenameWasCursor = (Component.GetInputMode ~= nil and Component.GetInputMode() == "cursor")
 	IBCHAT_RENAME_INPUT:SetText(IBCHAT_Tabs[i].name or "")
 	IBCHAT_RENAME:Show(true)
 	Component.SetInputMode("cursor")
@@ -1581,7 +1584,14 @@ IBCHAT_CloseRename = function()
 	IBCHAT_RENAME:Show(false)
 	if IBCHAT_RENAME_INPUT.HasFocus == nil or IBCHAT_RENAME_INPUT:HasFocus() then IBCHAT_RENAME_INPUT:ReleaseFocus() end
 	Component.SetTextInput(nil)
-	Component.SetInputMode("game")
+	-- Do not send the player back to game mode if the cursor was already
+	-- showing (e.g. chat open): that hid the corner resize triangles.
+	if IBCHAT_RenameWasCursor then
+		Component.SetInputMode("cursor")
+	else
+		Component.SetInputMode("game")
+	end
+	if IBCHAT_UpdateWedges ~= nil then IBCHAT_UpdateWedges() end
 	-- Enter / Esc that closed the rename box can also fire begin-chat:
 	-- ignore those for a moment, same as after closing chat.
 	IBCHAT_ClosedAt = IBCHAT_Now()
