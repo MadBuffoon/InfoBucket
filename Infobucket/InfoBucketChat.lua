@@ -1811,14 +1811,58 @@ local function IBCHAT_RestoreAllGeom()
 	IBCHAT_Layout()
 end
 
--- ---------- resize grips ----------
-local function IBCHAT_ShowGrips(show)
-	local g = Component.GetWidget("IBChatResize")
-	if g ~= nil then g:Show(show) end
-	for i = 1, IBCHAT_MAX_FLOATS do
-		g = Component.GetWidget("IBChatFloatResize" .. i)
-		if g ~= nil then g:Show(show) end
+-- ---------- resize wedges ----------
+-- Each wedge is its own small frame placed at the lower-right corner of its
+-- window, so it is never covered by the base game chat inside the window.
+local IBCHAT_WEDGE = 18
+local IBCHAT_WedgeTimer = nil
+local IBCHAT_WedgeHover = {}
+
+local function IBCHAT_WedgeFrame(key)
+	if key == "main" then return Component.GetFrame("IBChatWedgeMain") end
+	local n = string.match(key or "", "^float(%d)$")
+	if n ~= nil then return Component.GetFrame("IBChatWedgeFloat" .. n) end
+	return nil
+end
+
+local function IBCHAT_WindowShown(key)
+	if not IBCHAT_ShouldShow() then return false end
+	if key ~= "main" then
+		local n = tonumber(string.match(key, "^float(%d)$"))
+		if n == nil or IBCHAT_Floats[n] == nil or IBCHAT_Floats[n].tab == nil then return false end
 	end
+	local frame = IBCHAT_FrameForKey(key)
+	if frame == nil then return false end
+	if frame.IsVisible ~= nil then return frame:IsVisible() end
+	return true
+end
+
+local IBCHAT_UpdateWedges
+IBCHAT_UpdateWedges = function ()
+	if not IBCHAT_Loaded then return end
+	local vis = IBCHAT_CursorVisible()
+	local keys = { "main", "float1", "float2", "float3", "float4" }
+	for _, key in ipairs(keys) do
+		local wedge = IBCHAT_WedgeFrame(key)
+		local win = IBCHAT_FrameForKey(key)
+		if wedge ~= nil and win ~= nil then
+			if vis and IBCHAT_WindowShown(key) then
+				local x, y, w, h = IBCHAT_FrameRect(win)
+				if x ~= nil then
+					wedge:SetDims(string.format("left:%d; top:%d; width:%d; height:%d",
+						math.floor(x + w - IBCHAT_WEDGE + 0.5), math.floor(y + h - IBCHAT_WEDGE + 0.5), IBCHAT_WEDGE, IBCHAT_WEDGE))
+				end
+				wedge:Show(true)
+			else
+				wedge:Show(false)
+			end
+		end
+	end
+end
+
+local function IBCHAT_WedgeTick()
+	IBCHAT_UpdateWedges()
+	IBCHAT_WedgeTimer:Schedule(0.1)
 end
 
 -- ---------- drag state ----------
@@ -1841,6 +1885,7 @@ local function IBCHAT_ResizeTick()
 		IBCHAT_PlaceFrame(d.frame, x, y, w, h)
 		IBCHAT_UpdateTabBar()
 		IBCHAT_Layout()
+		IBCHAT_UpdateWedges()
 	end
 	IBCHAT_ResizeTimer:Schedule(0.03)
 end
@@ -1909,7 +1954,7 @@ end
 -- and a drag ends if the cursor disappears.
 function IBCHAT_DragOnModeChanged()
 	local vis = IBCHAT_CursorVisible()
-	IBCHAT_ShowGrips(vis)
+	IBCHAT_UpdateWedges()
 	if not vis and IBCHAT_Drag ~= nil then IBCHAT_FinishDrag() end
 	if IBCHAT_MainView ~= nil then
 		IBCHAT_UpdateTabBar()
@@ -1918,7 +1963,28 @@ end
 
 function IBCHAT_DragInit()
 	IBCHAT_RestoreAllGeom()
-	IBCHAT_ShowGrips(IBCHAT_CursorVisible())
+	IBCHAT_UpdateWedges()
+	-- keep the wedges on the corners and in sync with cursor visibility
+	IBCHAT_WedgeTimer = Callback2.Create()
+	IBCHAT_WedgeTimer:Bind(function() IBCHAT_WedgeTick() end)
+	IBCHAT_WedgeTimer:Schedule(0.5)
 	-- the HUD editor library may restore its own saved place a bit later
 	callback(IBCHAT_RestoreAllGeom, nil, 1.0)
+end
+
+local function IBCHAT_WedgeArt(args)
+	local key = IBCHAT_DragKey(args)
+	if key == nil then return nil end
+	local name = key == "main" and "IBChatWedgeMainArt" or ("IBChatWedgeFloat" .. string.sub(key, 6) .. "Art")
+	return Component.GetWidget(name)
+end
+
+function IBChat_OnWedgeEnter(args)
+	local art = IBCHAT_WedgeArt(args)
+	if art ~= nil then art:SetParam("texture", "IBChatWedgeHover") end
+end
+
+function IBChat_OnWedgeLeave(args)
+	local art = IBCHAT_WedgeArt(args)
+	if art ~= nil then art:SetParam("texture", "IBChatWedge") end
 end
