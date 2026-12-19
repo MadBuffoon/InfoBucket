@@ -905,9 +905,9 @@ end
 -- ARES-35 port: InterfaceOptions.EnableOption does not exist on ARES-35.
 -- DisableOption(id, true) disables, so enabling means DisableOption(id, false).
 local function PP_EnableOption(id, enabled)
-	if InterfaceOptions.DisableOption then
-		InterfaceOptions.DisableOption(id, not enabled);
-	end
+	-- Nameplates options now belong to InfoBucket (Nameplates tab), which greys them
+	-- out itself. This component has no options any more, and DisableOption throws
+	-- an error for an unknown id, so do nothing here.
 end
 
 function SetOptionsAvailability()

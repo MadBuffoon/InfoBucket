@@ -435,7 +435,11 @@ InterfaceOptions.SetCallbackFunc(function(id, val)--These three lines are part o
 end
 function OnMessage(args)
 	local option, message = args.type, args.data
-	if not ( OnMessageOption[option] ) then log("["..option.."] Not Found") return nil end
+	if not ( OnMessageOption[option] ) then
+		if NP_HandleOption ~= nil and NP_HandleOption(option, message) then
+			return nil   -- nameplate option: handled above, sent on to InfobucketPlates
+		end
+		log("["..option.."] Not Found") return nil end
 	OnMessageOption[option](message)
 end
 UI.Health.UpdateVisibility =
@@ -7134,7 +7138,7 @@ end
 	InterfaceOptions.AddSlider({subtab = {"Nameplates"}, id="NP_PLATE_MOVE", label="Move Plates Up/Down", default=160, min=160, max=320, inc=10, multi=1, suffix=""})
 	InterfaceOptions.AddSlider({subtab = {"Nameplates"}, id="NP_PLATE_ALPHA", label="Plate Transparency", default=1.0, min=0, max=1, inc=0.01, format="%0.0f", multi=100, suffix="%"})
 	InterfaceOptions.AddSlider({subtab = {"Nameplates"}, id="NP_SHADOW_ALPHA", label="Shadow Transparency", default=0.8, min=0, max=1, inc=0.01, format="%0.0f", multi=100, suffix="%"})
-	InterfaceOptions.StopGroup();
+	InterfaceOptions.StopGroup({subtab = {"Nameplates"}});
 
 	InterfaceOptions.StartGroup({subtab = {"Nameplates"}, label="Display & Text"});
 	InterfaceOptions.AddChoiceMenu({subtab = {"Nameplates"}, id="NP_NUMBERHP", label="HP Numbers of target", default="enemyonly", tooltip="Adds HP numbers under the targets health bar"});
@@ -7154,7 +7158,7 @@ end
 	InterfaceOptions.AddCheckBox({subtab = {"Nameplates"}, id="NP_INTERESTED_VENDORS", label="Always Show Vendor Names", default=true, tooltip="Show vendor names and the $ icon within the Vendors visibility range without aiming at them. Off: vendor names only show when aimed at or in SIN view."})
 	InterfaceOptions.AddCheckBox({subtab = {"Nameplates"}, id="NP_HIDE_FULL_HEALTHBARS", label="Hide Full Health Bars", default=true, tooltip="Hides Healthbar of non-hostile NPC's when they are at full Health"})
 	InterfaceOptions.AddSlider({subtab = {"Nameplates"}, id="NP_CORPSE_FADE", label="Fade Corpse Delay", default=1000, min=0, max=5000, inc=1000, suffix="ms", tooltip="How long before a corpse fades (1000ms = 1second)"})
-	InterfaceOptions.StopGroup();
+	InterfaceOptions.StopGroup({subtab = {"Nameplates"}});
 
 	-- Colors
 	InterfaceOptions.StartGroup({subtab = {"Nameplates"}, label="Color Modes"});
@@ -7164,7 +7168,7 @@ end
 	InterfaceOptions.AddChoiceMenu({subtab = {"Nameplates"}, id="NP_COLOR_SETTINGS_HEALTH_BAR", label="Health Bar Color Mode", default="stage", tooltip="Color to use for the Health Bar"});
 		InterfaceOptions.AddChoiceEntry({subtab = {"Nameplates"}, menuId="NP_COLOR_SETTINGS_HEALTH_BAR", label="Use Relationship Color", val="relationship"});
 		InterfaceOptions.AddChoiceEntry({subtab = {"Nameplates"}, menuId="NP_COLOR_SETTINGS_HEALTH_BAR", label="Use Difficulty Color", val="stage"});
-	InterfaceOptions.StopGroup();
+	InterfaceOptions.StopGroup({subtab = {"Nameplates"}});
 
 	InterfaceOptions.StartGroup({subtab = {"Nameplates"}, label="Relationship Colors"});
 	InterfaceOptions.AddColorPicker({subtab = {"Nameplates"}, id="NP_COLOR_PICKER_RELATIONSHIP_HOSTILE", label="Hostile", default={tint=Component.LookupColor("hostile").rgb}});
@@ -7174,7 +7178,7 @@ end
 	InterfaceOptions.AddColorPicker({subtab = {"Nameplates"}, id="NP_COLOR_PICKER_RELATIONSHIP_FRIEND", label="Friend", default={tint=Component.LookupColor("me").rgb}});
 	InterfaceOptions.AddColorPicker({subtab = {"Nameplates"}, id="NP_COLOR_PICKER_RELATIONSHIP_ARMY", label="Army", default={tint="#FF00FF"}});
 	InterfaceOptions.AddColorPicker({subtab = {"Nameplates"}, id="NP_COLOR_PICKER_RELATIONSHIP_STATION", label="Stations", default={tint=Component.LookupColor("me").rgb}});
-	InterfaceOptions.StopGroup();
+	InterfaceOptions.StopGroup({subtab = {"Nameplates"}});
 
 	-- Visibility & Loot
 	InterfaceOptions.StartGroup({subtab = {"Nameplates"}, label="Visibility Range"});
@@ -7187,7 +7191,7 @@ end
 	InterfaceOptions.AddSlider({subtab = {"Nameplates"}, id="NP_INC_VIS_SIN_IMPRINTS", label="SIN Imprints", default=200, min=0, inc=10, max=200, suffix="m"})
 	InterfaceOptions.AddSlider({subtab = {"Nameplates"}, id="NP_INC_VIS_ARCPORT", label="Melding Fragment Arcfolders", default=100, min=0, inc=10, max=200, suffix="m"})
 	InterfaceOptions.AddSlider({subtab = {"Nameplates"}, id="NP_INC_VIS_GARAGE", label="Battleframe Garage", default=150, min=0, inc=10, max=200, suffix="m"})
-	InterfaceOptions.StopGroup();
+	InterfaceOptions.StopGroup({subtab = {"Nameplates"}});
 
 	InterfaceOptions.StartGroup({subtab = {"Nameplates"}, label="Powerups & Loot"});
 	InterfaceOptions.AddCheckBox({subtab = {"Nameplates"}, id="NP_HIDE_POWERUPS", label="Hide Powerups", default=false, tooltip="Hide nameplates for powerups (Ammo/Health Powerups, Damage Up!, Refresh!, Supercharge!) and Ammo/Health Stations"})
@@ -7197,7 +7201,7 @@ end
 	InterfaceOptions.AddCheckBox({subtab = {"Nameplates"}, id="NP_HIDE_UNCOMMON", label="Hide Uncommon Loot", default=false, tooltip="Don't show Uncommon quality Loot"})
 	InterfaceOptions.AddCheckBox({subtab = {"Nameplates"}, id="NP_HIDE_RARE", label="Hide Rare Loot", default=false, tooltip="Don't show Rare quality Loot"})
 	InterfaceOptions.AddCheckBox({subtab = {"Nameplates"}, id="NP_HIDE_EPIC", label="Hide Epic Loot", default=false, tooltip="Don't show Epic quality Loot"})
-	InterfaceOptions.StopGroup();
+	InterfaceOptions.StopGroup({subtab = {"Nameplates"}});
 
 local NP_IDS = {
 	"ENABLED", "PLATE_STYLE", "PLATE_SCALE", "PLATE_MOVE", "PLATE_ALPHA", "SHADOW_ALPHA",
