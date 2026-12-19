@@ -5412,17 +5412,175 @@ local function apiMaxCharges(abilityId)
 	return nil
 end
 
+
+-- Skill Charges: read the equipped item too (Game.GetItemInfoByType), like the
+-- Battleframe Garage does. The Garage shows item names such as "Multi Turret II",
+-- while the ability name can be "Multi Deploy Turret" without the tier.
+local function slottedInfoForAbility(abilityId, slot)
+	local abilities = Player.GetAbilities()
+	local slotted = type(abilities) == "table" and abilities.slotted or nil
+	if type(slotted) ~= "table" then return nil, nil end
+	slot = tonumber(slot)
+	if slot and slot >= 1 and slot <= 4 then
+		local s = slotted[slot]
+		if type(s) == "table" then return s, slot end
+	end
+	local want = tonumber(abilityId) or abilityId
+	for i = 1, 4 do
+		local s = slotted[i]
+		if type(s) == "table" and s.abilityId and (tonumber(s.abilityId) or s.abilityId) == want then
+			return s, i
+		end
+	end
+	return nil, nil
+end
+
+local function itemInfoForSlotInfo(slotInfo)
+	if type(slotInfo) ~= "table" or not slotInfo.itemTypeId then return nil end
+	if not Game or not Game.GetItemInfoByType then return nil end
+	local info = Game.GetItemInfoByType(slotInfo.itemTypeId)
+	if type(info) == "table" then return info end
+	return nil
+end
+
+-- Base names (lower case, tier removed) that are the Multi Deploy Turret skill.
+local MULTI_BASE_NAMES = {
+	["multi deploy turret"] = true,
+	["multi turret"] = true,
+}
+
+local function isMultiDeployName(name)
+	if name == nil then return false end
+	local base = skillBaseName(name)
+	return base ~= nil and MULTI_BASE_NAMES[string.lower(base)] == true
+end
+
+-- Only exact, safe attribute labels are read as a charge/turret cap.
+-- Duration, damage, cooldown, range and the like are never used.
+local SAFE_CAP_LABELS = {
+	["max charges"] = true,
+	["charges"] = true,
+	["max turrets"] = true,
+	["max deployables"] = true,
+	["turret limit"] = true,
+	["deployable limit"] = true,
+}
+
+local function attributeCap(itemInfo)
+	if type(itemInfo) ~= "table" or type(itemInfo.attributes) ~= "table" then return nil end
+	for _, attr in pairs(itemInfo.attributes) do
+		if type(attr) == "table" then
+			local label = attr.display_name or attr.name
+			if type(label) == "string" and SAFE_CAP_LABELS[string.lower(label)] then
+				local v = tonumber(attr.value)
+				if v and v >= 2 and v <= 6 and v == math.floor(v) then return v end
+			end
+		end
+	end
+	return nil
+end
+
+local function attributeText(itemInfo)
+	if type(itemInfo) ~= "table" or type(itemInfo.attributes) ~= "table" then return "(none)" end
+	local parts = {}
+	for k, attr in pairs(itemInfo.attributes) do
+		if type(attr) == "table" then
+			local label = attr.display_name or attr.name or k
+			parts[#parts + 1] = tostring(label) .. "=" .. tostring(attr.value)
+		else
+			parts[#parts + 1] = tostring(k) .. "=" .. tostring(attr)
+		end
+	end
+	if #parts == 0 then return "(none)" end
+	table.sort(parts)
+	return table.concat(parts, ", ")
+end
+
+local function tierLevelText(itemInfo)
+	if type(itemInfo) == "table" and type(itemInfo.tier) == "table" and itemInfo.tier.level ~= nil then
+		return tostring(itemInfo.tier.level)
+	end
+	return "nil"
+end
+
+-- Debug: log the slotted skills and their equipped items once per loadout change.
+local lastSkillDumpSig = nil
+local BACKPACK_SLOT_TO_ABILITY = { [7] = 1, [8] = 2, [9] = 3, [6] = 4 }
+local function dumpSlottedItems()
+	if not Settings.Debug then return end
+	local abilities = Player.GetAbilities()
+	local slotted = type(abilities) == "table" and abilities.slotted or nil
+	if type(slotted) ~= "table" then return end
+	local sigParts = {}
+	for i = 1, 4 do
+		local s = slotted[i]
+		if type(s) == "table" then
+			sigParts[#sigParts + 1] = tostring(s.abilityId) .. "/" .. tostring(s.itemTypeId)
+		else
+			sigParts[#sigParts + 1] = "-"
+		end
+	end
+	local loadout = Player.GetCurrentLoadout and Player.GetCurrentLoadout() or nil
+	local backpack = type(loadout) == "table" and type(loadout.modules) == "table" and loadout.modules.backpack or nil
+	local byAbility = {}
+	if type(backpack) == "table" then
+		for _, gear in pairs(backpack) do
+			if type(gear) == "table" then
+				local ab = BACKPACK_SLOT_TO_ABILITY[tonumber(gear.slot_type_id) or -1]
+				if ab then
+					byAbility[ab] = gear
+					sigParts[#sigParts + 1] = "b" .. ab .. "=" .. tostring(gear.item_guid)
+				end
+			end
+		end
+	end
+	local sig = table.concat(sigParts, "|")
+	if sig == lastSkillDumpSig then return end
+	lastSkillDumpSig = sig
+
+	debugLog("skill items dump: loadout " .. tostring(type(loadout) == "table" and loadout.name or nil))
+	for i = 1, 4 do
+		local s = slotted[i]
+		if type(s) == "table" and s.abilityId then
+			local abInfo = Player.GetAbilityInfo(s.abilityId)
+			local itemInfo = itemInfoForSlotInfo(s)
+			debugLog("skill items slot " .. i
+				.. ": abilityId=" .. tostring(s.abilityId)
+				.. " itemTypeId=" .. tostring(s.itemTypeId)
+				.. " abilityName=" .. tostring(type(abInfo) == "table" and abInfo.name or nil)
+				.. " itemName=" .. tostring(type(itemInfo) == "table" and itemInfo.name or nil)
+				.. " tier.level=" .. tierLevelText(itemInfo)
+				.. " attributes: " .. attributeText(itemInfo))
+		else
+			debugLog("skill items slot " .. i .. ": empty")
+		end
+		local gear = byAbility[i]
+		if gear and gear.item_guid and Player.GetItemInfo then
+			local owned = Player.GetItemInfo(gear.item_guid)
+			debugLog("skill items slot " .. i .. " backpack slot_type_id=" .. tostring(gear.slot_type_id)
+				.. " item_guid=" .. tostring(gear.item_guid)
+				.. " name=" .. tostring(type(owned) == "table" and owned.name or nil)
+				.. " tier.level=" .. tierLevelText(owned)
+				.. " attributes: " .. attributeText(owned))
+		end
+	end
+end
 -- Max charges for an ability, by the skill name (all tiers share one setting).
 -- Setting: 0 = Auto (game value if reported, else tier default), 1 = Off, 2-6 = custom.
 local function maxCharges(abilityId, name, slot)
 	if not abilityId then return nil end
-	if name == nil then
-		local info = Player.GetAbilityInfo(abilityId)
-		name = type(info) == "table" and info.name or nil
-	end
-	local base = skillBaseName(name)
+	local abInfo = Player.GetAbilityInfo(abilityId)
+	local abilityName = type(abInfo) == "table" and abInfo.name or nil
+	if name == nil then name = abilityName end
+	-- Equipped item, same source the Battleframe Garage uses for its gear names.
+	local slotInfo = slottedInfoForAbility(abilityId, slot)
+	local itemInfo = itemInfoForSlotInfo(slotInfo)
+	local itemName = type(itemInfo) == "table" and itemInfo.name or nil
+
+	local isMulti = isMultiDeployName(itemName) or isMultiDeployName(abilityName) or isMultiDeployName(name)
+		or MULTI_CHARGE_IDS[tonumber(abilityId) or abilityId] ~= nil
 	local setting = 0
-	if base ~= nil and string.lower(base) == "multi deploy turret" then
+	if isMulti then
 		setting = tonumber(Settings.ChargesMultiDeployTurret) or 0
 	end
 	if setting == 1 then
@@ -5430,11 +5588,16 @@ local function maxCharges(abilityId, name, slot)
 	elseif setting >= 2 then
 		return math.min(6, math.floor(setting))
 	end
+	if not isMulti then return nil end
 	local api = apiMaxCharges(abilityId)
 	if api then return api end
-	local auto = autoCharges(name)
-	if auto then return auto end
-	return MULTI_CHARGE_IDS[tonumber(abilityId) or abilityId] or nil
+	local cap = attributeCap(itemInfo)
+	if cap then return cap end
+	-- Auto tier: Roman numeral on the item name first, then the ability name.
+	local tier = skillTier(itemName)
+	if tier == 0 then tier = skillTier(abilityName or name) end
+	if tier >= 3 then return 4 end   -- III, IV ...
+	return 3                         -- base, I, II
 end
 
 -- Seconds. System.GetClientTime() is the game clock in milliseconds and keeps moving.
@@ -5537,14 +5700,18 @@ end
 
 local function multiTurretAbilityId()
 	local abilities = Player.GetAbilities() or {}
+	local slotted = type(abilities.slotted) == "table" and abilities.slotted or abilities
 	for i = 1, 4 do
-		local a = abilities[i]
+		local a = slotted[i]
 		local id = type(a) == "table" and a.abilityId or a
 		id = tonumber(id)
 		if id and id > 0 then
 			if MULTI_CHARGE_IDS[id] then return id end
 			local info = Player.GetAbilityInfo(id)
-			if type(info) == "table" and info.name and string.lower(skillBaseName(info.name)) == "multi deploy turret" then return id end
+			if type(info) == "table" and isMultiDeployName(info.name) then return id end
+			local slotInfo = slotted[i]
+			local itemInfo = itemInfoForSlotInfo(slotInfo)
+			if type(itemInfo) == "table" and isMultiDeployName(itemInfo.name) then return id end
 		end
 	end
 	return 34629
@@ -5714,9 +5881,11 @@ end
 local function drawAbilities()
 	local abilities = Player.GetAbilities() or {}
 	local slotted = abilities.slotted or {}
+	dumpSlottedItems()
 	for i = 1, 4 do
 		local SLOT = slots[i]
 		local slotInfo = slotted[i]
+
 		SLOT.KEY:SetText(abilityKeyLabel(i))
 		if slotInfo and slotInfo.abilityId then
 			if SLOT.abilityId ~= slotInfo.abilityId then
