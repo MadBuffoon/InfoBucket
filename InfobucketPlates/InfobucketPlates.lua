@@ -175,8 +175,8 @@ local io_HideFullHealthbars = true;
 
 
 local lootoptions = {
-io_disablesalvage = true,
-io_disablecommon = true,
+io_disablesalvage = false,
+io_disablecommon = false,
 io_disableuncommon = false,
 io_disablerare = false,
 io_disableepic = false,
@@ -209,11 +209,11 @@ io_budley = false,
 g_onpts = false,
 io_ShowRealLevel = true,
 io_ShowArmytag = "sin_view_only",
-io_interested_players = false,
+io_interested_players = true,
 io_interested_devs = true,
 io_interested_mentors = true,
 io_interested_squad = true,
-	io_interested_vendors = true,
+	io_interested_vendors = false,
 io_show_skuly = true,
 io_fadeend = 1000,
 io_medimode_npc = true,
@@ -3792,6 +3792,21 @@ function PLATE_UpdateConfiguration(PLATE, dur)
 	else
 		PLATE.FULL_PLATE.GROUP:ParamTo("alpha", 0, dur);
 	end
+
+	-- Icon-only stations: Battleframe Garage (forge icon) and Battleframe Station
+	-- (battleframe icon) show just the icon. Their name text sat right on top of the icon,
+	-- because the layout only moves the icon beside the name for characters.
+	-- Players, creatures and vendors are characters, so they are not affected.
+	local pp_icon_only = (PLATE.info ~= nil and PLATE.info.type ~= "character" and rules ~= nil
+		and (rules.region == "forge" or rules.region == "battleframe_station"));
+	if (pp_icon_only) then
+		PLATE.FULL_PLATE.NAME.GROUP:Show(false);
+		PLATE.FULL_PLATE.TITLE.GROUP:Show(false);
+	elseif (PLATE.iconOnlyHidden) then
+		PLATE.FULL_PLATE.NAME.GROUP:Show(true);
+		PLATE.FULL_PLATE.TITLE.GROUP:Show(true);
+	end
+	PLATE.iconOnlyHidden = pp_icon_only;
 	
 	if (show_title) then
 		PLATE.FULL_PLATE.TITLE.GROUP:ParamTo("alpha", 1, dur);
