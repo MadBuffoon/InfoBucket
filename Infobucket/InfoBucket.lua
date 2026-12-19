@@ -751,7 +751,7 @@ local function TargetDistanceMetres(id)
 	local at = Game.GetTargetBounds(id)
 	local me = Player.GetPosition()
 	if at == nil or at.x == nil or at.y == nil or me == nil or me.x == nil then
-		return ""
+		return nil   -- unknown distance (was "", which broke the max distance check)
 	end
 	local dx = at.x - me.x
 	local dy = at.y - me.y
@@ -1579,7 +1579,7 @@ function TargetMain(args)
 	local reason = nil
 	if filtered then
 		reason = "hidden by the " .. tostring(category) .. " filter"
-	elseif TargetMaxDistance > 0 and distance ~= nil and distance > TargetMaxDistance then
+	elseif TargetMaxDistance > 0 and type(distance) == "number" and distance > TargetMaxDistance then
 		filtered = true
 		reason = "farther than max distance"
 	end
@@ -1653,6 +1653,31 @@ function TColorFromHealthPercent(ratioT)
 	end
 end
 --#### Target end
+
+-- Target refresh: ON_UI_ENTITY_FOCUS only fires when the reticle moves to a
+-- different entity, so while you keep looking at the same target and walk away
+-- the distance (and health) stayed old. Re-read the current target every 0.25 s.
+local TargetRefreshTimer = nil
+local function TargetRefreshTick()
+	if TargetRefreshTimer ~= nil then
+		TargetRefreshTimer:Schedule(0.25)
+	end
+	if TentityId == nil or not TargetFrameShown or TargetHolding or TargetFading then
+		return
+	end
+	if TargetPreviewShown then
+		return   -- the HUD Editor sample is showing
+	end
+	TargetMain({entityId = TentityId})
+end
+local function TargetRefreshStart()
+	if TargetRefreshTimer == nil then
+		TargetRefreshTimer = Callback2.Create()
+		TargetRefreshTimer:Bind(TargetRefreshTick)
+		TargetRefreshTimer:Schedule(0.25)
+	end
+end
+TargetRefreshStart()
 
 end -- end of options block
 
