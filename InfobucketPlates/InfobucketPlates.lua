@@ -4681,7 +4681,7 @@ local function WF_Create(tag, entityId)
 	M.ANCHOR:SetParam("scale", {x=WF_WORLD_SCALE, y=WF_WORLD_SCALE, z=WF_WORLD_SCALE});
 	M.GROUP = Component.CreateWidget("world_dep_marker", M.FRAME);
 	local g = M.GROUP:GetChild("dep_timer");
-	M.CIRCLE = { GROUP = g, RING = g:GetChild("ring"), TRACK = g:GetChild("track"), SOLID = g:GetChild("solid"), TEXT = g:GetChild("text") };
+	M.CIRCLE = { GROUP = g, RING = g:GetChild("ring"), TRACK = g:GetChild("track"), SOLID = g:GetChild("solid"), HEALTH = g:GetChild("health"), TEXT = g:GetChild("text") };
 	M.BADGE = M.GROUP:GetChild("rs_plus");
 	M.FRAME:Show(true);
 	WF_Markers[tag] = M;
@@ -4707,6 +4707,61 @@ WF_Remove = function(tag)
 end
 
 -- Draw the timer circle on a marker (same look as before on the nameplate).
+-- Inner Health ring (Both mode): drains with the deployable's health.
+-- health_pct is 0..1 on the plate; if unknown, ask the game; if still unknown, assume full.
+function WF_HealthPct(M)
+	local pct = nil;
+	local PLATE = w_PLATES[M.tag];
+	if (PLATE ~= nil and PLATE.vitals ~= nil) then
+		pct = tonumber(PLATE.vitals.health_pct);
+	end
+	if (pct == nil and M.entityId ~= nil and Game.GetTargetVitals ~= nil) then
+		local v = Game.GetTargetVitals(M.entityId);
+		if (v ~= nil) then
+			pct = tonumber(v.health_pct);
+			if (pct == nil and tonumber(v.Health) ~= nil and tonumber(v.MaxHealth) ~= nil and tonumber(v.MaxHealth) > 0) then
+				pct = tonumber(v.Health) / tonumber(v.MaxHealth);
+			end
+		end
+	end
+	if (pct == nil) then
+		pct = 1;
+	end
+	if (pct > 1) then pct = pct / 100; end
+	if (pct < 0) then pct = 0; end
+	if (pct > 1) then pct = 1; end
+	return pct;
+end
+
+function WF_DrawHealth(M)
+	local H = M.CIRCLE.HEALTH;
+	if (H == nil) then return end
+	local pct = WF_HealthPct(M);
+	local frame = math.floor(pct * 100 + 0.5);
+	if (frame > 100) then frame = 100; end
+	local color;
+	if (pct > 0.5) then
+		color = "#33FF33";
+	elseif (pct >= 0.2) then
+		color = "#FFDD00";
+	else
+		color = "#FF3333";
+	end
+	if (M.HP_FRAME ~= frame) then
+		if (frame < 1) then
+			H:Show(false);
+		else
+			H:SetRegion("c" .. frame);
+			H:Show(true);
+		end
+		M.HP_FRAME = frame;
+	end
+	if (M.HP_COLOR ~= color) then
+		H:SetParam("tint", color);
+		M.HP_COLOR = color;
+	end
+end
+
 local function WF_DrawCircle(M, t)
 	local C = M.CIRCLE;
 	local elapsed = (DEP_NowMs() - t.created) / 1000;
@@ -4736,8 +4791,14 @@ local function WF_DrawCircle(M, t)
 		end
 		if (C.SOLID ~= nil) then
 			C.SOLID:SetDims("center-x:50%; center-y:50%; width:100%; height:100%;");
-			C.SOLID:Show(style ~= "drain");
+			-- Solid Ring mode: the solid ring. Both mode: the inner ring is Health instead.
+			C.SOLID:Show(style == "solid");
 		end
+		if (C.HEALTH ~= nil) then
+			C.HEALTH:Show(style == "both");
+		end
+		M.HP_FRAME = nil;
+		M.HP_COLOR = nil;
 		if (style == "both") then
 			C.RING:SetDims("center-x:50%; center-y:50%; width:138%; height:138%;");
 		else
@@ -4765,6 +4826,9 @@ local function WF_DrawCircle(M, t)
 			C.SOLID:SetParam("tint", color);
 		end
 		M.COLOR = color;
+	end
+	if (DEP_CircleStyle == "both" and C.HEALTH ~= nil) then
+		WF_DrawHealth(M);
 	end
 	if (not M.CIRCLE_SHOWN) then
 		C.GROUP:Show(true);
@@ -4915,4 +4979,16 @@ IB_OnNameplateOption = function(data)
 		end
 	end
 	return HN_OldOnNameplateOption(data);
+end
+
+-- Health changed: update the inner Health ring right away (also while the nameplate is hidden).
+local HP_OldUpdateVitals = PLATE_UpdateVitals;
+PLATE_UpdateVitals = function(PLATE, dur)
+	HP_OldUpdateVitals(PLATE, dur);
+	if (PLATE ~= nil and PLATE.tag ~= nil and DEP_CircleStyle == "both") then
+		local M = WF_Markers[PLATE.tag];
+		if (M ~= nil and M.CIRCLE_SHOWN) then
+			WF_DrawHealth(M);
+		end
+	end
 end

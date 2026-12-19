@@ -508,6 +508,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 					<StillArt name="track" dimensions="dock:fill" style="texture:dep_ring; tint:#000000; alpha:0.25;" />
 					<StillArt name="ring" dimensions="dock:fill" style="texture:dep_charge; region:c100; tint:#33FF33;" />
 					<StillArt name="solid" dimensions="center-x:50%; center-y:50%; width:100%; height:100%" style="texture:dep_ring; tint:#33FF33; visible:false;" />
+					<StillArt name="health" dimensions="center-x:50%; center-y:50%; width:100%; height:100%" style="texture:dep_charge; region:c100; tint:#33FF33; visible:false;" />
 					<Text name="text" dimensions="dock:fill" style="font:UbuntuBold_9; halign:center; valign:center; color:#FFFFFF;" />
 				</Group>
 				<Group name="rs_plus" dimensions="center-x:50%; center-y:50%; width:44; height:44" style="visible:false;">
