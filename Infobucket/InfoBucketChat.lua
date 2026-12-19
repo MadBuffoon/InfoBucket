@@ -104,6 +104,9 @@ local IBCHAT_Enabled   = true    -- "Show chat" in General -> Show / Hide Sectio
 local IBCHAT_Loaded    = false   -- true after ON_COMPONENT_LOAD
 local IBCHAT_HudShown  = true    -- false while the HUD is hidden (loading screen, menus)
 local IBCHAT_Fostered  = false   -- true while the Lobby / Garage / etc. borrowed the stock chat
+local IBCHAT_UpdateWedges        -- defined near the bottom; earlier functions must see it
+local IBCHAT_OptTime = true       -- Chat settings (Stage 3b), set near the bottom
+local IBCHAT_OptUnread = true
 local IBCHAT_Typing    = false   -- true while our input box is open
 local IBCHAT_Name      = nil     -- our own character name
 
@@ -299,16 +302,25 @@ function IBCHAT_IsSelf(author)
 end
 
 IBCHAT_NextAuthor = nil   -- player name for the next line (set by IBChat_OnChatMessage)
+-- Text shown for a message: with the [HH:MM] stamp unless timestamps are off.
+function IBCHAT_RecordText(rec)
+	local body = rec.body or rec.text or ""
+	if IBCHAT_OptTime ~= false and type(rec.stamp) == "string" and rec.stamp ~= "" then
+		return "[" .. rec.stamp .. "] " .. body
+	end
+	return body
+end
+
 local function IBCHAT_AddLine(channel, text, color, itemColor, itemName, fromSelf)
 	if not IBCHAT_Loaded then return end
-	-- short timestamp
+	-- short timestamp (kept apart so it can be hidden by the setting)
 	local stamp = System.GetDate("%H:%M")
-	if type(stamp) == "string" and stamp ~= "" then
-		text = "[" .. stamp .. "] " .. text
-	end
-	local rec = { channel = channel, text = text, color = color, itemColor = itemColor, itemName = itemName, fromSelf = fromSelf == true, author = IBCHAT_NextAuthor }
+	if type(stamp) ~= "string" then stamp = "" end
+	local rec = { channel = channel, body = text, stamp = stamp, color = color, itemColor = itemColor, itemName = itemName, fromSelf = fromSelf == true, author = IBCHAT_NextAuthor }
+	rec.text = IBCHAT_RecordText(rec)
 	table.insert(IBCHAT_History, 1, rec)
 	while #IBCHAT_History > IBCHAT_MAX_LINES do table.remove(IBCHAT_History) end
+	if IBCHAT_ScheduleHistorySave ~= nil then IBCHAT_ScheduleHistorySave() end
 	if IBCHAT_RelayoutTimer ~= nil then IBCHAT_RelayoutTimer:Schedule(0.05) end
 	IBCHAT_RouteRecord(rec)
 end
@@ -505,6 +517,7 @@ function IBChat_CloseInput(fromEscape)
 		IBCHAT_LayoutPending = false
 		IBCHAT_Layout()
 	end
+	if IBCHAT_UpdateWedges ~= nil then IBCHAT_UpdateWedges() end   -- corners held back while typing
 	-- always release InfoBucket's own cursor lock (same as stock LeaveChatMode)
 	Component.SetInputMode(nil)
 	-- the window stays clickable so the input bar and mouse wheel work
@@ -730,8 +743,8 @@ function IBChat_OnLostFocus()
 		-- one quiet line, only when the input lost focus while typing
 		log("[IBChat] input lost focus while typing, input mode=" .. tostring(Component.GetInputMode()))
 		-- Chat mode is still open (scale corners showing): the player did not
-		-- close it, so give the text box the keyboard back on the next tick.
-		callback(IBCHAT_RefocusAfterLost, nil, 0.05)
+		-- close it, so give the text box the keyboard back right away.
+		IBCHAT_RefocusAfterLost()
 	end
 end
 
@@ -1090,6 +1103,8 @@ end
 local function IBCHAT_SetShowStock(on, quiet)
 	IBCHAT_ShowStock = on and true or false
 	Component.SaveSetting("IBChatShowStock", IBCHAT_ShowStock and "1" or "0")
+	-- keep the Chat settings checkbox in step with the Stock button / /ibchat stock
+	Component.SaveSetting("Option-checkbox:IBChatOptStock", IBCHAT_ShowStock)
 	IBCHAT_ApplyStockMode()
 	IBCHAT_ReleaseAfterStockToggle()
 	if not quiet then
@@ -1106,6 +1121,11 @@ function IBChat_OnStockToggle()
 end
 
 local function IBCHAT_LoadShowStock()
+	-- first run with the Chat settings: copy the Stock button state into the checkbox
+	if Component.GetSetting("Option-checkbox:IBChatOptStock") == nil then
+		local cur = Component.GetSetting("IBChatShowStock")
+		Component.SaveSetting("Option-checkbox:IBChatOptStock", not (cur == "0" or cur == 0 or cur == false))
+	end
 	local v = Component.GetSetting("IBChatShowStock")
 	-- default ON for testing
 	IBCHAT_ShowStock = not (v == "0" or v == 0 or v == false)
@@ -1182,6 +1202,7 @@ function IBChat_OnComponentLoad()
 	IBCHAT_ApplyVisibility()
 	IBCHAT_RefreshFloats()
 	IBCHAT_ApplyStockMode()
+	IBCHAT_ChatSettingsLoaded()
 	-- register /ibchat (stock chat forwards it to us through lib_Slash)
 	if LIB_SLASH ~= nil and LIB_SLASH.BindCallback ~= nil then
 		LIB_SLASH.BindCallback({ slash_list = "ibchat", description = "InfoBucket Chat: /ibchat stock shows or hides the base game chat window", func = function(args)
@@ -1923,7 +1944,7 @@ end
 -- Mark inactive docked tabs that receive this message as unread.
 -- Our own messages never mark other tabs as unread.
 function IBCHAT_MarkUnread(rec, shown)
-	if rec.fromSelf then return end
+	if rec.fromSelf or IBCHAT_OptUnread == false then return end
 	shown = shown or {}
 	local changed = false
 	for i, tab in ipairs(IBCHAT_Tabs) do
@@ -2102,9 +2123,12 @@ local function IBCHAT_CursorIsVisible()
 	return IBCHAT_GlobalCursor
 end
 
-local IBCHAT_UpdateWedges
 IBCHAT_UpdateWedges = function ()
 	if not IBCHAT_Loaded then return end
+	-- While our input is open, never touch the corner widgets: showing /
+	-- hiding widgets in the same window can take the keyboard away from the
+	-- text box (Space then reaches the game and the character jumps).
+	if IBCHAT_Typing then return end
 	local vis = IBCHAT_CursorIsVisible()
 	local keys = { "main", "float1", "float2", "float3", "float4" }
 	local shownMain = false
@@ -2433,3 +2457,173 @@ function IBChat_OnPlayerMenuClick(args)
 		IBCHAT_OpenCopy(name)
 	end
 end
+
+-- ##########################################################################
+-- Stage 3b: Chat settings subtab (InterfaceOptions)
+-- ##########################################################################
+local IBCHAT_OptHistory = true
+local IBCHAT_OptFont = 11
+local IBCHAT_OptOpacity = 97
+local IBCHAT_FONTS = { [10] = "Demi_10", [11] = "Demi_11", [12] = "Demi_12", [13] = "Demi_13",
+	[14] = "Demi_15", [15] = "Demi_15", [16] = "Demi_17", [17] = "Demi_17", [18] = "Demi_18" }
+local IBCHAT_HISTORY_KEY = "IBChatHistory_v1"
+local IBCHAT_HistorySaveTimer = nil
+local IBCHAT_Restoring = false
+
+local function IBCHAT_OptBool(v, default)
+	if v == nil then return default end
+	if v == true or v == "true" or v == 1 or v == "1" then return true end
+	if v == false or v == "false" or v == 0 or v == "0" then return false end
+	return default
+end
+
+local function IBCHAT_RebuildLineXml()
+	local font = IBCHAT_FONTS[IBCHAT_OptFont] or "Demi_11"
+	IBCHAT_LINE_XML = "<Group dimensions='left:0; right:100%; top:100%; height:16' style='clip-children:true'>" ..
+		"<Text name='text' dimensions='left:4; right:100%-4; top:0; height:400' " ..
+		"style='font:" .. font .. "; halign:left; valign:top; wrap:true; clip:false; drop-shadow:true'/>" ..
+		"<FocusBox name='hit' dimensions='dock:fill'><Events><OnRightMouse bind='IBChat_OnLineRightClick'/></Events></FocusBox>" ..
+		"</Group>"
+end
+
+local function IBCHAT_ApplyFont()
+	IBCHAT_RebuildLineXml()
+	local font = IBCHAT_FONTS[IBCHAT_OptFont] or "Demi_11"
+	for _, v in ipairs(IBCHAT_AllViews()) do
+		for _, L in ipairs(v.lines) do
+			if L.TEXT ~= nil and L.TEXT.SetFont ~= nil then L.TEXT:SetFont(font) end
+		end
+		IBCHAT_ViewLayout(v)
+	end
+	if IBCHAT_INPUT ~= nil and IBCHAT_INPUT.SetFont ~= nil then IBCHAT_INPUT:SetFont(font) end
+end
+
+local function IBCHAT_ApplyOpacity()
+	local a = IBCHAT_OptOpacity / 100
+	local ids = { "IBChatBack", "IBChatFloatBack1", "IBChatFloatBack2", "IBChatFloatBack3", "IBChatFloatBack4" }
+	for _, id in ipairs(ids) do
+		local w = Component.GetWidget(id)
+		if w ~= nil then w:SetParam("alpha", a) end
+	end
+end
+
+local function IBCHAT_ApplyUnreadOption()
+	if IBCHAT_OptUnread then return end
+	for _, t in ipairs(IBCHAT_Tabs) do t.unread = false end
+	IBCHAT_UpdateTabBar()
+	for i = 1, IBCHAT_MAX_FLOATS do
+		local f = IBCHAT_Floats[i]
+		if f ~= nil then IBCHAT_ViewRebuild(f) end
+	end
+end
+
+-- history text: one record per line, fields separated by tabs
+local function IBCHAT_Esc(v)
+	v = tostring(v or "")
+	v = string.gsub(v, "\\", "\\\\")
+	v = string.gsub(v, "\t", "\\t")
+	v = string.gsub(v, "\n", "\\n")
+	return v
+end
+local function IBCHAT_Unesc(v)
+	v = string.gsub(v, "\\t", "\t")
+	v = string.gsub(v, "\\n", "\n")
+	v = string.gsub(v, "\\\\", "\\")
+	return v
+end
+
+function IBCHAT_SaveHistory()
+	if not IBCHAT_OptHistory then return end
+	local out = {}
+	local n = math.min(#IBCHAT_History, 60)
+	for i = 1, n do
+		local r = IBCHAT_History[i]
+		table.insert(out, table.concat({ IBCHAT_Esc(r.channel), IBCHAT_Esc(r.color), IBCHAT_Esc(r.stamp),
+			r.fromSelf and "1" or "0", IBCHAT_Esc(r.author), IBCHAT_Esc(r.itemColor), IBCHAT_Esc(r.itemName), IBCHAT_Esc(r.body) }, "\t"))
+	end
+	Component.SaveSetting(IBCHAT_HISTORY_KEY, table.concat(out, "\n"))
+end
+
+function IBCHAT_ScheduleHistorySave()
+	if not IBCHAT_OptHistory or IBCHAT_Restoring then return end
+	if IBCHAT_HistorySaveTimer == nil then
+		IBCHAT_HistorySaveTimer = Callback2.Create()
+		IBCHAT_HistorySaveTimer:Bind(function() IBCHAT_SaveHistory() end)
+	end
+	IBCHAT_HistorySaveTimer:Schedule(2.0)
+end
+
+function IBCHAT_RestoreHistory()
+	local v = Component.GetSetting(IBCHAT_HISTORY_KEY)
+	if type(v) ~= "string" or v == "" then return end
+	if not IBCHAT_OptHistory then return end
+	IBCHAT_Restoring = true
+	local lines = {}
+	for line in string.gmatch(v .. "\n", "([^\n]*)\n") do
+		if line ~= "" then table.insert(lines, line) end
+	end
+	-- saved newest first; insert oldest first so order stays the same
+	for i = #lines, 1, -1 do
+		local f = {}
+		for field in string.gmatch(lines[i] .. "\t", "([^\t]*)\t") do table.insert(f, field) end
+		if #f >= 8 then
+			local rec = { channel = IBCHAT_Unesc(f[1]), color = IBCHAT_Unesc(f[2]), stamp = IBCHAT_Unesc(f[3]),
+				fromSelf = f[4] == "1", author = IBCHAT_Unesc(f[5]), itemColor = IBCHAT_Unesc(f[6]),
+				itemName = IBCHAT_Unesc(f[7]), body = IBCHAT_Unesc(f[8]) }
+			if rec.color == "" then rec.color = nil end
+			if rec.author == "" then rec.author = nil end
+			if rec.itemColor == "" then rec.itemColor = nil end
+			if rec.itemName == "" then rec.itemName = nil end
+			rec.text = IBCHAT_RecordText(rec)
+			table.insert(IBCHAT_History, 1, rec)
+		end
+	end
+	while #IBCHAT_History > IBCHAT_MAX_LINES do table.remove(IBCHAT_History) end
+	IBCHAT_Restoring = false
+	for _, view in ipairs(IBCHAT_AllViews()) do IBCHAT_ViewRebuild(view) end
+end
+
+-- settings messages come from InfoBucket.lua (OnMessageOption)
+function IBChat_OnChatSetting(id, value)
+	if id == "IBChatOptStock" then
+		local on = IBCHAT_OptBool(value, true)
+		if on ~= IBCHAT_ShowStock then IBCHAT_SetShowStock(on, true) end
+	elseif id == "IBChatOptUnread" then
+		IBCHAT_OptUnread = IBCHAT_OptBool(value, true)
+		IBCHAT_ApplyUnreadOption()
+	elseif id == "IBChatOptTime" then
+		IBCHAT_OptTime = IBCHAT_OptBool(value, true)
+		for _, r in ipairs(IBCHAT_History) do r.text = IBCHAT_RecordText(r) end
+		for _, v in ipairs(IBCHAT_AllViews()) do IBCHAT_ViewRebuild(v) end
+	elseif id == "IBChatOptFont" then
+		local n = tonumber(value) or 11
+		IBCHAT_OptFont = math.max(10, math.min(18, math.floor(n + 0.5)))
+		IBCHAT_ApplyFont()
+	elseif id == "IBChatOptOpacity" then
+		local n = tonumber(value) or 97
+		IBCHAT_OptOpacity = math.max(0, math.min(100, n))
+		IBCHAT_ApplyOpacity()
+	elseif id == "IBChatOptHistory" then
+		IBCHAT_OptHistory = IBCHAT_OptBool(value, true)
+		if not IBCHAT_OptHistory then Component.SaveSetting(IBCHAT_HISTORY_KEY, "") end
+	end
+end
+
+function IBCHAT_ChatSettingsLoaded()
+	IBCHAT_ApplyFont()
+	IBCHAT_ApplyOpacity()
+	IBCHAT_ApplyUnreadOption()
+	IBCHAT_RestoreHistory()
+end
+
+InterfaceOptions.StartGroup({ id = "IBChatOptHeader", label = "Chat", checkbox = false, default = true, subtab = { "Chat" } })
+InterfaceOptions.AddCheckBox({ id = "IBChatOptStock", label = "Show Base Game Chat (Compare Mode)", default = true, subtab = { "Chat" },
+	tooltip = "Shows the base game chat window next to InfoBucket Chat. Same as the Stock button and /ibchat stock." })
+InterfaceOptions.AddCheckBox({ id = "IBChatOptUnread", label = "Tab Unread Highlights", default = true, subtab = { "Chat" },
+	tooltip = "Turns tabs gold when new messages arrive on them." })
+InterfaceOptions.AddCheckBox({ id = "IBChatOptTime", label = "Show Timestamps", default = true, subtab = { "Chat" } })
+InterfaceOptions.AddSlider({ id = "IBChatOptFont", label = "Font Size", default = 11, min = 10, max = 18, inc = 1, subtab = { "Chat" } })
+InterfaceOptions.AddSlider({ id = "IBChatOptOpacity", label = "Background Opacity", default = 97, min = 0, max = 100, inc = 1, suffix = "%", subtab = { "Chat" } })
+InterfaceOptions.AddCheckBox({ id = "IBChatOptHistory", label = "Save Chat History Across /reloadui", default = true, subtab = { "Chat" },
+	tooltip = "Keeps the last 60 messages after /reloadui." })
+InterfaceOptions.StopGroup({ subtab = { "Chat" } })

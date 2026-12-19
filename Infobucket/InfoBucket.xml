@@ -1798,7 +1798,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 		<!-- Stage 2: undocked chat tab window 1 -->
 		<PanelFrame name="IBChatFloat1" dimensions="left:14%; top:25%; width:420; height:220" depth="-18" permanent="true" visible="false">
 			<Children>
-				<StillArt dimensions="dock:fill" style="texture:colors; region:black; tint:#05080C; alpha:0.97; eatsmice:false"/>
+				<StillArt id="IBChatFloatBack1" dimensions="dock:fill" style="texture:colors; region:black; tint:#05080C; alpha:0.97; eatsmice:false"/>
 				<Group id="IBChatFloatTitle1" dimensions="left:0; right:100%; top:0; height:22">
 					<StillArt dimensions="dock:fill" style="texture:colors; region:white; tint:#2D5F86; alpha:0.9; eatsmice:false"/>
 					<Text id="IBChatFloatTitleText1" dimensions="left:6; right:100%-6; top:0; height:100%" style="font:Demi_10; halign:left; valign:center; color:#FFFFFF; drop-shadow:true; eatsmice:false"/>
@@ -1848,7 +1848,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 		<!-- Stage 2: undocked chat tab window 2 -->
 		<PanelFrame name="IBChatFloat2" dimensions="left:20%; top:30%; width:420; height:220" depth="-18" permanent="true" visible="false">
 			<Children>
-				<StillArt dimensions="dock:fill" style="texture:colors; region:black; tint:#05080C; alpha:0.97; eatsmice:false"/>
+				<StillArt id="IBChatFloatBack2" dimensions="dock:fill" style="texture:colors; region:black; tint:#05080C; alpha:0.97; eatsmice:false"/>
 				<Group id="IBChatFloatTitle2" dimensions="left:0; right:100%; top:0; height:22">
 					<StillArt dimensions="dock:fill" style="texture:colors; region:white; tint:#2D5F86; alpha:0.9; eatsmice:false"/>
 					<Text id="IBChatFloatTitleText2" dimensions="left:6; right:100%-6; top:0; height:100%" style="font:Demi_10; halign:left; valign:center; color:#FFFFFF; drop-shadow:true; eatsmice:false"/>
@@ -1898,7 +1898,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 		<!-- Stage 2: undocked chat tab window 3 -->
 		<PanelFrame name="IBChatFloat3" dimensions="left:26%; top:35%; width:420; height:220" depth="-18" permanent="true" visible="false">
 			<Children>
-				<StillArt dimensions="dock:fill" style="texture:colors; region:black; tint:#05080C; alpha:0.97; eatsmice:false"/>
+				<StillArt id="IBChatFloatBack3" dimensions="dock:fill" style="texture:colors; region:black; tint:#05080C; alpha:0.97; eatsmice:false"/>
 				<Group id="IBChatFloatTitle3" dimensions="left:0; right:100%; top:0; height:22">
 					<StillArt dimensions="dock:fill" style="texture:colors; region:white; tint:#2D5F86; alpha:0.9; eatsmice:false"/>
 					<Text id="IBChatFloatTitleText3" dimensions="left:6; right:100%-6; top:0; height:100%" style="font:Demi_10; halign:left; valign:center; color:#FFFFFF; drop-shadow:true; eatsmice:false"/>
@@ -1948,7 +1948,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 		<!-- Stage 2: undocked chat tab window 4 -->
 		<PanelFrame name="IBChatFloat4" dimensions="left:32%; top:40%; width:420; height:220" depth="-18" permanent="true" visible="false">
 			<Children>
-				<StillArt dimensions="dock:fill" style="texture:colors; region:black; tint:#05080C; alpha:0.97; eatsmice:false"/>
+				<StillArt id="IBChatFloatBack4" dimensions="dock:fill" style="texture:colors; region:black; tint:#05080C; alpha:0.97; eatsmice:false"/>
 				<Group id="IBChatFloatTitle4" dimensions="left:0; right:100%; top:0; height:22">
 					<StillArt dimensions="dock:fill" style="texture:colors; region:white; tint:#2D5F86; alpha:0.9; eatsmice:false"/>
 					<Text id="IBChatFloatTitleText4" dimensions="left:6; right:100%-6; top:0; height:100%" style="font:Demi_10; halign:left; valign:center; color:#FFFFFF; drop-shadow:true; eatsmice:false"/>

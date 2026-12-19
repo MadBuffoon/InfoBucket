@@ -2325,6 +2325,7 @@ end
 -- Before /reloadui: remove all markers so none are left behind
 function OnPreReloadUI(args)
 	UI.Thumper.DestroyAllMarkers()
+	if IBCHAT_SaveHistory ~= nil then IBCHAT_SaveHistory() end
 end
 
 -- Changes the panel height without moving its top edge.
@@ -8195,6 +8196,13 @@ do
 
 	OnMessageOption.GeneralToggleChat = function(message)
 		IBChat_OnOption(message)
+	end
+
+	-- Stage 3b: Chat settings subtab
+	for _, id in ipairs({ "IBChatOptStock", "IBChatOptUnread", "IBChatOptTime", "IBChatOptFont", "IBChatOptOpacity", "IBChatOptHistory" }) do
+		OnMessageOption[id] = function(message)
+			if IBChat_OnChatSetting ~= nil then IBChat_OnChatSetting(id, message) end
+		end
 	end
 
 	local ChatOldInputMode = ActionBarOnInputModeChanged
