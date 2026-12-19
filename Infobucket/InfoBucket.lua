@@ -359,6 +359,9 @@ InterfaceOptions.AddCheckBox({id="TargetSquad", label="Show squad members", defa
 InterfaceOptions.AddCheckBox({id="TargetPLAYER", label="Show other players", default=true, subtab = {"Target"}, tooltip = "Friendly players who are not in your squad."})
 InterfaceOptions.AddCheckBox({id="TargetFriendlyNPC", label="Show friendly NPCs", default=true, subtab = {"Target"}, tooltip = "Town NPCs, vendors and mission givers."})
 InterfaceOptions.AddCheckBox({id="TargetOther", label="Show deployables and other targets", default=true, subtab = {"Target"}, tooltip = "Everything else: friendly deployables, thumpers, vehicles, turrets and neutral wildlife."})
+InterfaceOptions.AddCheckBox({id="TargetShowBattleframe", label="Show target battleframe", default=false, subtab = {"Target"}, tooltip = "Shows a player's battleframe type, for example Engineer or Biotech."})
+InterfaceOptions.AddCheckBox({id="TargetShowTitle", label="Show target title", default=true, subtab = {"Target"}, tooltip = "Shows the target's title, for example Master Chef or Classified Tech Vendor. Titles were always shown before, so this starts on."})
+InterfaceOptions.AddCheckBox({id="TargetShowDistance", label="Show target distance", default=false, subtab = {"Target"}, tooltip = "Shows how far away the target is, for example 33m."})
 	-- Reset button (made from a tick box, because this client has no option buttons)
 	InterfaceOptions.AddCheckBox({id="TargetDebug", label="Debug mode (write target info to console.log)", default=false, subtab = {"Target"}, tooltip = "When on, every new target writes all the info the game gives about it to console.log, marked [IB-TARGET-DEBUG]."})
 InterfaceOptions.AddCheckBox({id="ResetTargetPos", label="Reset position and scale", default=false, subtab = {"Target"}, tooltip = "Tick this box to put this frame back where it started, at 100% size. Click it again to untick it; every click resets."})
@@ -710,6 +713,100 @@ local function TargetFilterChanged()
 	if TentityId ~= nil then
 		TargetMain({entityId = TentityId})
 	end
+end
+
+-- ##########################################################################
+-- Optional extra target info: battleframe, title and distance
+-- ##########################################################################
+TargetExtra = { Battleframe = false, Title = true, Distance = false }
+
+-- Friendly battleframe names, the same names the Squad window uses
+local TARGET_FRAME_NAMES = { berzerker = "Assault", bunker = "Engineer", guardian = "Dreadnaught", medic = "Biotech", recon = "Recon", prototype = "Prototype" }
+local function TargetFrameName(frame)
+	if frame == nil or tostring(frame) == "" then
+		return ""
+	end
+	local key = string.lower(tostring(frame))
+	if TARGET_FRAME_NAMES[key] ~= nil then
+		return TARGET_FRAME_NAMES[key]
+	end
+	return string.upper(string.sub(key, 1, 1)) .. string.sub(key, 2)
+end
+
+-- Distance from you to the target, as text like "33m" ("" if unknown).
+-- Same calculation as the Squad frames: Game.GetTargetBounds vs Player.GetPosition.
+local function TargetDistanceText(id)
+	if id == nil or Game.GetTargetBounds == nil or Player == nil or Player.GetPosition == nil then
+		return ""
+	end
+	local at = Game.GetTargetBounds(id)
+	local me = Player.GetPosition()
+	if at == nil or at.x == nil or at.y == nil or me == nil or me.x == nil then
+		return ""
+	end
+	local dx = at.x - me.x
+	local dy = at.y - me.y
+	local dz = (at.z or 0) - (me.z or 0)
+	local d = math.sqrt(dx * dx + dy * dy + dz * dz)
+	if d >= 999.95 then
+		return string.format("%.1fkm", d / 1000)
+	end
+	return math.floor(d) .. "m"
+end
+
+-- Builds the line under the name: title (left), then battleframe and distance.
+-- With only the title on, this is exactly the title, as before.
+function TargetExtraLine(id, target)
+	local title = ""
+	if TargetExtra.Title and target ~= nil and target.title ~= nil then
+		title = tostring(target.title)
+	end
+	local extras = {}
+	if TargetExtra.Battleframe and target ~= nil then
+		local frame = TargetFrameName(target.battleframe)
+		if frame ~= "" then
+			extras[#extras + 1] = frame
+		end
+	end
+	if TargetExtra.Distance then
+		local dist = TargetDistanceText(id)
+		if dist ~= "" then
+			extras[#extras + 1] = dist
+		end
+	end
+	if #extras == 0 then
+		return title
+	end
+	local extra = extras[1]
+	for i = 2, #extras do
+		extra = extra .. "  " .. extras[i]
+	end
+	if title ~= "" then
+		return title .. "  -  " .. extra
+	end
+	return extra
+end
+
+-- Called after one of the extra info boxes changes (set up later, near the preview)
+TargetExtraRefreshPreview = nil
+local function TargetExtraChanged()
+	if TentityId ~= nil then
+		TargetMain({entityId = TentityId})
+	elseif TargetExtraRefreshPreview ~= nil then
+		TargetExtraRefreshPreview()
+	end
+end
+OnMessageOption.TargetShowBattleframe = function (message)
+	TargetExtra.Battleframe = (message == true)
+	TargetExtraChanged()
+end
+OnMessageOption.TargetShowTitle = function (message)
+	TargetExtra.Title = (message ~= false)
+	TargetExtraChanged()
+end
+OnMessageOption.TargetShowDistance = function (message)
+	TargetExtra.Distance = (message == true)
+	TargetExtraChanged()
 end
 
 OnMessageOption.TargetHostile = function (message)
@@ -1421,11 +1518,7 @@ function TargetMain(args)
 		UI.Target.Level:SetTextColor(COLORS.GREY)
 	end
 	LastTargetName = tostring(target.name)
-	if (target.title ~= nil) then
-		LastTargetTitle = tostring(target.title)
-	else
-		LastTargetTitle = ""
-	end
+	LastTargetTitle = TargetExtraLine(Temp_TentityId, target)
 	RefreshTargetText()
 	if target_level ~= nil then
 		UI.Target.Level:SetText(tostring(target_level))
@@ -5741,9 +5834,25 @@ local function TargetShowPreview()
 	UI.Target.Frame:SetParam("alpha", 1)
 	UI.Target.Name:SetText("Sample Target")
 	UI.Target.Name:SetTextColor(COLORS.WHITE)
-	UI.Target.Title:SetText("")
+	-- sample extra info, so the enabled boxes can be seen while positioning
+	local sample = ""
+	if TargetExtra.Title then sample = "Thunderstruck" end
+	local extras = {}
+	if TargetExtra.Battleframe then extras[#extras + 1] = "Engineer" end
+	if TargetExtra.Distance then extras[#extras + 1] = "24m" end
+	for i = 1, #extras do
+		if sample ~= "" then sample = sample .. "  -  " end
+		sample = sample .. extras[i]
+	end
+	UI.Target.Title:SetText(FitText(sample, "UbuntuBold_13", TARGET_TITLE_WIDTH))
 	UI.Target.Level:SetText("")
 	ShowTargetHealth({ Health = 750, MaxHealth = 1000 })
+end
+
+TargetExtraRefreshPreview = function()
+	if TargetPreviewShown then
+		TargetShowPreview()
+	end
 end
 
 local function TargetHidePreview()
