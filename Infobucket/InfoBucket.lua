@@ -3354,6 +3354,13 @@ function SquadsDrawMenu()
 	Component.GetWidget("TabSquadText"):SetText("Squad")
 	Component.GetWidget("TabNearbyText"):SetText("Nearby")
 	SquadsUpdateAutoButtons()
+	Component.GetWidget("AutoInviteLabel"):SetText("Incoming Invites")
+	Component.GetWidget("AutoInviteHint"):SetText("Ask / Accept / Decline")
+	-- Incoming Invites controls only on the Squad tab (Nearby uses all 10 rows)
+	Component.GetWidget("AutoInviteLabel"):Show(onSquad)
+	Component.GetWidget("AutoInviteHint"):Show(onSquad)
+	Component.GetWidget("BtnInviteFriends"):Show(onSquad)
+	Component.GetWidget("BtnInviteOthers"):Show(onSquad)
 	if onSquad then
 		SquadsDrawSquadTab()
 	else

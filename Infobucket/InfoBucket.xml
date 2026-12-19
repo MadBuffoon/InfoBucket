@@ -853,10 +853,10 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 							</Group>
 						</Group>
 						<!-- "Incoming Invites" labels, centered above the Friends / Others invite rule buttons -->
-						<Text id="AutoInviteLabel" dimensions="left:0; right:100%; top:420; height:17" style="font:Demi_10; halign:center; valign:center; clip:true; wrap:false; color:#E0E0E0; drop-shadow:true; eatsmice:false;">Incoming Invites</Text>
-						<Text id="AutoInviteHint" dimensions="left:0; right:100%; top:437; height:14" style="font:Demi_8; halign:center; valign:center; clip:true; wrap:false; color:#B8B8B8; drop-shadow:true; eatsmice:false;">Ask / Accept / Decline</Text>
+						<Text id="AutoInviteLabel" dimensions="left:0; right:100%; top:394; height:16" style="font:Demi_10; halign:center; valign:center; clip:true; wrap:false; color:#E0E0E0; drop-shadow:true; eatsmice:false"/>
+						<Text id="AutoInviteHint" dimensions="left:0; right:100%; top:410; height:14" style="font:Demi_8; halign:center; valign:center; clip:true; wrap:false; color:#B8B8B8; drop-shadow:true; eatsmice:false"/>
 						<!-- Squad invite rule: click cycles Ask -> Accept -> Decline -->
-						<Group id="BtnInviteFriends" dimensions="center-x:50%-124; width:238; top:453; height:26">
+						<Group id="BtnInviteFriends" dimensions="center-x:50%-124; width:238; top:428; height:26">
 							<StillArt id="BtnInviteFriendsBg" dimensions="dock:fill" style="texture:colors; region:white; tint:#3A3A3A; alpha:0.9; eatsmice:false"/>
 							<Text id="BtnInviteFriendsText" dimensions="dock:fill" class="SquadMenuButtonText"/>
 							<FocusBox tag="InviteFriends" dimensions="dock:fill">
@@ -866,7 +866,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 							</FocusBox>
 						</Group>
 						<!-- Squad invite rule: click cycles Ask -> Accept -> Decline -->
-						<Group id="BtnInviteOthers" dimensions="center-x:50%+124; width:238; top:453; height:26">
+						<Group id="BtnInviteOthers" dimensions="center-x:50%+124; width:238; top:428; height:26">
 							<StillArt id="BtnInviteOthersBg" dimensions="dock:fill" style="texture:colors; region:white; tint:#3A3A3A; alpha:0.9; eatsmice:false"/>
 							<Text id="BtnInviteOthersText" dimensions="dock:fill" class="SquadMenuButtonText"/>
 							<FocusBox tag="InviteOthers" dimensions="dock:fill">
@@ -875,7 +875,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 								</Events>
 							</FocusBox>
 						</Group>
-						<Text id="MenuHint" dimensions="left:10; right:100%-12; top:480; height:18" style="font:Demi_8; halign:right; valign:center; clip:true; wrap:false; color:#B8B8B8; drop-shadow:true; eatsmice:false"/>
+						<Text id="MenuHint" dimensions="left:10; right:100%-12; top:457; height:18" style="font:Demi_8; halign:right; valign:center; clip:true; wrap:false; color:#B8B8B8; drop-shadow:true; eatsmice:false"/>
 					</Group>
 				</Group>
 			</Children>
