@@ -4258,7 +4258,7 @@ Liaison.BindMessage("NP_OPT", function(data) IB_OnNameplateOption(data) end)   -
 local DEP_Timers = {};        -- tag -> { created = ms, duration = seconds (0 = count up) }
 local DEP_CirclesOn = true;
 local DEP_CircleStyle = "both";
-local DEP_ShowHealth = false;   -- Show Health Circle (InfoBucket > Deployables, default off)   -- "both", "drain" or "solid" (Timer Circle Style)   -- "Show Nameplate Timer Circles" (InfoBucket > Deployables)
+   -- "both", "drain" or "solid" (Timer Circle Style)   -- "Show Nameplate Timer Circles" (InfoBucket > Deployables)
 local DEP_TimerCount = 0;
 local DEP_Cycle = nil;
 
@@ -4431,15 +4431,11 @@ end
 
 Liaison.BindMessage("DEP_TIMER", function(data)
 	if (type(data) ~= "string") then return end
-	local id, created, duration, health = string.match(data, "^([^|]+)|([^|]*)|([^|]*)|?(.*)$");
+	local id, created, duration = string.match(data, "^([^|]+)|([^|]*)|([^|]*)$");
 	if (id == nil) then return end
-	DEP_Timers[id] = { created = tonumber(created) or DEP_NowMs(), duration = tonumber(duration) or 0, health = tonumber(health) };
+	DEP_Timers[id] = { created = tonumber(created) or DEP_NowMs(), duration = tonumber(duration) or 0 };
 	DEP_Recount();
 	DEP_RefreshPlate(id);
-	-- health may have changed: redraw the 3D marker right away
-	if (WF_SyncAll ~= nil) then
-		WF_SyncAll();
-	end
 	DEP_StartCycle();
 end)
 
@@ -4730,98 +4726,6 @@ WF_Remove = function(tag)
 end
 
 -- Draw the timer circle on a marker (same look as before on the nameplate).
--- Inner Health ring (Both mode): drains with the deployable's health.
--- health_pct is 0..1 on the plate; if unknown, ask the game; if still unknown, assume full.
-function WF_HealthPct(M)
-	-- Game.GetTargetVitals returns health_pct (0..1), Health and MaxHealth (the working
-	-- Deployables panel in InfoBucket reads health_pct first). Use health_pct when it is
-	-- above 0; otherwise Health / MaxHealth; otherwise, if nothing says 0, assume full.
-	-- Health sent by InfoBucket with DEP_TIMER (same value as the Deployables list).
-	local sent = DEP_Timers[M.tag];
-	if (sent ~= nil and tonumber(sent.health) ~= nil) then
-		local hp = tonumber(sent.health);
-		if (hp < 0) then hp = 0; end
-		if (hp > 1) then hp = 1; end
-		return hp;
-	end
-	local PLATE = w_PLATES[M.tag];
-	local id = M.entityId;
-	if (PLATE ~= nil and PLATE.entityId ~= nil) then
-		id = PLATE.entityId;   -- the same id the rest of the nameplates use
-	end
-	local sources = {};
-	if (id ~= nil and Game.GetTargetVitals ~= nil) then
-		sources[#sources + 1] = Game.GetTargetVitals(id);
-	end
-	if (PLATE ~= nil) then
-		sources[#sources + 1] = PLATE.vitals;
-	end
-	local sawZero = false;
-	for _, v in ipairs(sources) do
-		if (v ~= nil) then
-			local hp = tonumber(v.health_pct);
-			if (hp ~= nil and hp > 1) then hp = hp / 100; end
-			local h = tonumber(v.Health);
-			local mx = tonumber(v.MaxHealth);
-			local ratio = nil;
-			if (h ~= nil and mx ~= nil and mx > 0) then
-				ratio = h / mx;
-			end
-			local pct = nil;
-			if (hp ~= nil and hp > 0) then
-				pct = hp;
-			elseif (ratio ~= nil and ratio > 0) then
-				pct = ratio;
-			end
-			if (pct ~= nil) then
-				if (pct > 1) then pct = 1; end
-				return pct;
-			end
-			if (hp ~= nil or ratio ~= nil) then
-				sawZero = true;
-			end
-		end
-	end
-	if (sawZero) then
-		return 0;
-	end
-	return 1;
-end
-
-function WF_DrawHealth(M)
-	-- Use the inner "solid" ring widget: it is the ring that was visible in Both mode before.
-	-- The separate "health" widget never showed up in game, so it stays hidden.
-	local H = M.CIRCLE.SOLID;
-	if (H == nil) then H = M.CIRCLE.HEALTH; end
-	if (H == nil) then return end
-	if (M.CIRCLE.HEALTH ~= nil and M.CIRCLE.HEALTH ~= H) then
-		M.CIRCLE.HEALTH:Show(false);
-	end
-	if (M.HP_TEX ~= true and H.SetTexture ~= nil) then
-		H:SetTexture("dep_charge", "c100");
-		M.HP_TEX = true;
-	end
-	local pct = WF_HealthPct(M);
-	local frame = math.floor(pct * 100 + 0.5);
-	if (frame > 100) then frame = 100; end
-	local color;
-	if (pct > 0.5) then
-		color = "#33FF33";
-	elseif (pct >= 0.2) then
-		color = "#FFDD00";
-	else
-		color = "#FF3333";
-	end
-	if (frame < 1) then frame = 1; end   -- keep at least a sliver; never hide the inner ring
-	if (M.HP_FRAME ~= frame) then
-		H:SetRegion("c" .. frame);
-		M.HP_FRAME = frame;
-	end
-	H:Show(true);
-	H:SetParam("tint", color);
-	M.HP_COLOR = color;
-end
-
 local function WF_DrawCircle(M, t)
 	local C = M.CIRCLE;
 	local elapsed = (DEP_NowMs() - t.created) / 1000;
@@ -4851,22 +4755,22 @@ local function WF_DrawCircle(M, t)
 		end
 		if (C.SOLID ~= nil) then
 			C.SOLID:SetDims("center-x:50%; center-y:50%; width:100%; height:100%;");
-			-- Solid Ring mode: the solid ring. Both mode: this same inner ring shows Health.
-			if (style == "both" and DEP_ShowHealth and C.SOLID.SetTexture ~= nil) then
-				C.SOLID:SetTexture("dep_charge", "c100");
-				M.HP_TEX = true;
-			elseif (C.SOLID.SetTexture ~= nil) then
-				C.SOLID:SetTexture("dep_ring");
-				M.HP_TEX = false;
+			-- Solid Ring mode: the solid chrome ring. Both mode: the inner ring drains
+			-- during the second half of the time (charge sheet).
+			if (C.SOLID.SetTexture ~= nil) then
+				if (style == "both") then
+					C.SOLID:SetTexture("dep_charge", "c100");
+				else
+					C.SOLID:SetTexture("dep_ring");
+				end
 			end
 			C.SOLID:Show(style == "solid" or style == "both");
 		end
 		if (C.HEALTH ~= nil) then
 			C.HEALTH:Show(false);
 		end
-		M.HP_FRAME = nil;
-		M.HP_COLOR = nil;
-		M.HP_SHOWN = nil;
+		M.INNER_FRAME = nil;
+		M.INNER_SHOWN = nil;
 		if (style == "both") then
 			C.RING:SetDims("center-x:50%; center-y:50%; width:138%; height:138%;");
 		else
@@ -4875,14 +4779,43 @@ local function WF_DrawCircle(M, t)
 		M.STYLE = style;
 		M.FRAME_NO = nil;
 	end
-	if (M.FRAME_NO ~= frame) then
-		if (frame < 1 or DEP_CircleStyle == "solid") then
+	-- Both mode, countdown: outer ring drains over the first half of the time.
+	local outerFrame = frame;
+	local bothSplit = (DEP_CircleStyle == "both" and t.duration ~= nil and t.duration > 0);
+	if (bothSplit) then
+		local remaining = math.max(0, t.duration - elapsed);
+		local ratio = math.min(1, remaining / t.duration);
+		outerFrame = math.floor(math.max(0, (ratio - 0.5) * 2) * 100 + 0.5);
+		if (outerFrame > 100) then outerFrame = 100; end
+	end
+	if (M.FRAME_NO ~= outerFrame) then
+		if (outerFrame < 1 or DEP_CircleStyle == "solid") then
 			C.RING:Show(false);
 		else
-			C.RING:SetRegion("c" .. frame);
+			C.RING:SetRegion("c" .. outerFrame);
 			C.RING:Show(true);
 		end
-		M.FRAME_NO = frame;
+		M.FRAME_NO = outerFrame;
+	end
+	-- Both mode: inner ring stays full during the first half, then drains over the second half.
+	if (DEP_CircleStyle == "both" and C.SOLID ~= nil) then
+		local innerFrame = 100;
+		if (bothSplit) then
+			local remaining = math.max(0, t.duration - elapsed);
+			local ratio = math.min(1, remaining / t.duration);
+			innerFrame = math.floor(math.min(1, ratio * 2) * 100 + 0.5);
+		end
+		if (M.INNER_FRAME ~= innerFrame) then
+			if (innerFrame >= 1) then
+				C.SOLID:SetRegion("c" .. innerFrame);
+			end
+			M.INNER_FRAME = innerFrame;
+		end
+		local innerShown = (innerFrame >= 1);
+		if (M.INNER_SHOWN ~= innerShown) then
+			C.SOLID:Show(innerShown);
+			M.INNER_SHOWN = innerShown;
+		end
 	end
 	if (M.TEXT ~= text) then
 		C.TEXT:SetText(text);
@@ -4890,9 +4823,7 @@ local function WF_DrawCircle(M, t)
 	end
 	if (M.COLOR ~= color) then
 		C.RING:SetParam("tint", color);
-		-- Both + Show Health Circle: the inner ring's colour comes from health (WF_DrawHealth),
-		-- not from the timer.
-		if (C.SOLID ~= nil and not (DEP_CircleStyle == "both" and DEP_ShowHealth)) then
+		if (C.SOLID ~= nil) then
 			C.SOLID:SetParam("tint", color);
 		end
 		M.COLOR = color;
@@ -4900,10 +4831,6 @@ local function WF_DrawCircle(M, t)
 	if (not M.CIRCLE_SHOWN) then
 		C.GROUP:Show(true);
 		M.CIRCLE_SHOWN = true;
-	end
-	-- Draw health after the circle group is shown.
-	if (DEP_CircleStyle == "both" and DEP_ShowHealth) then
-		WF_DrawHealth(M);
 	end
 end
 
@@ -5053,50 +4980,3 @@ IB_OnNameplateOption = function(data)
 	return HN_OldOnNameplateOption(data);
 end
 
--- Health changed: update the inner Health ring right away (also while the nameplate is hidden).
-local HP_OldUpdateVitals = PLATE_UpdateVitals;
-PLATE_UpdateVitals = function(PLATE, dur)
-	HP_OldUpdateVitals(PLATE, dur);
-	if (PLATE ~= nil and PLATE.tag ~= nil and DEP_CircleStyle == "both" and DEP_ShowHealth) then
-		local M = WF_Markers[PLATE.tag];
-		if (M ~= nil and M.CIRCLE_SHOWN) then
-			WF_DrawHealth(M);
-		end
-	end
-end
-
--- ##########################################################################
--- Show Health Circle (InfoBucket > Deployables, default off)
--- In Both style, on = the inner ring shows live health; off = the inner ring is
--- the normal solid ring (in the timer colour). Other styles are not changed.
--- Arrives on its own ("DEP_SHOW_HEALTH|b|true") or inside the batched SYNC.
--- ##########################################################################
-local function DEP_SetShowHealth(v)
-	local on = (v == true or v == "true");
-	if (on ~= DEP_ShowHealth) then
-		DEP_ShowHealth = on;
-		for _, M in pairs(WF_Markers) do
-			M.STYLE = nil;      -- re-apply ring textures / sizes on the next draw
-			M.HP_TEX = nil;
-			M.COLOR = nil;
-		end
-		DEP_UpdateAllCircles();   -- also redraws the world markers
-	end
-end
-
-local SH_OldOnNameplateOption = IB_OnNameplateOption;
-IB_OnNameplateOption = function(data)
-	if (type(data) == "string") then
-		if (string.sub(data, 1, 5) == "SYNC|") then
-			local v = string.match(data, "DEP_SHOW_HEALTH=b:([^;]*)");
-			if (v ~= nil) then
-				DEP_SetShowHealth(v);
-			end
-		elseif (string.sub(data, 1, 16) == "DEP_SHOW_HEALTH|") then
-			local _, _, v = string.match(data, "^([^|]+)|([^|]*)|(.*)$");
-			DEP_SetShowHealth(v);
-			return;
-		end
-	end
-	return SH_OldOnNameplateOption(data);
-end
