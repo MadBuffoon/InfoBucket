@@ -2319,11 +2319,14 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 				<TextInput id="IBChatCopyNameInput" dimensions="left:12; right:100%-12; top:32; height:24" class="#TextInput" style="font:Demi_11; valign:center; wrap:false; color:#FFFFFF; texture:colors; region:transparent;">
 					<Events>
 						<OnSubmit bind="IBChat_OnCopyNameClose"/>
+						<OnEscape bind="IBChat_OnCopyNameClose"/>
 					</Events>
 				</TextInput>
-				<Group id="IBChatCopyNameClose" dimensions="center-x:50%; width:100; top:64; height:24">
+				<!-- Same build as the Rename Tab Save/Cancel buttons (left/width, height 30).
+				     The old center-x:50% group showed the blue button but no "Close" text. -->
+				<Group id="IBChatCopyNameClose" dimensions="left:80; width:100; top:62; height:30">
 					<StillArt dimensions="dock:fill" style="texture:colors; region:white; tint:#2D5F86; alpha:0.95; eatsmice:false"/>
-					<Text id="IBChatCopyNameCloseText" dimensions="dock:fill" style="font:Demi_11; halign:center; valign:center; color:#FFFFFF; drop-shadow:true; eatsmice:false">Close</Text>
+					<Text id="IBChatCopyNameCloseText" dimensions="left:0; right:100%; top:0; bottom:100%" style="font:Demi_11; halign:center; valign:center; color:#FFFFFF; drop-shadow:true; eatsmice:false">Close</Text>
 					<FocusBox dimensions="dock:fill">
 						<Events>
 							<OnMouseUp bind="IBChat_OnCopyNameClose"/>

@@ -2243,7 +2243,9 @@ local function IBCHAT_OpenCopy(name)
 	IBCHAT_CopyOpen = true
 	IBCHAT_CopyWasCursor = IBCHAT_GlobalCursor
 	IBCHAT_SetLabel("IBChatCopyNameTitle", "Copy Name: press Ctrl+C")
-	IBCHAT_SetLabel("IBChatCopyNameCloseText", "Close")   -- same as Rename Save/Cancel: set the label from Lua
+	-- "Close" label in white, set from Lua exactly like Rename Save/Cancel
+	local closeText = Component.GetWidget("IBChatCopyNameCloseText")
+	if closeText ~= nil then closeText:SetText("Close") closeText:SetTextColor("#FFFFFF") end
 	inp:SetText(name)
 	f:Show(true)
 	Component.SetInputMode("cursor")
