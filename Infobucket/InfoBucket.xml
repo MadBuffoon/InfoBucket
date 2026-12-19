@@ -2321,7 +2321,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 						<OnSubmit bind="IBChat_OnCopyNameClose"/>
 					</Events>
 				</TextInput>
-				<Group dimensions="center-x:50%; width:100; top:64; height:24">
+				<Group id="IBChatCopyNameClose" dimensions="center-x:50%; width:100; top:64; height:24">
 					<StillArt dimensions="dock:fill" style="texture:colors; region:white; tint:#2D5F86; alpha:0.95; eatsmice:false"/>
 					<Text id="IBChatCopyNameCloseText" dimensions="dock:fill" style="font:Demi_11; halign:center; valign:center; color:#FFFFFF; drop-shadow:true; eatsmice:false">Close</Text>
 					<FocusBox dimensions="dock:fill">

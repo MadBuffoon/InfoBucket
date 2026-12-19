@@ -2234,7 +2234,7 @@ local function IBCHAT_OpenCopy(name)
 	if f == nil or inp == nil then return end
 	IBCHAT_CopyOpen = true
 	IBCHAT_SetLabel("IBChatCopyNameTitle", "Copy Name: press Ctrl+C")
-	IBCHAT_SetLabel("IBChatCopyNameCloseText", nil)
+	IBCHAT_SetLabel("IBChatCopyNameCloseText", "Close")   -- same as Rename Save/Cancel: set the label from Lua
 	inp:SetText(name)
 	f:Show(true)
 	Component.SetInputMode("cursor")
