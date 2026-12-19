@@ -1761,9 +1761,8 @@ end
 -- In layout mode, show example thumpers so the panel can be found and moved
 function UI.Thumper.PreviewRows()
 	return {
-		{ name = "Personal T2", kind = "mine", health = 0.82, capacity = 0.45, state = "thumping", seconds = 125, distance = 35, angle = 0 },
-		{ name = "Squad T1", kind = "squad", health = 0.40, capacity = 0.70, state = "thumping", seconds = 60, distance = 120, angle = 90 },
-		{ name = "Other Stock", kind = "other", health = 1.0, capacity = 0, state = "incoming", seconds = 20, distance = 300, angle = 180 }
+		{ name = "Personal T2", kind = "mine", health = 1.0, capacity = 0.40, state = "thumping", seconds = 179, distance = 5, angle = 0 },
+		{ name = "Thumper", kind = "squad", health = 0.85, capacity = 0.65, state = "thumping", seconds = 95, distance = 120, angle = 90 }
 	}
 end
 
@@ -1776,9 +1775,7 @@ function UI.Thumper.Refresh()
 
 	-- Build the list of thumpers to show, closest first
 	local rows = {}
-	if UI.Thumper.LayoutShown then
-		rows = UI.Thumper.PreviewRows()
-	else
+	do
 		for id, entry in pairs(UI.Thumper.List) do
 			local d = UI.Thumper.Read(entry)
 			if d ~= nil and d.tooFar then
@@ -1807,9 +1804,12 @@ function UI.Thumper.Refresh()
 		end)
 	end
 
+	if UI.Thumper.LayoutShown and #rows == 0 then
+		rows = UI.Thumper.PreviewRows()   -- sample rows while the HUD Editor is open
+	end
 	local count = math.min(#rows, UI.Thumper.MaxShown)
 	if UI.Thumper.LayoutShown then
-		count = 1   -- one example row is enough to find and move the panel
+		count = math.min(count, 2)
 	end
 	for n = 1, 3 do   -- always clear the rows that are not used
 		if n <= count then
@@ -2301,8 +2301,8 @@ end
 function SquadsPreviewMembers()
 	return {
 		{ name = "You", battleframe = "medic", isMe = true, isLeader = true, health = 1500, maxHealth = 1500, pct = 1, state = "living" },
-		{ name = "Squadmate", battleframe = "berzerker", health = 620, maxHealth = 1400, pct = 0.44, state = "living", voip = true, isTalking = true, preview = { distance = 42, angle = 45 } },
-		{ name = "Downed buddy", battleframe = "guardian", health = 0, maxHealth = 1800, pct = 0, bleed = 0.6, state = "incapacitated", preview = { distance = 120, angle = -100 } },
+		{ name = "Squadmate 1", battleframe = "berzerker", health = 620, maxHealth = 1400, pct = 0.44, state = "living", voip = true, isTalking = true, preview = { distance = 42, angle = 45 } },
+		{ name = "Squadmate 2", battleframe = "guardian", health = 0, maxHealth = 1800, pct = 0, bleed = 0.6, state = "incapacitated", preview = { distance = 120, angle = -100 } },
 	}
 end
 
@@ -2346,8 +2346,21 @@ function SquadsDrawHud()
 		return
 	end
 	local list = SquadsState.Members
-	if SquadsState.LayoutShown and not SquadsInSquad() then
-		list = SquadsPreviewMembers()
+	local squadPreview = false
+	if SquadsState.LayoutShown then
+		-- show sample rows while the HUD Editor is open and there is nothing real to show
+		local realRows = 0
+		if SquadsInSquad() then
+			for _, m in ipairs(list) do
+				if SquadsSettings.ShowSelf or not m.isMe then
+					realRows = realRows + 1
+				end
+			end
+		end
+		if realRows == 0 then
+			list = SquadsPreviewMembers()
+			squadPreview = true
+		end
 	end
 	-- "Show yourself" off: leave your own row out, the others move up
 	if not SquadsSettings.ShowSelf then
@@ -2363,7 +2376,7 @@ function SquadsDrawHud()
 	local count = math.min(#list, MAX_ROWS)
 	-- leader header: only while you are in a squad and you are the leader
 	local header = SquadsInSquad() and SquadsIAmLeader()
-	if SquadsState.LayoutShown and not SquadsInSquad() then
+	if squadPreview then
 		header = true     -- layout mode preview: show it so the frame can be placed
 	end
 	SquadsState.HeaderOffset = header and HEADER_HEIGHT or 0
@@ -5573,5 +5586,50 @@ do
 			updateEditorBoxes(item)
 			setOptionValue(item.general, sectionState[item.section])
 		end
+	end
+end
+
+
+-- ##########################################################################
+-- Target preview while the HUD Editor (Interface options) is open
+-- ##########################################################################
+local TargetPreviewShown = false
+
+local function TargetShowPreview()
+	if not (UI.General.Enabled and UI.Target.Enabled) then
+		return
+	end
+	if TargetFrameShown or TargetHolding then
+		return   -- a real target is showing
+	end
+	TargetPreviewShown = true
+	UI.Target.Frame:SetParam("alpha", 1)
+	UI.Target.Name:SetText("Sample Target")
+	UI.Target.Name:SetTextColor(COLORS.WHITE)
+	UI.Target.Title:SetText("")
+	UI.Target.Level:SetText("")
+	ShowTargetHealth({ Health = 750, MaxHealth = 1000 })
+end
+
+local function TargetHidePreview()
+	if not TargetPreviewShown then
+		return
+	end
+	TargetPreviewShown = false
+	if TargetFrameShown or TargetHolding then
+		return   -- a real target took over
+	end
+	HideTargetFrame()
+end
+
+local TargetPreviewOldDisplay = OnMessageOption.__DISPLAY
+OnMessageOption.__DISPLAY = function(message)
+	if TargetPreviewOldDisplay ~= nil then
+		TargetPreviewOldDisplay(message)
+	end
+	if message == true then
+		TargetShowPreview()
+	else
+		TargetHidePreview()
 	end
 end
