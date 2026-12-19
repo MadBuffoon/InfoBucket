@@ -127,6 +127,7 @@ local IBCHAT_GuardArmed = false     -- focus guard only runs while typing and no
 local IBCHAT_GuardKeepTimer = nil   -- keeps the guard going while typing
 local IBCHAT_ParkAfterTyping = false -- stock chat came back while typing
 local IBCHAT_MessagesWaiting = false -- messages arrived while typing
+local IBCHAT_CopyOpen = false
 local IBCHAT_WaitingRecords = {}     -- those messages, for unread marks later
 local IBCHAT_ClosedAt = nil         -- time when typing ended (Enter / Esc)
 local IBCHAT_ClosedSerial = -1      -- opening number that was closed by Esc / submit
@@ -145,6 +146,12 @@ local IBCHAT_AllViews, IBCHAT_ViewRebuild, IBCHAT_UpdateTabBar
 local IBCHAT_ParkStockChat
 local IBCHAT_CloseRename          -- rename popup (Stage 2), defined later
 local IBCHAT_RenameIsOpen         -- returns true while the rename popup is open
+-- true while one of our own popup text boxes (Rename Tab / Copy Name) is open
+function IBCHAT_TextBoxOpen()
+	if IBCHAT_CopyOpen then return true end
+	if IBCHAT_RenameIsOpen ~= nil and IBCHAT_RenameIsOpen() then return true end
+	return false
+end
 local IBCHAT_DragOnModeChanged    -- drag / resize (defined at the end)
 local IBCHAT_DragInit
 local IBCHAT_ClosePlayerMenu   -- Stage 3a, defined at the end
@@ -1672,6 +1679,7 @@ IBCHAT_CloseRename = function()
 		Component.SetInputMode("game")
 	end
 	if IBCHAT_UpdateWedges ~= nil then IBCHAT_UpdateWedges() end
+	IBCHAT_ShowWaitingMessages()   -- show messages that arrived while the box was open
 	-- Enter / Esc that closed the rename box can also fire begin-chat:
 	-- ignore those for a moment, same as after closing chat.
 	IBCHAT_ClosedAt = IBCHAT_Now()
@@ -1739,7 +1747,11 @@ IBCHAT_RouteRecord = function (rec)
 	-- keyboard (input mode "cursor", e.g. typing in the base game chat input
 	-- in our input strip): changing widgets can drop the input focus.
 	-- The messages are shown as soon as typing ends.
-	if IBCHAT_Typing or (Component.GetInputMode ~= nil and Component.GetInputMode() == "cursor") then
+	-- Only hold messages while the player is typing, or while the Rename Tab
+	-- or Copy Name text box is open (changing message widgets can drop the
+	-- text box focus). Cursor mode alone (Alt cursor, or cursor left on after
+	-- a popup closed) must NOT hold them: that stopped the chat updating live.
+	if IBCHAT_Typing or IBCHAT_TextBoxOpen() then
 		IBCHAT_MessagesWaiting = true
 		table.insert(IBCHAT_WaitingRecords, rec)
 		return
@@ -2106,7 +2118,6 @@ local IBCHAT_PMENU_ROW_H = 19
 local IBCHAT_PMENU_HEAD_H = 22
 local IBCHAT_PlayerMenuName = nil
 local IBCHAT_PlayerMenuItems = {}   -- row number -> action
-local IBCHAT_CopyOpen = false
 
 -- Friends.GetList() returns { unique_name = ..., status_type = ... } entries
 -- (FriendsList.lua).
@@ -2217,11 +2228,14 @@ IBCHAT_CopyClose = function ()
 	local inp = Component.GetWidget("IBChatCopyNameInput")
 	if inp ~= nil and (inp.HasFocus == nil or inp:HasFocus()) then inp:ReleaseFocus() end
 	Component.SetTextInput(nil)
-	if IBCHAT_GlobalCursor then
+	-- go back to the cursor state from before the box opened (opening it
+	-- turned the cursor on, so the current state is always "cursor")
+	if IBCHAT_CopyWasCursor then
 		Component.SetInputMode("cursor")
 	else
 		Component.SetInputMode("game")
 	end
+	IBCHAT_ShowWaitingMessages()   -- show messages that arrived while the box was open
 end
 
 function IBChat_OnCopyNameClose()
@@ -2233,6 +2247,7 @@ local function IBCHAT_OpenCopy(name)
 	local inp = Component.GetWidget("IBChatCopyNameInput")
 	if f == nil or inp == nil then return end
 	IBCHAT_CopyOpen = true
+	IBCHAT_CopyWasCursor = IBCHAT_GlobalCursor
 	IBCHAT_SetLabel("IBChatCopyNameTitle", "Copy Name: press Ctrl+C")
 	IBCHAT_SetLabel("IBChatCopyNameCloseText", "Close")   -- same as Rename Save/Cancel: set the label from Lua
 	inp:SetText(name)
