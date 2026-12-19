@@ -5031,10 +5031,7 @@ local Settings = {
 	ChargeDisplay = "both",  -- slot 4 charge: "ring", "percent" or "both"
 	ChargeRingColor = {tint = "5AE332", alpha = 1},  -- slot 4 charge ring color (alpha = Color Picker Alpha slider)
 	ChargeRingBrightness = 100,  -- slot 4 charge ring brightness, 25..200%
-	Slot1MaxCharges = 0,     -- Skill Charges: 0 = Auto, 1 = Off, 2-6 = custom max charges
-	Slot2MaxCharges = 0,
-	Slot3MaxCharges = 0,
-	Slot4MaxCharges = 0,
+	ChargesMultiDeployTurret = 0,   -- Skill Charges: 0 = Auto, 1 = Off, 2-6 = custom max charges
 }
 
 local KEY_LABELS = {[187] = "=", [189] = "-", [220] = "\\"}
@@ -5141,12 +5138,10 @@ InterfaceOptions.AddCheckBox({id = "ResetActionBarPos", label = "Reset position 
 	tooltip = "Tick this box to put all 5 skill slots back where they started, at 100% size. Click it again to untick it; every click resets."})
 InterfaceOptions.StopGroup({subtab = {"Skill Slots"}})
 
--- Skill Charges: max charges for each skill slot
+-- Skill Charges: max charges for each skill (all tiers of the skill together)
 InterfaceOptions.StartGroup({label = "Skill Charges", subtab = {"Skill Slots"}})
-for i = 1, 4 do
-	InterfaceOptions.AddSlider({id = "ActionBarSlot" .. i .. "MaxCharges", label = "Slot " .. i .. " Max Charges", default = 0, min = 0, max = 6, inc = 1, subtab = {"Skill Slots"},
-		tooltip = "How many charges the skill in slot " .. i .. " has. 0 = Auto (Multi Deploy Turret = 3), 1 = Off, 2-6 = Custom max charges."})
-end
+InterfaceOptions.AddSlider({id = "ActionBarChargesMultiDeployTurret", label = "Multi Deploy Turret", default = 0, min = 0, max = 6, inc = 1, subtab = {"Skill Slots"},
+	tooltip = "How many charges Multi Deploy Turret has (all tiers: base, I, II, III...). 0 = Auto (3 for base/I/II, 4 for III+), 1 = Off, 2-6 = Custom max charges."})
 InterfaceOptions.StopGroup({subtab = {"Skill Slots"}})
 
 -- Option ids in InfoBucket -> the names the InfoActionBar code uses
@@ -5157,10 +5152,7 @@ local OPTION_NAMES = {
 	ActionBarChargeDisplay = "ChargeDisplay",
 	ActionBarChargeRingColor = "ChargeRingColor",
 	ActionBarChargeRingBrightness = "ChargeRingBrightness",
-	ActionBarSlot1MaxCharges = "Slot1MaxCharges",
-	ActionBarSlot2MaxCharges = "Slot2MaxCharges",
-	ActionBarSlot3MaxCharges = "Slot3MaxCharges",
-	ActionBarSlot4MaxCharges = "Slot4MaxCharges",
+	ActionBarChargesMultiDeployTurret = "ChargesMultiDeployTurret",
 }
 
 -- ----------------------------------------------------------------------------
@@ -5372,36 +5364,77 @@ local MULTI_CHARGE_NAMES = {
 	["Multi Deploy Turret"] = 3, -- same ability, matched by name
 }
 
--- Which skill slot (1-4) holds this ability, or nil
-local function slotOfAbility(abilityId)
-	if not abilityId then return nil end
-	local abilities = Player.GetAbilities() or {}
-	local slotted = abilities.slotted or {}
-	for i = 1, 4 do
-		local a = slotted[i]
-		if a and a.abilityId and tonumber(a.abilityId) == tonumber(abilityId) then
-			return i
-		end
+-- Skill name without its tier: "Multi Deploy Turret III" -> "Multi Deploy Turret"
+-- (removes a trailing roman numeral I, II, III, IV, V ... after a space)
+local ROMAN = { I = 1, II = 2, III = 3, IV = 4, V = 5, VI = 6 }
+local function skillBaseName(name)
+	if name == nil then return nil end
+	local s = tostring(name):gsub("%s+$", "")
+	local head, tier = string.match(s, "^(.-)%s+(%a+)$")
+	if head ~= nil and ROMAN[string.upper(tier)] ~= nil and head ~= "" then
+		return head
+	end
+	return s
+end
+
+-- Tier number from the name: no numeral = 0, I = 1, II = 2, III = 3 ...
+local function skillTier(name)
+	if name == nil then return 0 end
+	local tier = string.match(tostring(name):gsub("%s+$", ""), "%s+(%a+)$")
+	return (tier and ROMAN[string.upper(tier)]) or 0
+end
+
+-- Auto max charges for known multi-charge skills (by base name and tier)
+local function autoCharges(name)
+	if name == nil then return nil end
+	if string.lower(skillBaseName(name)) == "multi deploy turret" then
+		if skillTier(name) >= 3 then return 4 end   -- III, IV ...
+		return 3                                   -- base, I, II
 	end
 	return nil
 end
 
--- Max charges for an ability. slot = its skill slot (1-4), if known.
--- Slot setting: 0 = Auto (built-in list), 1 = Off, 2-6 = custom max charges.
+-- If the game ever reports a max charge count, use it (ARES-35 does not seem to)
+local function apiMaxCharges(abilityId)
+	local info = Player.GetAbilityInfo(abilityId)
+	if type(info) == "table" then
+		for _, k in ipairs({ "maxCharges", "max_charges", "charges" }) do
+			local v = tonumber(info[k])
+			if v and v > 1 then return v end
+		end
+	end
+	local state = Player.GetAbilityState(abilityId)
+	local req = type(state) == "table" and state.requirements or nil
+	if type(req) == "table" then
+		local v = tonumber(req.maxCharges or req.maxChargeCount)
+		if v and v > 1 then return v end
+	end
+	return nil
+end
+
+-- Max charges for an ability, by the skill name (all tiers share one setting).
+-- Setting: 0 = Auto (game value if reported, else tier default), 1 = Off, 2-6 = custom.
 local function maxCharges(abilityId, name, slot)
 	if not abilityId then return nil end
-	slot = slot or slotOfAbility(abilityId)
-	local override = slot and tonumber(Settings["Slot" .. slot .. "MaxCharges"]) or 0
-	if override == 1 then
-		return nil
-	elseif override >= 2 then
-		return math.min(6, math.floor(override))
-	end
 	if name == nil then
 		local info = Player.GetAbilityInfo(abilityId)
 		name = type(info) == "table" and info.name or nil
 	end
-	return MULTI_CHARGE_IDS[tonumber(abilityId) or abilityId] or (name and MULTI_CHARGE_NAMES[name]) or nil
+	local base = skillBaseName(name)
+	local setting = 0
+	if base ~= nil and string.lower(base) == "multi deploy turret" then
+		setting = tonumber(Settings.ChargesMultiDeployTurret) or 0
+	end
+	if setting == 1 then
+		return nil
+	elseif setting >= 2 then
+		return math.min(6, math.floor(setting))
+	end
+	local api = apiMaxCharges(abilityId)
+	if api then return api end
+	local auto = autoCharges(name)
+	if auto then return auto end
+	return MULTI_CHARGE_IDS[tonumber(abilityId) or abilityId] or nil
 end
 
 -- Seconds. System.GetClientTime() is the game clock in milliseconds and keeps moving.
@@ -5511,7 +5544,7 @@ local function multiTurretAbilityId()
 		if id and id > 0 then
 			if MULTI_CHARGE_IDS[id] then return id end
 			local info = Player.GetAbilityInfo(id)
-			if type(info) == "table" and MULTI_CHARGE_NAMES[info.name] then return id end
+			if type(info) == "table" and info.name and string.lower(skillBaseName(info.name)) == "multi deploy turret" then return id end
 		end
 	end
 	return 34629
@@ -6158,21 +6191,22 @@ local function onOption(id, value)
 		Settings.ChargeRingBrightness = tonumber(value) or 100
 		if ready and slots[4] then drawChargeRing() end   -- apply brightness right away
 	end
-	local slotNum = string.match(id, "^Slot(%d)MaxCharges$")
-	if slotNum then
+	if id == "ChargesMultiDeployTurret" then
 		Settings[id] = math.max(0, math.min(6, math.floor(tonumber(value) or 0)))
 		-- keep the counted charges within the new maximum, and redraw right away
-		local SLOT = slots[tonumber(slotNum)]
-		if SLOT and SLOT.abilityId then
-			local d = chargeData[tonumber(SLOT.abilityId) or SLOT.abilityId]
-			local max = maxCharges(SLOT.abilityId, SLOT.name, tonumber(slotNum))
-			if d then
-				if not max then
-					d.missing, d.endTime, d.forceZero = 0, nil, false
-				elseif d.missing > max then
-					d.missing = max
+		for i = 1, 4 do
+			local SLOT = slots[i]
+			if SLOT and SLOT.abilityId then
+				local d = chargeData[tonumber(SLOT.abilityId) or SLOT.abilityId]
+				local max = maxCharges(SLOT.abilityId, SLOT.name, i)
+				if d then
+					if not max then
+						d.missing, d.endTime, d.forceZero = 0, nil, false
+					elseif d.missing > max then
+						d.missing = max
+					end
+					d.lastShown = nil
 				end
-				d.lastShown = nil
 			end
 		end
 		if ready then drawBar() end
