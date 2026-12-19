@@ -7284,6 +7284,7 @@ local function NP_SendAll()
 		end
 	end
 	table.insert(parts, "DEP_CIRCLES=b:" .. tostring(DEPLOYABLES == nil or DEPLOYABLES.Circles ~= false))
+	table.insert(parts, "DEP_CIRCLE_STYLE=s:" .. tostring((DEPLOYABLES and DEPLOYABLES.CircleStyle) or "both"))
 	Component.PostMessage("infobucketplates:_Liaison", "NP_OPT", "SYNC|" .. table.concat(parts, ";"))
 end
 
@@ -7359,6 +7360,7 @@ DEPLOYABLES = {
 	HudShown = true,
 	Timer = nil,
 	Circles = true,   -- Show Nameplate Timer Circles (sent to InfobucketPlates)
+	CircleStyle = "both", -- Timer Circle Style: "both", "drain" or "solid"
 	SentTimers = {}, -- key -> "created|duration" last sent to InfobucketPlates
 }
 
@@ -7946,6 +7948,10 @@ InterfaceOptions.AddCheckBox({id = "DEP_ShowHealth", label = "Show Health Bar", 
 InterfaceOptions.AddCheckBox({id = "DEP_ShowTimer", label = "Show Timer", default = true, subtab = {"Deployables"}})
 InterfaceOptions.AddCheckBox({id = "DEP_ShowTimerBar", label = "Show Timer Bar", default = true, subtab = {"Deployables"}})
 InterfaceOptions.AddCheckBox({id = "DEP_Circles", label = "Show Nameplate Timer Circles", default = true, subtab = {"Deployables"}, tooltip = "Show a small circle with the time left above your deployables' nameplates in the world."})
+InterfaceOptions.AddChoiceMenu({id = "DEP_CircleStyle", label = "Timer Circle Style", default = "both", subtab = {"Deployables"}, tooltip = "Both: the full ring outside and the draining ring inside. Draining Ring: only the ring that empties as time runs out. Solid Ring: only the full ring, which changes colour."})
+InterfaceOptions.AddChoiceEntry({menuId = "DEP_CircleStyle", val = "both", label = "Both", subtab = {"Deployables"}})
+InterfaceOptions.AddChoiceEntry({menuId = "DEP_CircleStyle", val = "drain", label = "Draining Ring", subtab = {"Deployables"}})
+InterfaceOptions.AddChoiceEntry({menuId = "DEP_CircleStyle", val = "solid", label = "Solid Ring", subtab = {"Deployables"}})
 InterfaceOptions.AddChoiceMenu({id = "DEP_GrowDirection", label = "Grow Direction", default = "down", subtab = {"Deployables"}})
 InterfaceOptions.AddChoiceEntry({menuId = "DEP_GrowDirection", val = "down", label = "Down", subtab = {"Deployables"}})
 InterfaceOptions.AddChoiceEntry({menuId = "DEP_GrowDirection", val = "up", label = "Up", subtab = {"Deployables"}})
@@ -7972,6 +7978,10 @@ function IB_Deployables_HandleOption(id, val)
 	elseif id == "DEP_Circles" then
 		DEPLOYABLES.Circles = DEP_Bool(val, true)
 		Component.PostMessage("infobucketplates:_Liaison", "NP_OPT", "DEP_CIRCLES|b|" .. tostring(DEPLOYABLES.Circles))
+	elseif id == "DEP_CircleStyle" then
+		if val ~= "drain" and val ~= "solid" then val = "both" end
+		DEPLOYABLES.CircleStyle = val
+		Component.PostMessage("infobucketplates:_Liaison", "NP_OPT", "DEP_CIRCLE_STYLE|s|" .. val)
 	elseif id == "DEP_GrowDirection" then
 		DEPLOYABLES.GrowUp = (val == "up")
 	elseif id == "DEP_Width" then

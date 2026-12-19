@@ -4238,7 +4238,8 @@ Liaison.BindMessage("NP_OPT", function(data) IB_OnNameplateOption(data) end)   -
 -- Plates are keyed by tostring(entityId) (PLATE.tag), same as the ids we get here.
 -- ##########################################################################
 local DEP_Timers = {};        -- tag -> { created = ms, duration = seconds (0 = count up) }
-local DEP_CirclesOn = true;   -- "Show Nameplate Timer Circles" (InfoBucket > Deployables)
+local DEP_CirclesOn = true;
+local DEP_CircleStyle = "both";   -- "both", "drain" or "solid" (Timer Circle Style)   -- "Show Nameplate Timer Circles" (InfoBucket > Deployables)
 local DEP_TimerCount = 0;
 local DEP_Cycle = nil;
 
@@ -4270,12 +4271,13 @@ local function DEP_GetCircle(PLATE)
 		if (g == nil) then
 			return nil;
 		end
-		PLATE.DEP_CIRCLE = { GROUP = g, RING = g:GetChild("ring"), TEXT = g:GetChild("text") };
+		PLATE.DEP_CIRCLE = { GROUP = g, RING = g:GetChild("ring"), TRACK = g:GetChild("track"), SOLID = g:GetChild("solid"), TEXT = g:GetChild("text") };
 		PLATE.DEP_CIRCLE_GROUP = PLATE.GROUP;
 		PLATE.DEP_SHOWN = nil;
 		PLATE.DEP_TEXT = nil;
 		PLATE.DEP_COLOR = nil;
 		PLATE.DEP_FRAME = nil;
+		PLATE.DEP_STYLE = nil;
 	end
 	return PLATE.DEP_CIRCLE;
 end
@@ -4320,8 +4322,8 @@ function DEP_UpdateCircle(PLATE)
 		frame = 100;                -- full ring
 	end
 	if (PLATE.DEP_FRAME ~= frame) then
-		if (frame < 1) then
-			C.RING:Show(false);     -- empty: only the faint dark track stays
+		if (frame < 1 or DEP_CircleStyle == "solid") then
+			C.RING:Show(false);     -- empty, or solid style: only the track / solid ring stays
 		else
 			C.RING:SetRegion("c" .. frame);
 			C.RING:Show(true);
@@ -4334,7 +4336,29 @@ function DEP_UpdateCircle(PLATE)
 	end
 	if (PLATE.DEP_COLOR ~= color) then
 		C.RING:SetParam("tint", color);
+		if (C.SOLID ~= nil) then
+			C.SOLID:SetParam("tint", color);
+		end
 		PLATE.DEP_COLOR = color;
+	end
+	if (PLATE.DEP_STYLE ~= DEP_CircleStyle) then
+		-- both: draining ring inside + full solid ring outside
+		-- drain: draining ring + faint dark track
+		-- solid: only the full solid ring (same size as the draining ring)
+		local style = DEP_CircleStyle;
+		if (C.TRACK ~= nil) then
+			C.TRACK:Show(style ~= "solid");
+		end
+		if (C.SOLID ~= nil) then
+			if (style == "solid") then
+				C.SOLID:SetDims("center-x:50%; center-y:50%; width:100%; height:100%;");
+			else
+				C.SOLID:SetDims("center-x:50%; center-y:50%; width:118%; height:118%;");
+			end
+			C.SOLID:Show(style ~= "drain");
+		end
+		PLATE.DEP_STYLE = style;
+		PLATE.DEP_FRAME = nil;   -- re-apply the draining ring visibility for the new style
 	end
 	if (PLATE.DEP_SHOWN ~= true) then
 		C.GROUP:Show(true);
@@ -4416,6 +4440,16 @@ function DEP_SetCirclesOn(on)
 	end
 end
 
+function DEP_SetCircleStyle(style)
+	if (style ~= "drain" and style ~= "solid") then
+		style = "both";
+	end
+	if (style ~= DEP_CircleStyle) then
+		DEP_CircleStyle = style;
+		DEP_UpdateAllCircles();
+	end
+end
+
 -- Settings: DEP_CIRCLES arrives on its own ("DEP_CIRCLES|b|true") or inside the batched SYNC.
 local DEP_OldOnNameplateOption = IB_OnNameplateOption;
 IB_OnNameplateOption = function(data)
@@ -4425,9 +4459,17 @@ IB_OnNameplateOption = function(data)
 			if (v ~= nil) then
 				DEP_SetCirclesOn(v);
 			end
+			local st = string.match(data, "DEP_CIRCLE_STYLE=s:([^;]*)");
+			if (st ~= nil) then
+				DEP_SetCircleStyle(st);
+			end
 		elseif (string.sub(data, 1, 12) == "DEP_CIRCLES|") then
 			local _, _, v = string.match(data, "^([^|]+)|([^|]*)|(.*)$");
 			DEP_SetCirclesOn(v);
+			return;
+		elseif (string.sub(data, 1, 17) == "DEP_CIRCLE_STYLE|") then
+			local _, _, v = string.match(data, "^([^|]+)|([^|]*)|(.*)$");
+			DEP_SetCircleStyle(v);
 			return;
 		end
 	end
