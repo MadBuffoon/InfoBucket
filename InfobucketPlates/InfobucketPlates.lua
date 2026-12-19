@@ -4655,7 +4655,7 @@ PP_RefreshPulse = function(...)
 end
 
 -- ##########################################################################
--- Fixed scale for plates that show a deployable timer circle or a Restock "+"
+-- Scale for plates that show a deployable timer circle or a Restock "+"
 -- TrackingFrames normally shrink with distance. SetScaleRamp(near, far, scaleAtNear, scaleAtFar)
 -- makes the scale grow with distance (same ramp the stock objective markers use,
 -- commented in stock EntityPlates), which keeps the plate about the same size on
@@ -4668,10 +4668,10 @@ function FS_UpdatePlateScale(PLATE)
 		return;
 	end
 	local want = (PLATE.DEP_SHOWN == true) or (PLATE.RS_SHOWN == true);
-	if (want and not PLATE.FS_FIXED) then
-		PLATE.FRAME:SetScaleRamp(1, 1000, 0.1, 100);
-		PLATE.FS_FIXED = true;
-	elseif ((not want) and PLATE.FS_FIXED) then
+	-- MadBuffoon wants a fixed WORLD size: the plate (and its timer circle / "+")
+	-- gets smaller as you walk away, like every other nameplate. So no ramp is
+	-- applied any more; only undo one if a plate still has it.
+	if (PLATE.FS_FIXED) then
 		PLATE.FRAME:SetScaleRamp(0, 0, 1, 1);   -- no ramp: normal distance scaling again
 		PLATE.FS_FIXED = nil;
 	end
