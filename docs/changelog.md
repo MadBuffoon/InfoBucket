@@ -3,6 +3,7 @@
 [<- Back to the InfoBucket README](../README.md)
 
 ```
+V23/1.7.0 - Target filters and extra target info, sticky target name colour, Squad incoming invites with Friends/Others and sortable headers, Nearby leaves out squad mates with Distance and Last Seen split, battleframe names and 3 s Sent reset, Thumper map markers with health %, HUD Editor full-slot examples and scaling fix, Skill Slots multi-charge cooldown sync and per-skill Skill Charges, Reload UI button on the ESC menu, README and docs reorganized
 V22/1.6.1 - New Show / Hide Sections group in the General options to turn Health, Ammo, Energy, Target, Thumper Monitor, Squad and Skill slots on or off from one place, hiding a section also hides its move box in the HUD Editor, cleaned up the options groups on every tab
 V21/1.6 - Nearby tab lists only players, brighter thin selection circle, slot 4 charge ring made from chromeCircle with a dark background track, shows 100% when the H.K.M. is ready, Charge ring color and Charge ring brightness options
 V20/1.5 - Merged the InfoActionBar skill slots as the Skill Slots section, options to hide the stock health and energy bars, Reset position and scale for each section, vehicle arrow fix, new default spots
