@@ -4725,24 +4725,45 @@ end
 -- Inner Health ring (Both mode): drains with the deployable's health.
 -- health_pct is 0..1 on the plate; if unknown, ask the game; if still unknown, assume full.
 function WF_HealthPct(M)
+	-- Ask the game first: PLATE.vitals is only refreshed on some updates, so it can be stale.
+	-- Prefer Health / MaxHealth, then health_pct (0..1). Unknown = full.
 	local pct = nil;
-	local PLATE = w_PLATES[M.tag];
-	if (PLATE ~= nil and PLATE.vitals ~= nil) then
-		pct = tonumber(PLATE.vitals.health_pct);
+	local v = nil;
+	if (M.entityId ~= nil and Game.GetTargetVitals ~= nil) then
+		v = Game.GetTargetVitals(M.entityId);
 	end
-	if (pct == nil and M.entityId ~= nil and Game.GetTargetVitals ~= nil) then
-		local v = Game.GetTargetVitals(M.entityId);
-		if (v ~= nil) then
+	if (v == nil) then
+		local PLATE = w_PLATES[M.tag];
+		if (PLATE ~= nil) then
+			v = PLATE.vitals;
+		end
+	end
+	if (v ~= nil) then
+		local h = tonumber(v.Health);
+		local mx = tonumber(v.MaxHealth);
+		if (h ~= nil and mx ~= nil and mx > 0) then
+			pct = h / mx;
+		else
 			pct = tonumber(v.health_pct);
-			if (pct == nil and tonumber(v.Health) ~= nil and tonumber(v.MaxHealth) ~= nil and tonumber(v.MaxHealth) > 0) then
-				pct = tonumber(v.Health) / tonumber(v.MaxHealth);
+			if (pct ~= nil and pct > 1) then pct = pct / 100; end
+		end
+	end
+	if (pct == nil) then
+		local PLATE = w_PLATES[M.tag];
+		if (PLATE ~= nil and PLATE.vitals ~= nil) then
+			local h = tonumber(PLATE.vitals.Health);
+			local mx = tonumber(PLATE.vitals.MaxHealth);
+			if (h ~= nil and mx ~= nil and mx > 0) then
+				pct = h / mx;
+			else
+				pct = tonumber(PLATE.vitals.health_pct);
+				if (pct ~= nil and pct > 1) then pct = pct / 100; end
 			end
 		end
 	end
 	if (pct == nil) then
 		pct = 1;
 	end
-	if (pct > 1) then pct = pct / 100; end
 	if (pct < 0) then pct = 0; end
 	if (pct > 1) then pct = 1; end
 	return pct;
@@ -4763,13 +4784,16 @@ function WF_DrawHealth(M)
 		color = "#FF3333";
 	end
 	if (M.HP_FRAME ~= frame) then
-		if (frame < 1) then
-			H:Show(false);
-		else
+		if (frame >= 1) then
 			H:SetRegion("c" .. frame);
-			H:Show(true);
 		end
 		M.HP_FRAME = frame;
+	end
+	-- Keep visibility in sync every draw (the style code may have hidden it).
+	if (frame < 1) then
+		if (M.HP_SHOWN ~= false) then H:Show(false); M.HP_SHOWN = false; end
+	else
+		if (M.HP_SHOWN ~= true) then H:Show(true); M.HP_SHOWN = true; end
 	end
 	if (M.HP_COLOR ~= color) then
 		H:SetParam("tint", color);
@@ -4814,6 +4838,7 @@ local function WF_DrawCircle(M, t)
 		end
 		M.HP_FRAME = nil;
 		M.HP_COLOR = nil;
+		M.HP_SHOWN = nil;
 		if (style == "both") then
 			C.RING:SetDims("center-x:50%; center-y:50%; width:138%; height:138%;");
 		else
