@@ -3970,7 +3970,8 @@ function SquadsDrawNearbyTab()
 			name = p.name,
 			battleframe = p.battleframe,
 			nameColor = p.inSquad and COLORS.STOCK_BLUE or COLORS.WHITE,
-			col2 = p.level or "-",
+			-- FRAME: real battleframe name (bunker = Engineer, etc.)
+			col2 = (p.battleframe ~= nil and p.battleframe ~= "") and SquadsFrameName(p.battleframe) or "-",
 			-- DISTANCE: live distance in white
 			col3 = p.distance and SquadsFormatDistance(p.distance) or "-",
 			col3Color = COLORS.WHITE,
