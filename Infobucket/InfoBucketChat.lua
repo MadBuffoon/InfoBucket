@@ -40,7 +40,6 @@ local IBCHAT_INPUTGROUP = Component.GetWidget("IBChatInputGroup")
 local IBCHAT_CHANNEL    = Component.GetWidget("IBChatChannel")
 local IBCHAT_INPUT      = Component.GetWidget("IBChatInput")
 local IBCHAT_JUMP       = Component.GetWidget("IBChatJump")
-local IBCHAT_HOLDER     = Component.GetFrame("IBChatStockHolder")
 
 -- ------------------------------------------
 -- Settings / constants
@@ -75,7 +74,7 @@ local IBCHAT_COLORS = {
 }
 
 local IBCHAT_TAGS = {
-	say = "[Say] ", yell = "[Yell] ", zone = "[Zone] ", squad = "[Squad] ",
+	say = "[Local] ", yell = "[Yell] ", zone = "[Zone] ", squad = "[Squad] ",
 	team = "[Team] ", army = "[Army] ", whisper = "[Whisper] ", reply = "[To] ",
 	broadcast = "[Broadcast] ", lobby = "[Lobby] ", twitch = "[Twitch] ",
 	radio = "[Radio] ",
@@ -83,13 +82,13 @@ local IBCHAT_TAGS = {
 
 -- Channel slash commands -> channel name (same short forms as stock chat)
 local IBCHAT_CHANNEL_SLASH = {
-	s = "say", say = "say",
+	s = "squad", say = "say", ["local"] = "say",
 	y = "yell", yell = "yell", shout = "yell",
 	z = "zone", zone = "zone",
 	sq = "squad", squad = "squad",
 	t = "team", team = "team",
 	a = "army", army = "army",
-	l = "lobby", lobby = "lobby",
+	l = "say", lobby = "lobby",
 }
 local IBCHAT_WHISPER_SLASH = { w = true, whisper = true, tell = true, send = true }
 local IBCHAT_REPLY_SLASH   = { r = true, reply = true }
@@ -109,10 +108,9 @@ local IBCHAT_Name      = nil     -- our own character name
 
 local IBCHAT_Channel   = "zone"  -- channel we type in
 local IBCHAT_WhisperTo = nil     -- player name when whispering
-local IBCHAT_Lines     = {}      -- message lines, [1] = newest
-local IBCHAT_Scroll    = 0       -- how many lines we scrolled up (0 = newest at bottom)
 
-local IBCHAT_History   = {}      -- sent messages, [1] = newest
+local IBCHAT_SentHistory = {}    -- sent messages, [1] = newest
+local IBCHAT_History   = {}      -- received messages (records), [1] = newest
 local IBCHAT_HistIdx   = 0
 local IBCHAT_Whispers  = {}      -- whisper partners, [1] = newest
 local IBCHAT_WhisperIdx = 1
@@ -131,7 +129,12 @@ local IBCHAT_SettingText = false -- true while we change the input text ourselve
 
 -- TEMPORARY Stage 1 diagnostics: writes "[IBChat] ..." lines to console.log.
 -- Remove before Stage 2 / release.
-local IBCHAT_DEBUG = true
+
+-- Stage 2 functions (defined at the end of this file)
+local IBCHAT_MainView, IBCHAT_Floats, IBCHAT_ViewLayout, IBCHAT_ViewScrollBy, IBCHAT_LayoutAllViews
+local IBCHAT_RouteRecord, IBCHAT_TabsInit, IBCHAT_RefreshFloats
+
+local IBCHAT_DEBUG = false
 local function IBCHAT_Log(msg)
 	if IBCHAT_DEBUG then
 		log("[IBChat] " .. tostring(msg) .. " mode=" .. tostring(Component.GetInputMode()))
@@ -163,6 +166,12 @@ end
 -- ------------------------------------------
 -- Channel tag in front of the input box
 -- ------------------------------------------
+-- Name of a channel as the player sees it ("say" is shown as "local")
+function IBCHAT_ChannelLabel(ch)
+	if ch == "say" then return "local" end
+	return tostring(ch)
+end
+
 local function IBCHAT_UpdateChannelTag()
 	local text, color
 	if IBCHAT_WhisperTo ~= nil then
@@ -170,6 +179,7 @@ local function IBCHAT_UpdateChannelTag()
 		color = IBCHAT_COLORS.whisper
 	else
 		local c = IBCHAT_Channel or "zone"
+		if c == "say" then c = "local" end
 		text = "[" .. string.upper(string.sub(c, 1, 1)) .. string.sub(c, 2) .. "]"
 		color = IBCHAT_COLORS[c] or "#FFFFFF"
 	end
@@ -218,58 +228,25 @@ local function IBCHAT_Measure(L)
 	return h + 6   -- extra room under each message (line spacing, drop shadow)
 end
 
--- Lay out all lines from the bottom up, taking wrapped lines into account.
+-- Lay out all message lists again (main window and undocked windows).
 local function IBCHAT_Layout()
-	local bounds = IBCHAT_LIST:GetBounds()
-	local listH = bounds.height
-	if listH == nil or listH <= 0 then listH = 160 end
-	local y = listH - 4                     -- pixels from the top of the list, starts near the bottom
-	local skipPx = 0
-	for i = 1, #IBCHAT_Lines do
-		local L = IBCHAT_Lines[i]
-		local h = IBCHAT_Measure(L)
-		if i == 1 then skipPx = IBCHAT_Scroll * L.lh end
-		local bottom = y + skipPx
-		local top = bottom - h
-		L.GROUP:SetDims("left:0; right:100%; top:" .. top .. "; height:" .. h)
-		L.GROUP:Show(bottom > 0 and top < listH)
-		y = top
-	end
-	-- "jump to bottom" button only while scrolled up
-	IBCHAT_JUMP:Show(IBCHAT_Scroll > 0)
+	if IBCHAT_LayoutAllViews ~= nil then IBCHAT_LayoutAllViews() end
 end
 
+-- A new message arrived. Save it, then show it in every tab / window
+-- whose channel filter lets it through.
 local function IBCHAT_AddLine(channel, text, color, itemColor, itemName)
 	if not IBCHAT_Loaded then return end
-	local L = {}
-	L.GROUP = Component.CreateWidget(IBCHAT_LINE_XML, IBCHAT_LIST)
-	L.TEXT = L.GROUP:GetChild("text")
-	L.TEXT:SetTextColor(color or IBCHAT_COLORS[channel] or "#FFFFFF")
 	-- short timestamp
 	local stamp = System.GetDate("%H:%M")
 	if type(stamp) == "string" and stamp ~= "" then
 		text = "[" .. stamp .. "] " .. text
 	end
-	L.TEXT:SetText(text)
+	local rec = { channel = channel, text = text, color = color, itemColor = itemColor, itemName = itemName }
+	table.insert(IBCHAT_History, 1, rec)
+	while #IBCHAT_History > IBCHAT_MAX_LINES do table.remove(IBCHAT_History) end
 	if IBCHAT_RelayoutTimer ~= nil then IBCHAT_RelayoutTimer:Schedule(0.05) end
-	-- loot lines: colour the item name
-	if itemColor ~= nil and itemName ~= nil and itemName ~= "" then
-		local s = string.find(text, itemName, 1, true)
-		if s ~= nil then
-			L.TEXT:SetTextColor(itemColor, nil, s - 1, s - 1 + string.len(itemName) - 1)
-		end
-	end
-	table.insert(IBCHAT_Lines, 1, L)
-	-- if the player scrolled up, keep the same messages in view
-	if IBCHAT_Scroll > 0 then
-		IBCHAT_Scroll = IBCHAT_Scroll + 1
-	end
-	while #IBCHAT_Lines > IBCHAT_MAX_LINES do
-		local old = IBCHAT_Lines[#IBCHAT_Lines]
-		Component.RemoveWidget(old.GROUP)
-		IBCHAT_Lines[#IBCHAT_Lines] = nil
-	end
-	IBCHAT_Layout()
+	IBCHAT_RouteRecord(rec)
 end
 
 local function IBCHAT_System(text)
@@ -277,69 +254,21 @@ local function IBCHAT_System(text)
 	IBCHAT_AddLine("system", text, IBCHAT_COLORS.system)
 end
 
-local function IBCHAT_ScrollBy(amount)
-	-- amount > 0 = towards newer messages (down), < 0 = older (up)
-	IBCHAT_Scroll = IBCHAT_Scroll - amount
-	if IBCHAT_Scroll < 0 then IBCHAT_Scroll = 0 end
-	-- do not scroll past the oldest message
-	local totalPx = 0
-	local lh = IBCHAT_LINE_HEIGHT
-	for i = 1, #IBCHAT_Lines do
-		totalPx = totalPx + IBCHAT_Measure(IBCHAT_Lines[i])
-		lh = IBCHAT_Lines[i].lh or lh
-	end
-	local bounds = IBCHAT_LIST:GetBounds()
-	local maxScroll = math.max(0, math.ceil((totalPx - ((bounds.height or 160) - 2)) / lh))
-	if IBCHAT_Scroll > maxScroll then IBCHAT_Scroll = maxScroll end
-	IBCHAT_Layout()
-end
-
 function IBChat_OnJumpClick()
-	IBCHAT_Scroll = 0
-	IBCHAT_Layout()
+	if IBCHAT_MainView == nil then return end
+	IBCHAT_MainView.scroll = 0
+	IBCHAT_ViewLayout(IBCHAT_MainView)
 end
 
 function IBChat_OnListScroll(args)
-	if not IBCHAT_Enabled then return end
+	if not IBCHAT_Enabled or IBCHAT_MainView == nil then return end
 	local amt = 3
 	if type(args) == "table" and type(args.amount) == "number" then
 		amt = args.amount > 0 and 3 or -3
 	elseif type(args) == "number" then
 		amt = args > 0 and 3 or -3
 	end
-	IBCHAT_ScrollBy(amt)
-end
-
--- ------------------------------------------
--- Stock chat: move it off the screen (MadBuffoon's suggestion)
--- ------------------------------------------
--- The stock chat (R5Chat) can lend its whole chat group to another panel.
--- The Lobby, Garage, New You and Crafting screens do this with the
--- MY_FOSTER_CHAT_TAB event. We use the same event to put the stock chat into
--- our hidden holder far off the screen. The stock chat keeps running (the 99%
--- loading auto-reload, the ignore list, slash commands), and its own input box
--- can no longer sit on top of ours or take the typing.
--- The holder is its own frame, so its path is "infobucket:IBChatStockHolder".
--- (A group inside our chat frame could not be found by the stock chat.)
-local IBCHAT_HOLDER_PATH = nil
-local IBCHAT_StockHidden = false     -- true while we asked for the stock chat to be in our holder
-local IBCHAT_ExternalFoster = false  -- true while Lobby / Garage / etc. borrowed the stock chat
-
-local function IBCHAT_HideStockChat()
-	if not IBCHAT_Enabled or IBCHAT_ExternalFoster then return end
-	if IBCHAT_HOLDER_PATH == nil then
-		IBCHAT_HOLDER_PATH = Component.GetInfo() .. ":IBChatStockHolder"
-	end
-	IBCHAT_StockHidden = true
-	IBCHAT_Log("hide stock chat -> " .. tostring(IBCHAT_HOLDER_PATH))
-	Component.GenerateEvent("MY_FOSTER_CHAT_TAB", { foster = IBCHAT_HOLDER_PATH, fosterheight = 200 })
-end
-
-local function IBCHAT_ShowStockChat()
-	if not IBCHAT_StockHidden then return end
-	IBCHAT_StockHidden = false
-	IBCHAT_Log("give stock chat back")
-	Component.GenerateEvent("MY_FOSTER_CHAT_TAB", { foster = nil })
+	IBCHAT_ViewScrollBy(IBCHAT_MainView, amt)
 end
 
 -- ------------------------------------------
@@ -354,6 +283,8 @@ local function IBCHAT_ApplyVisibility()
 		if IBCHAT_Typing then IBChat_CloseInput() end
 		IBCHAT_FRAME:Show(false)
 	end
+	-- undocked windows follow the main window
+	IBCHAT_RefreshFloats()
 end
 
 -- ------------------------------------------
@@ -427,16 +358,23 @@ local function IBCHAT_OpenNow()
 	IBCHAT_SetInputText(IBCHAT_PendingText or "")
 	IBCHAT_PendingText = nil
 	IBCHAT_TakeFocus()
-	IBCHAT_Scroll = 0
+	if IBCHAT_MainView ~= nil then IBCHAT_MainView.scroll = 0 end
 	IBCHAT_Layout()
 	IBCHAT_GuardTicks = 0
 	IBCHAT_GuardTimer:Schedule(0.1)
 end
 
+-- Stop typing. One Esc press must be enough, so FIRST switch off typing
+-- and cancel every timer that could give the keyboard back to our input
+-- (the focus guard and the delayed open after Enter). Only then give the
+-- keyboard back to the game, so ON_INPUT_MODE_CHANGED cannot pull focus back.
 function IBChat_CloseInput()
 	IBCHAT_Log("close input, typing=" .. tostring(IBCHAT_Typing))
-	if not IBCHAT_Typing then return end
 	IBCHAT_Typing = false
+	IBCHAT_PendingText = nil
+	IBCHAT_OpenSerial = IBCHAT_OpenSerial + 1   -- cancels the "ignore submit" callback too
+	if IBCHAT_GuardTimer ~= nil then IBCHAT_GuardTimer:Cancel() end
+	if IBCHAT_FocusTimer ~= nil then IBCHAT_FocusTimer:Cancel() end
 	IBCHAT_SetInputText("")
 	if IBCHAT_INPUT.HasFocus == nil or IBCHAT_INPUT:HasFocus() then IBCHAT_INPUT:ReleaseFocus() end
 	Component.SetTextInput(nil)
@@ -531,7 +469,7 @@ function IBChat_OnTextChange(args)
 		if IBCHAT_CONNECTED[ch] then
 			IBCHAT_ChangeChannel(ch)
 		else
-			IBCHAT_System("You are not connected to the " .. ch .. " channel.")
+			IBCHAT_System("You are not connected to the " .. IBCHAT_ChannelLabel(ch) .. " channel.")
 		end
 		IBCHAT_SetInputText(string.sub(text, cut + 1))
 	end
@@ -549,14 +487,14 @@ end
 
 -- Up / Down: previous sent messages
 function IBChat_OnUpArrow()
-	if IBCHAT_HistIdx < #IBCHAT_History then IBCHAT_HistIdx = IBCHAT_HistIdx + 1 end
-	if IBCHAT_HistIdx > 0 then IBCHAT_SetInputText(IBCHAT_History[IBCHAT_HistIdx]) end
+	if IBCHAT_HistIdx < #IBCHAT_SentHistory then IBCHAT_HistIdx = IBCHAT_HistIdx + 1 end
+	if IBCHAT_HistIdx > 0 then IBCHAT_SetInputText(IBCHAT_SentHistory[IBCHAT_HistIdx]) end
 end
 
 function IBChat_OnDownArrow()
 	if IBCHAT_HistIdx > 0 then IBCHAT_HistIdx = IBCHAT_HistIdx - 1 end
 	if IBCHAT_HistIdx > 0 then
-		IBCHAT_SetInputText(IBCHAT_History[IBCHAT_HistIdx])
+		IBCHAT_SetInputText(IBCHAT_SentHistory[IBCHAT_HistIdx])
 	else
 		IBCHAT_SetInputText("")
 	end
@@ -590,11 +528,11 @@ end
 -- ------------------------------------------
 local function IBCHAT_LogSent(text)
 	if text == nil or text == "" then return end
-	for i = #IBCHAT_History, 1, -1 do
-		if IBCHAT_History[i] == text then table.remove(IBCHAT_History, i) end
+	for i = #IBCHAT_SentHistory, 1, -1 do
+		if IBCHAT_SentHistory[i] == text then table.remove(IBCHAT_SentHistory, i) end
 	end
-	table.insert(IBCHAT_History, 1, text)
-	if #IBCHAT_History > IBCHAT_MAX_HISTORY then table.remove(IBCHAT_History) end
+	table.insert(IBCHAT_SentHistory, 1, text)
+	if #IBCHAT_SentHistory > IBCHAT_MAX_HISTORY then table.remove(IBCHAT_SentHistory) end
 end
 
 local function IBCHAT_Send(text)
@@ -669,9 +607,9 @@ function IBChat_OnSubmit(args)
 					local ch = IBCHAT_CHANNEL_SLASH[cmd]
 					if IBCHAT_CONNECTED[ch] then
 						IBCHAT_ChangeChannel(ch)
-						IBCHAT_System("Now typing in the " .. ch .. " channel.")
+						IBCHAT_System("Now typing in the " .. IBCHAT_ChannelLabel(ch) .. " channel.")
 					else
-						IBCHAT_System("You are not connected to the " .. ch .. " channel.")
+						IBCHAT_System("You are not connected to the " .. IBCHAT_ChannelLabel(ch) .. " channel.")
 					end
 				elseif IBCHAT_REPLY_SLASH[cmd] and IBCHAT_Whispers[1] then
 					IBCHAT_WhisperTo = IBCHAT_Whispers[1]
@@ -802,17 +740,18 @@ end
 -- Scroll keys bound to chat scroll (ON_CHAT_SCROLL)
 function IBChat_OnChatScroll(args)
 	if not IBCHAT_ShouldShow() or type(args) ~= "table" then return end
+	if IBCHAT_MainView == nil then return end
 	if args.amount then
-		IBCHAT_ScrollBy(args.amount)
+		IBCHAT_ViewScrollBy(IBCHAT_MainView, args.amount)
 	elseif args.op == "up" then
-		IBCHAT_ScrollBy(-3)
+		IBCHAT_ViewScrollBy(IBCHAT_MainView, -3)
 	elseif args.op == "down" then
-		IBCHAT_ScrollBy(3)
+		IBCHAT_ViewScrollBy(IBCHAT_MainView, 3)
 	elseif args.op == "top" then
-		IBCHAT_ScrollBy(-10000)
+		IBCHAT_ViewScrollBy(IBCHAT_MainView, -10000)
 	elseif args.op == "bottom" then
-		IBCHAT_Scroll = 0
-		IBCHAT_Layout()
+		IBCHAT_MainView.scroll = 0
+		IBCHAT_ViewLayout(IBCHAT_MainView)
 	end
 end
 
@@ -822,26 +761,13 @@ function IBChat_OnFosterRequest(args)
 	if type(args) ~= "table" then return end
 	local target = args.foster
 	IBCHAT_Log("foster request target=" .. tostring(target))
-	if target ~= nil and target ~= false and IBCHAT_HOLDER_PATH ~= nil and target == IBCHAT_HOLDER_PATH then
-		-- our own request: the stock chat is off the screen, our chat stays visible
-		return
-	end
 	if target ~= nil and target ~= false then
 		-- Lobby / Garage / New You / Crafting borrowed the stock chat
-		IBCHAT_ExternalFoster = true
-		IBCHAT_StockHidden = false
 		IBCHAT_Fostered = true
 	else
-		IBCHAT_ExternalFoster = false
 		IBCHAT_Fostered = false
-		-- the stock chat went back to its own frame: move it off the screen again
-		IBCHAT_HideStockChat()
 	end
 	IBCHAT_ApplyVisibility()
-end
-
-function IBChat_OnPlusClick()
-	IBCHAT_System("More chat tabs come in the next stage.")
 end
 
 -- ------------------------------------------
@@ -852,7 +778,6 @@ function IBChat_OnOption(value)
 	if IBCHAT_Loaded then
 		IBCHAT_ApplyVisibility()
 		InterfaceOptions.DisableFrameMobility(IBCHAT_FRAME, not IBCHAT_Enabled)
-		if IBCHAT_Enabled then IBCHAT_HideStockChat() else IBCHAT_ShowStockChat() end
 	end
 end
 
@@ -877,12 +802,11 @@ function IBChat_OnComponentLoad()
 	local plus = Component.GetWidget("IBChatPlus")
 	if plus ~= nil then plus:SetText("+") end
 	IBCHAT_UpdateChannelTag()
+	IBCHAT_TabsInit()
 	IBCHAT_ApplyVisibility()
-	IBCHAT_HideStockChat()
-	-- try again a moment later, in case the stock chat was not ready yet
-	callback(IBCHAT_HideStockChat, nil, 1.0)
+	IBCHAT_RefreshFloats()
 	IBCHAT_Log("component loaded")
-	IBCHAT_System("InfoBucket Chat (Stage 1) loaded.")
+	IBCHAT_System("InfoBucket Chat (Stage 2) loaded.")
 end
 
 function IBChat_OnPlayerReady()
@@ -916,4 +840,563 @@ function IBChat_OnTeamChanged()
 	else
 		if IBCHAT_Channel == "team" then IBCHAT_ChangeChannel("zone") end
 	end
+end
+
+-- ##########################################################################
+-- Stage 2: tabs, tab menu, undocked windows
+-- ##########################################################################
+local IBCHAT_MAX_TABS = 6
+local IBCHAT_MAX_FLOATS = 4
+local IBCHAT_TAB_WIDTH = 74
+
+-- Channel groups shown in the tab menu. A tab shows a message if the
+-- message's channel belongs to a group that is ticked for that tab.
+local IBCHAT_GROUPS = {
+	{ key = "local",   label = "Local",      channels = { say = true } },
+	{ key = "yell",    label = "Yell",       channels = { yell = true } },
+	{ key = "zone",    label = "Zone",       channels = { zone = true } },
+	{ key = "squad",   label = "Squad",      channels = { squad = true } },
+	{ key = "team",    label = "Team",       channels = { team = true } },
+	{ key = "army",    label = "Army",       channels = { army = true } },
+	{ key = "whisper", label = "Whisper",    channels = { whisper = true, reply = true } },
+	{ key = "system",  label = "System",     channels = { system = true, notification = true, broadcast = true, radio = true, lobby = true, twitch = true } },
+	{ key = "loot",    label = "Loot & XP",  channels = { loot = true, loot_others = true, xp = true, award = true } },
+	{ key = "combat",  label = "Combat",     channels = { combat = true } },
+}
+local IBCHAT_CHANNEL_GROUP = {}
+for _, g in ipairs(IBCHAT_GROUPS) do
+	for ch in pairs(g.channels) do IBCHAT_CHANNEL_GROUP[ch] = g.key end
+end
+
+local IBCHAT_Tabs = {}        -- { name, groups = {key=true}, docked, unread }
+local IBCHAT_ActiveTab = 1    -- index into IBCHAT_Tabs of the tab shown in the main window
+IBCHAT_MainView = nil   -- { LIST, JUMP, lines, scroll, tab }
+IBCHAT_Floats = {}      -- [i] = { FRAME, LIST, JUMP, TITLE, lines, scroll, tab }
+local IBCHAT_MenuTab = nil    -- tab index the tab menu is open for
+local IBCHAT_RenameTab = nil
+local IBCHAT_MENU = nil
+local IBCHAT_CATCHER = nil
+local IBCHAT_RENAME = nil
+local IBCHAT_RENAME_INPUT = nil
+
+local function IBCHAT_AllGroups()
+	local t = {}
+	for _, g in ipairs(IBCHAT_GROUPS) do t[g.key] = true end
+	return t
+end
+
+local function IBCHAT_TabShows(tab, channel)
+	if tab == nil then return false end
+	local key = IBCHAT_CHANNEL_GROUP[channel] or "system"
+	return tab.groups[key] == true
+end
+
+-- ---------- saving / loading ----------
+local function IBCHAT_SaveTabs()
+	if not IBCHAT_Loaded then return end
+	local parts = { "active=" .. tostring(IBCHAT_ActiveTab) }
+	for _, tab in ipairs(IBCHAT_Tabs) do
+		local keys = {}
+		for _, g in ipairs(IBCHAT_GROUPS) do
+			if tab.groups[g.key] then table.insert(keys, g.key) end
+		end
+		local name = string.gsub(tab.name or "Tab", "[;\n\r=]", " ")
+		table.insert(parts, table.concat({ name, tab.docked and "1" or "0", table.concat(keys, ",") }, ";"))
+	end
+	Component.SaveSetting("IBChatTabs_v2", table.concat(parts, "\n"))
+end
+
+local function IBCHAT_LoadTabs()
+	IBCHAT_Tabs = {}
+	IBCHAT_ActiveTab = 1
+	local saved = Component.GetSetting("IBChatTabs_v2")
+	if type(saved) == "string" and saved ~= "" then
+		for line in string.gmatch(saved, "[^\n]+") do
+			local active = string.match(line, "^active=(%d+)$")
+			if active then
+				IBCHAT_ActiveTab = tonumber(active) or 1
+			else
+				local name, docked, keys = string.match(line, "^([^;]*);([01]);?(.*)$")
+				if name ~= nil and #IBCHAT_Tabs < IBCHAT_MAX_TABS then
+					local groups = {}
+					for k in string.gmatch(keys or "", "[^,]+") do groups[k] = true end
+					table.insert(IBCHAT_Tabs, { name = name ~= "" and name or "Tab", groups = groups, docked = docked == "1", unread = false })
+				end
+			end
+		end
+	end
+	if #IBCHAT_Tabs == 0 then
+		IBCHAT_Tabs = { { name = "All", groups = IBCHAT_AllGroups(), docked = true, unread = false } }
+	end
+	-- make sure at least one tab is docked
+	local anyDocked = false
+	for _, t in ipairs(IBCHAT_Tabs) do if t.docked then anyDocked = true end end
+	if not anyDocked then IBCHAT_Tabs[1].docked = true end
+	if IBCHAT_Tabs[IBCHAT_ActiveTab] == nil or not IBCHAT_Tabs[IBCHAT_ActiveTab].docked then
+		for i, t in ipairs(IBCHAT_Tabs) do
+			if t.docked then IBCHAT_ActiveTab = i break end
+		end
+	end
+end
+
+-- ---------- views (a message list showing one tab) ----------
+local function IBCHAT_ViewClear(view)
+	for _, L in ipairs(view.lines) do
+		Component.RemoveWidget(L.GROUP)
+	end
+	view.lines = {}
+end
+
+IBCHAT_ViewLayout = function (view)
+	if view == nil or view.LIST == nil then return end
+	local bounds = view.LIST:GetBounds()
+	local listH = bounds.height
+	if listH == nil or listH <= 0 then listH = 160 end
+	local y = listH - 4
+	local skipPx = 0
+	for i = 1, #view.lines do
+		local L = view.lines[i]
+		local h = IBCHAT_Measure(L)
+		if i == 1 then skipPx = view.scroll * L.lh end
+		local bottom = y + skipPx
+		local top = bottom - h
+		L.GROUP:SetDims("left:0; right:100%; top:" .. top .. "; height:" .. h)
+		L.GROUP:Show(bottom > 0 and top < listH)
+		y = top
+	end
+	if view.JUMP ~= nil then view.JUMP:Show(view.scroll > 0) end
+end
+
+local function IBCHAT_ViewAddRecord(view, rec, isNew)
+	local L = {}
+	L.GROUP = Component.CreateWidget(IBCHAT_LINE_XML, view.LIST)
+	L.TEXT = L.GROUP:GetChild("text")
+	L.TEXT:SetTextColor(rec.color or IBCHAT_COLORS[rec.channel] or "#FFFFFF")
+	L.TEXT:SetText(rec.text)
+	if rec.itemColor ~= nil and rec.itemName ~= nil and rec.itemName ~= "" then
+		local s = string.find(rec.text, rec.itemName, 1, true)
+		if s ~= nil then
+			L.TEXT:SetTextColor(rec.itemColor, nil, s - 1, s - 1 + string.len(rec.itemName) - 1)
+		end
+	end
+	if isNew then
+		table.insert(view.lines, 1, L)
+	else
+		table.insert(view.lines, L)   -- rebuilding: history is newest first, so older ones go to the end
+	end
+	if isNew and view.scroll > 0 then view.scroll = view.scroll + 1 end
+	while #view.lines > IBCHAT_MAX_LINES do
+		local old = view.lines[#view.lines]
+		Component.RemoveWidget(old.GROUP)
+		view.lines[#view.lines] = nil
+	end
+end
+
+-- Rebuild a view from the saved message history, using its tab's filters.
+local function IBCHAT_ViewRebuild(view)
+	if view == nil then return end
+	IBCHAT_ViewClear(view)
+	local tab = IBCHAT_Tabs[view.tab or 0]
+	for i = 1, #IBCHAT_History do
+		local rec = IBCHAT_History[i]
+		if IBCHAT_TabShows(tab, rec.channel) then
+			IBCHAT_ViewAddRecord(view, rec, false)
+		end
+	end
+	view.scroll = 0
+	IBCHAT_ViewLayout(view)
+end
+
+IBCHAT_ViewScrollBy = function (view, amount)
+	if view == nil then return end
+	view.scroll = view.scroll - amount
+	if view.scroll < 0 then view.scroll = 0 end
+	local totalPx = 0
+	local lh = IBCHAT_LINE_HEIGHT
+	for i = 1, #view.lines do
+		totalPx = totalPx + IBCHAT_Measure(view.lines[i])
+		lh = view.lines[i].lh or lh
+	end
+	local bounds = view.LIST:GetBounds()
+	local maxScroll = math.max(0, math.ceil((totalPx - ((bounds.height or 160) - 2)) / lh))
+	if view.scroll > maxScroll then view.scroll = maxScroll end
+	IBCHAT_ViewLayout(view)
+end
+
+local function IBCHAT_AllViews()
+	local views = { IBCHAT_MainView }
+	for i = 1, IBCHAT_MAX_FLOATS do
+		if IBCHAT_Floats[i] ~= nil and IBCHAT_Floats[i].tab ~= nil then table.insert(views, IBCHAT_Floats[i]) end
+	end
+	return views
+end
+
+IBCHAT_LayoutAllViews = function ()
+	for _, v in ipairs(IBCHAT_AllViews()) do IBCHAT_ViewLayout(v) end
+end
+
+-- ---------- tab bar ----------
+local function IBCHAT_UpdateTabBar()
+	if not IBCHAT_Loaded then return end
+	local slot = 0
+	for i, tab in ipairs(IBCHAT_Tabs) do
+		if tab.docked then
+			slot = slot + 1
+			local g = Component.GetWidget("IBChatTabSlot" .. slot)
+			if g ~= nil then
+				g:Show(true)
+				g:SetDims("left:" .. (2 + (slot - 1) * (IBCHAT_TAB_WIDTH + 2)) .. "; width:" .. IBCHAT_TAB_WIDTH .. "; top:2; height:18")
+				local bg = Component.GetWidget("IBChatTabBg" .. slot)
+				local tx = Component.GetWidget("IBChatTabText" .. slot)
+				tx:SetText(tab.name)
+				if i == IBCHAT_ActiveTab then
+					bg:SetParam("tint", "#2D5F86")
+					tx:SetTextColor("#FFFFFF")
+				elseif tab.unread then
+					bg:SetParam("tint", "#8A6A1A")   -- unread messages on this tab
+					tx:SetTextColor("#FFE08A")
+				else
+					bg:SetParam("tint", "#1C2A38")
+					tx:SetTextColor("#B8B8B8")
+				end
+				-- remember which tab this slot shows
+				tab.slot = slot
+			end
+		end
+	end
+	for s = slot + 1, IBCHAT_MAX_TABS do
+		local g = Component.GetWidget("IBChatTabSlot" .. s)
+		if g ~= nil then g:Hide() end
+	end
+	local plus = Component.GetWidget("IBChatPlusGroup")
+	if plus ~= nil then
+		plus:SetDims("left:" .. (4 + slot * (IBCHAT_TAB_WIDTH + 2)) .. "; width:22; top:2; height:18")
+		plus:Show(#IBCHAT_Tabs < IBCHAT_MAX_TABS)
+	end
+end
+
+-- slot number -> tab index
+local function IBCHAT_TabForSlot(slot)
+	for i, tab in ipairs(IBCHAT_Tabs) do
+		if tab.docked and tab.slot == slot then return i end
+	end
+	return nil
+end
+
+-- ---------- floating windows ----------
+local function IBCHAT_FloatForTab(tabIndex)
+	for i = 1, IBCHAT_MAX_FLOATS do
+		if IBCHAT_Floats[i] ~= nil and IBCHAT_Floats[i].tab == tabIndex then return i end
+	end
+	return nil
+end
+
+IBCHAT_RefreshFloats = function ()
+	local used = {}
+	for i, tab in ipairs(IBCHAT_Tabs) do
+		if not tab.docked then
+			local f = IBCHAT_FloatForTab(i)
+			if f == nil then
+				for k = 1, IBCHAT_MAX_FLOATS do
+					if IBCHAT_Floats[k] ~= nil and IBCHAT_Floats[k].tab == nil and not used[k] then f = k break end
+				end
+			end
+			if f ~= nil then
+				used[f] = true
+				local view = IBCHAT_Floats[f]
+				local changed = view.tab ~= i
+				view.tab = i
+				view.TITLE:SetText(tab.name)
+				if IBCHAT_Enabled and IBCHAT_ShouldShow() then view.FRAME:Show(true) else view.FRAME:Show(false) end
+				if changed then IBCHAT_ViewRebuild(view) end
+			else
+				-- no free window: keep the tab docked
+				tab.docked = true
+			end
+		end
+	end
+	for k = 1, IBCHAT_MAX_FLOATS do
+		local view = IBCHAT_Floats[k]
+		if view ~= nil and not used[k] then
+			view.tab = nil
+			view.FRAME:Show(false)
+		end
+	end
+end
+
+local function IBCHAT_RefreshAll()
+	IBCHAT_UpdateTabBar()
+	IBCHAT_RefreshFloats()
+	if IBCHAT_MainView ~= nil then
+		if IBCHAT_MainView.tab ~= IBCHAT_ActiveTab then
+			IBCHAT_MainView.tab = IBCHAT_ActiveTab
+			IBCHAT_ViewRebuild(IBCHAT_MainView)
+		end
+	end
+end
+
+-- ---------- tab actions ----------
+local function IBCHAT_SelectTab(i)
+	local tab = IBCHAT_Tabs[i]
+	if tab == nil or not tab.docked then return end
+	IBCHAT_ActiveTab = i
+	tab.unread = false
+	IBCHAT_MainView.tab = i
+	IBCHAT_ViewRebuild(IBCHAT_MainView)
+	IBCHAT_UpdateTabBar()
+	IBCHAT_SaveTabs()
+end
+
+function IBChat_OnTabClick(args)
+	local slot = tonumber(args.widget:GetTag())
+	local i = slot and IBCHAT_TabForSlot(slot)
+	if i ~= nil then IBCHAT_SelectTab(i) end
+end
+
+function IBChat_OnPlusClick()
+	if #IBCHAT_Tabs >= IBCHAT_MAX_TABS then
+		IBCHAT_System("You can have up to " .. IBCHAT_MAX_TABS .. " chat tabs.")
+		return
+	end
+	local n = #IBCHAT_Tabs + 1
+	table.insert(IBCHAT_Tabs, { name = "Tab " .. n, groups = IBCHAT_AllGroups(), docked = true, unread = false })
+	IBCHAT_UpdateTabBar()
+	IBCHAT_SelectTab(#IBCHAT_Tabs)
+end
+
+-- ---------- tab menu ----------
+local function IBCHAT_CloseMenu()
+	IBCHAT_MenuTab = nil
+	if IBCHAT_MENU ~= nil then IBCHAT_MENU:Show(false) end
+	if IBCHAT_CATCHER ~= nil then IBCHAT_CATCHER:Show(false) end
+end
+
+local function IBCHAT_UpdateMenu()
+	local tab = IBCHAT_Tabs[IBCHAT_MenuTab or 0]
+	if tab == nil then return end
+	for i, g in ipairs(IBCHAT_GROUPS) do
+		local check = Component.GetWidget("IBChatMenuCheck" .. i)
+		if check ~= nil then check:Show(tab.groups[g.key] == true) end
+	end
+	local dockText = Component.GetWidget("IBChatMenuActionText2")
+	if dockText ~= nil then dockText:SetText(tab.docked and "Undock Window" or "Dock to Main Chat") end
+	local closeGroup = Component.GetWidget("IBChatMenuAction3")
+	if closeGroup ~= nil then closeGroup:Show(#IBCHAT_Tabs > 1) end
+end
+
+local function IBCHAT_OpenMenu(tabIndex)
+	if tabIndex == nil or IBCHAT_Tabs[tabIndex] == nil then return end
+	IBCHAT_MenuTab = tabIndex
+	IBCHAT_UpdateMenu()
+	local x, y = 100, 100
+	if Component.GetCursorPos ~= nil then x, y = Component.GetCursorPos() end
+	IBCHAT_MENU:SetDims("left:" .. math.floor(x) .. "; top:" .. math.floor(y) .. "; width:170; height:278")
+	IBCHAT_CATCHER:Show(true)
+	IBCHAT_MENU:Show(true)
+end
+
+function IBChat_OnTabRightClick(args)
+	local slot = tonumber(args.widget:GetTag())
+	IBCHAT_OpenMenu(slot and IBCHAT_TabForSlot(slot))
+end
+
+function IBChat_OnFloatRightClick(args)
+	local f = tonumber(args.widget:GetTag())
+	if f ~= nil and IBCHAT_Floats[f] ~= nil then IBCHAT_OpenMenu(IBCHAT_Floats[f].tab) end
+end
+
+function IBChat_OnMenuOutside()
+	IBCHAT_CloseMenu()
+end
+
+function IBChat_OnMenuChannelClick(args)
+	local row = tonumber(args.widget:GetTag())
+	local tab = IBCHAT_Tabs[IBCHAT_MenuTab or 0]
+	local g = row and IBCHAT_GROUPS[row]
+	if tab == nil or g == nil then return end
+	tab.groups[g.key] = not tab.groups[g.key]
+	IBCHAT_UpdateMenu()
+	-- live update the tab's messages
+	if IBCHAT_MainView.tab == IBCHAT_MenuTab then IBCHAT_ViewRebuild(IBCHAT_MainView) end
+	local f = IBCHAT_FloatForTab(IBCHAT_MenuTab)
+	if f ~= nil then IBCHAT_ViewRebuild(IBCHAT_Floats[f]) end
+	IBCHAT_SaveTabs()
+end
+
+local function IBCHAT_DockToggle(i)
+	local tab = IBCHAT_Tabs[i]
+	if tab == nil then return end
+	if tab.docked then
+		-- undock, unless it is the last docked tab or no floating window is free
+		local docked = 0
+		for _, t in ipairs(IBCHAT_Tabs) do if t.docked then docked = docked + 1 end end
+		local free = 0
+		for k = 1, IBCHAT_MAX_FLOATS do if IBCHAT_Floats[k] ~= nil and IBCHAT_Floats[k].tab == nil then free = free + 1 end end
+		if docked <= 1 then
+			IBCHAT_System("The last tab in the main chat window cannot be undocked.")
+			return
+		end
+		if free == 0 then
+			IBCHAT_System("Only " .. IBCHAT_MAX_FLOATS .. " chat tabs can be undocked at the same time.")
+			return
+		end
+		tab.docked = false
+		if IBCHAT_ActiveTab == i then
+			for j, t in ipairs(IBCHAT_Tabs) do
+				if t.docked then IBCHAT_ActiveTab = j break end
+			end
+		end
+	else
+		tab.docked = true
+		IBCHAT_ActiveTab = i
+		tab.unread = false
+	end
+	IBCHAT_RefreshFloats()
+	IBCHAT_UpdateTabBar()
+	IBCHAT_MainView.tab = IBCHAT_ActiveTab
+	IBCHAT_ViewRebuild(IBCHAT_MainView)
+	IBCHAT_SaveTabs()
+end
+
+function IBChat_OnMenuDockToggle()
+	local i = IBCHAT_MenuTab
+	IBCHAT_CloseMenu()
+	if i ~= nil then IBCHAT_DockToggle(i) end
+end
+
+local function IBCHAT_CloseTab(i)
+	if #IBCHAT_Tabs <= 1 or IBCHAT_Tabs[i] == nil then return end
+	table.remove(IBCHAT_Tabs, i)
+	-- fix floating window tab numbers
+	for k = 1, IBCHAT_MAX_FLOATS do
+		local v = IBCHAT_Floats[k]
+		if v ~= nil and v.tab ~= nil then
+			if v.tab == i then v.tab = nil elseif v.tab > i then v.tab = v.tab - 1 end
+		end
+	end
+	if IBCHAT_ActiveTab == i or IBCHAT_Tabs[IBCHAT_ActiveTab] == nil or not IBCHAT_Tabs[IBCHAT_ActiveTab].docked then
+		IBCHAT_ActiveTab = 1
+		for j, t in ipairs(IBCHAT_Tabs) do if t.docked then IBCHAT_ActiveTab = j break end end
+	elseif IBCHAT_ActiveTab > i then
+		IBCHAT_ActiveTab = IBCHAT_ActiveTab - 1
+	end
+	local anyDocked = false
+	for _, t in ipairs(IBCHAT_Tabs) do if t.docked then anyDocked = true end end
+	if not anyDocked then IBCHAT_Tabs[1].docked = true IBCHAT_ActiveTab = 1 end
+	IBCHAT_RefreshFloats()
+	IBCHAT_UpdateTabBar()
+	IBCHAT_MainView.tab = IBCHAT_ActiveTab
+	IBCHAT_ViewRebuild(IBCHAT_MainView)
+	IBCHAT_SaveTabs()
+end
+
+function IBChat_OnMenuClose()
+	local i = IBCHAT_MenuTab
+	IBCHAT_CloseMenu()
+	if i ~= nil then IBCHAT_CloseTab(i) end
+end
+
+-- ---------- rename ----------
+function IBChat_OnMenuRename()
+	local i = IBCHAT_MenuTab
+	IBCHAT_CloseMenu()
+	if i == nil then return end
+	IBCHAT_RenameTab = i
+	IBCHAT_RENAME_INPUT:SetText(IBCHAT_Tabs[i].name or "")
+	IBCHAT_RENAME:Show(true)
+	Component.SetInputMode("cursor")
+	Component.SetTextInput(IBCHAT_RENAME_INPUT)
+	IBCHAT_RENAME_INPUT:SetFocus()
+end
+
+local function IBCHAT_CloseRename()
+	IBCHAT_RenameTab = nil
+	IBCHAT_RENAME:Show(false)
+	Component.SetTextInput(nil)
+	Component.SetInputMode("game")
+end
+
+function IBChat_OnRenameSubmit(args)
+	local i = IBCHAT_RenameTab
+	local name = IBCHAT_Trim(IBCHAT_RENAME_INPUT:GetText() or "")
+	if i ~= nil and IBCHAT_Tabs[i] ~= nil and name ~= "" then
+		IBCHAT_Tabs[i].name = name
+		IBCHAT_UpdateTabBar()
+		IBCHAT_RefreshFloats()
+		IBCHAT_SaveTabs()
+	end
+	IBCHAT_CloseRename()
+end
+
+function IBChat_OnRenameCancel()
+	IBCHAT_CloseRename()
+end
+
+-- ---------- floating window scrolling ----------
+function IBChat_OnFloatScroll(args)
+	local f = tonumber(args.widget:GetTag())
+	local view = f and IBCHAT_Floats[f]
+	if view == nil then return end
+	local amt = 3
+	if type(args) == "table" and type(args.amount) == "number" and args.amount < 0 then amt = -3 end
+	IBCHAT_ViewScrollBy(view, amt)
+end
+
+function IBChat_OnFloatJumpClick(args)
+	local f = tonumber(args.widget:GetTag())
+	local view = f and IBCHAT_Floats[f]
+	if view == nil then return end
+	view.scroll = 0
+	IBCHAT_ViewLayout(view)
+end
+
+-- Called from IBChat_OnComponentLoad
+
+-- Show a new message in the main window and every undocked window whose
+-- tab lets its channel through, and mark the other tabs as unread.
+IBCHAT_RouteRecord = function (rec)
+	if IBCHAT_MainView == nil then return end
+	local shown = {}
+	for _, v in ipairs(IBCHAT_AllViews()) do
+		local tab = IBCHAT_Tabs[v.tab or 0]
+		if IBCHAT_TabShows(tab, rec.channel) then
+			IBCHAT_ViewAddRecord(v, rec, true)
+			IBCHAT_ViewLayout(v)
+		end
+		shown[v.tab or 0] = true
+	end
+	local changed = false
+	for i, tab in ipairs(IBCHAT_Tabs) do
+		if tab.docked and i ~= IBCHAT_ActiveTab and not shown[i] and IBCHAT_TabShows(tab, rec.channel) then
+			if not tab.unread then tab.unread = true changed = true end
+		end
+	end
+	if changed then IBCHAT_UpdateTabBar() end
+end
+
+IBCHAT_TabsInit = function ()
+	IBCHAT_MENU = Component.GetFrame("IBChatMenu")
+	IBCHAT_CATCHER = Component.GetFrame("IBChatMenuCatcher")
+	IBCHAT_RENAME = Component.GetFrame("IBChatRename")
+	IBCHAT_RENAME_INPUT = Component.GetWidget("IBChatRenameInput")
+	IBCHAT_MENU:Show(false)
+	IBCHAT_CATCHER:Show(false)
+	IBCHAT_RENAME:Show(false)
+	IBCHAT_LoadTabs()
+	IBCHAT_MainView = { LIST = IBCHAT_LIST, JUMP = IBCHAT_JUMP, lines = {}, scroll = 0, tab = IBCHAT_ActiveTab }
+	for i = 1, IBCHAT_MAX_FLOATS do
+		local frame = Component.GetFrame("IBChatFloat" .. i)
+		IBCHAT_Floats[i] = {
+			FRAME = frame,
+			LIST = Component.GetWidget("IBChatFloatList" .. i),
+			JUMP = Component.GetWidget("IBChatFloatJump" .. i),
+			TITLE = Component.GetWidget("IBChatFloatTitleText" .. i),
+			lines = {}, scroll = 0, tab = nil,
+		}
+		frame:Show(false)
+		InterfaceOptions.AddMovableFrame({ frame = frame, label = "InfoBucket Chat Window " .. i, scalable = true })
+	end
+	IBCHAT_UpdateTabBar()
+	IBCHAT_RefreshFloats()
+	IBCHAT_ViewRebuild(IBCHAT_MainView)
 end
