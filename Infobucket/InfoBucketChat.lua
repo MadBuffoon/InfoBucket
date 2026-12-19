@@ -124,6 +124,8 @@ local IBCHAT_GuardLeft  = 0
 local IBCHAT_GuardTicks = 0
 local IBCHAT_GuardArmed = false     -- focus guard only runs while typing and not closed
 local IBCHAT_GuardKeepTimer = nil   -- keeps the guard going while typing
+local IBCHAT_ParkAfterTyping = false -- stock chat came back while typing
+local IBCHAT_MessagesWaiting = false -- messages arrived while typing
 local IBCHAT_ClosedSerial = -1      -- opening number that was closed by Esc / submit
 local IBCHAT_PendingText = nil   -- text to put in our input when it opens
 local IBCHAT_OpenSerial = 0      -- counts how often the input was opened
@@ -136,6 +138,8 @@ local IBCHAT_SettingText = false -- true while we change the input text ourselve
 -- Stage 2 functions (defined at the end of this file)
 local IBCHAT_MainView, IBCHAT_Floats, IBCHAT_ViewLayout, IBCHAT_ViewScrollBy, IBCHAT_LayoutAllViews
 local IBCHAT_RouteRecord, IBCHAT_TabsInit, IBCHAT_RefreshFloats
+local IBCHAT_AllViews, IBCHAT_ViewRebuild, IBCHAT_UpdateTabBar
+local IBCHAT_ParkStockChat
 
 local IBCHAT_DEBUG = false
 local function IBCHAT_Log(msg)
@@ -371,10 +375,10 @@ local function IBCHAT_OpenNow()
 	IBCHAT_TakeFocus()
 	if IBCHAT_MainView ~= nil then IBCHAT_MainView.scroll = 0 end
 	IBCHAT_Layout()
-	IBCHAT_GuardTicks = 0
-	IBCHAT_GuardArmed = true
-	IBCHAT_GuardTimer:Schedule(0.1)
-	IBCHAT_GuardKeepTimer:Schedule(1.2)
+	-- No repeating focus guard any more: the stock chat is parked off screen
+	-- with inputLock, so it no longer takes the keyboard. Calling SetFocus /
+	-- SetTextInput again while the player types interrupts typing.
+	IBCHAT_GuardArmed = false
 end
 
 -- Stop typing. One Esc press must be enough, so FIRST switch off typing
@@ -397,6 +401,15 @@ function IBChat_CloseInput(fromEscape)
 	if IBCHAT_GuardKeepTimer ~= nil then IBCHAT_GuardKeepTimer:Cancel() end
 	if IBCHAT_FocusTimer ~= nil then IBCHAT_FocusTimer:Cancel() end
 	if not wasTyping then return end   -- only cancelled a pending open
+	if IBCHAT_ParkAfterTyping then
+		IBCHAT_ParkAfterTyping = false
+		IBCHAT_ParkStockChat()
+	end
+	if IBCHAT_MessagesWaiting then
+		IBCHAT_MessagesWaiting = false
+		for _, v in ipairs(IBCHAT_AllViews()) do IBCHAT_ViewRebuild(v) end
+		IBCHAT_UpdateTabBar()
+	end
 	IBCHAT_SetInputText("")
 	if IBCHAT_INPUT.HasFocus == nil or IBCHAT_INPUT:HasFocus() then IBCHAT_INPUT:ReleaseFocus() end
 	Component.SetTextInput(nil)
@@ -543,15 +556,15 @@ function IBChat_OnGotFocus()
 		IBCHAT_HistIdx = 0
 		Component.SetInputMode("cursor")
 		Component.SetTextInput(IBCHAT_INPUT)
-		IBCHAT_GuardTicks = 0
-		IBCHAT_GuardArmed = true
-		IBCHAT_GuardTimer:Schedule(0.1)
-		IBCHAT_GuardKeepTimer:Schedule(1.2)
 	end
 end
 
 function IBChat_OnLostFocus()
 	IBCHAT_Log("input lost focus, typing=" .. tostring(IBCHAT_Typing))
+	if IBCHAT_Typing then
+		-- one quiet line, only when the input lost focus while typing
+		log("[IBChat] input lost focus while typing, input mode=" .. tostring(Component.GetInputMode()))
+	end
 end
 
 -- ------------------------------------------
@@ -806,8 +819,11 @@ local function IBCHAT_GetHolderPath()
 	return IBCHAT_HolderPath
 end
 
-local function IBCHAT_ParkStockChat()
+IBCHAT_ParkStockChat = function ()
 	if not IBCHAT_Loaded or not IBCHAT_Enabled or IBCHAT_ExternalFoster then return end
+	-- never move the stock chat while the player is typing, and do not
+	-- park it again if it is already parked
+	if IBCHAT_Typing or IBCHAT_StockParked then return end
 	local h = 225
 	if IBCHAT_HOLDER ~= nil then
 		local b = IBCHAT_HOLDER:GetBounds()
@@ -819,6 +835,12 @@ local function IBCHAT_ParkStockChat()
 		inputLock = true,
 		fosterheight = h,
 	})
+end
+
+-- Retry after load: only if the stock chat was given back in the meantime.
+function IBCHAT_RetryPark()
+	if IBCHAT_StockParked or IBCHAT_Typing then return end
+	IBCHAT_ParkStockChat()
 end
 
 local function IBCHAT_UnparkStockChat()
@@ -846,7 +868,11 @@ function IBChat_OnFosterRequest(args)
 		-- they gave it back: park it off screen again
 		IBCHAT_ExternalFoster = false
 		IBCHAT_Fostered = false
-		IBCHAT_ParkStockChat()
+		if IBCHAT_Typing then
+			IBCHAT_ParkAfterTyping = true   -- park it once typing ends
+		else
+			IBCHAT_ParkStockChat()
+		end
 	end
 	IBCHAT_ApplyVisibility()
 end
@@ -891,8 +917,8 @@ function IBChat_OnComponentLoad()
 	IBCHAT_RefreshFloats()
 	IBCHAT_ParkStockChat()
 	-- try again a little later, in case the stock chat was not ready yet
-	callback(IBCHAT_ParkStockChat, nil, 1.0)
-	callback(IBCHAT_ParkStockChat, nil, 3.0)
+	callback(IBCHAT_RetryPark, nil, 1.0)
+	callback(IBCHAT_RetryPark, nil, 3.0)
 	IBCHAT_Log("component loaded")
 	IBCHAT_System("InfoBucket Chat (Stage 2) loaded.")
 end
@@ -1081,7 +1107,7 @@ local function IBCHAT_ViewAddRecord(view, rec, isNew)
 end
 
 -- Rebuild a view from the saved message history, using its tab's filters.
-local function IBCHAT_ViewRebuild(view)
+IBCHAT_ViewRebuild = function (view)
 	if view == nil then return end
 	IBCHAT_ViewClear(view)
 	local tab = IBCHAT_Tabs[view.tab or 0]
@@ -1111,7 +1137,7 @@ IBCHAT_ViewScrollBy = function (view, amount)
 	IBCHAT_ViewLayout(view)
 end
 
-local function IBCHAT_AllViews()
+IBCHAT_AllViews = function ()
 	local views = { IBCHAT_MainView }
 	for i = 1, IBCHAT_MAX_FLOATS do
 		if IBCHAT_Floats[i] ~= nil and IBCHAT_Floats[i].tab ~= nil then table.insert(views, IBCHAT_Floats[i]) end
@@ -1124,7 +1150,7 @@ IBCHAT_LayoutAllViews = function ()
 end
 
 -- ---------- tab bar ----------
-local function IBCHAT_UpdateTabBar()
+IBCHAT_UpdateTabBar = function ()
 	if not IBCHAT_Loaded then return end
 	local slot = 0
 	for i, tab in ipairs(IBCHAT_Tabs) do
@@ -1471,6 +1497,13 @@ end
 -- tab lets its channel through, and mark the other tabs as unread.
 IBCHAT_RouteRecord = function (rec)
 	if IBCHAT_MainView == nil then return end
+	if IBCHAT_Typing then
+		-- Do not create / move / remove message widgets while the player is
+		-- typing: changing widgets in the chat frame can drop the input focus.
+		-- The messages are shown as soon as typing ends.
+		IBCHAT_MessagesWaiting = true
+		return
+	end
 	local shown = {}
 	for _, v in ipairs(IBCHAT_AllViews()) do
 		local tab = IBCHAT_Tabs[v.tab or 0]
