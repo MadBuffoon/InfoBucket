@@ -2163,9 +2163,8 @@ local SquadsSettings = {
 	ShowArrows = true,       -- show direction arrows and distance
 	ShowSelf = false,        -- show your own row in the HUD rows
 	HideStock = true,        -- hide the base game's squad frame
-	AutoAccept = false,      -- automatically accept squad invites (only while not in a squad)
-	AutoDecline = false,     -- automatically decline squad invites
-	AllowFriends = true,     -- Auto Decline never declines friends
+	InviteFriends = "ask",   -- invites from friends: "ask", "accept" or "decline"
+	InviteOthers = "ask",    -- invites from everyone else: "ask", "accept" or "decline"
 	ShowBackground = true,   -- soft dark background
 	MenuKey = "P",           -- key that opens the Squad Menu
 	Debug = false,           -- temporary: write Nearby tab debug lines to console.log
@@ -3385,68 +3384,52 @@ function SquadsSquadAction(action, name)
 end
 
 -- ##########################################################################
--- Auto Accept / Auto Decline squad invites
+-- Squad invite rules: "Friends: ..." and "Others: ..." cycling buttons
 -- ##########################################################################
 
--- Colours for the toggle buttons: green when on, dark grey when off
+local SQUADS_INVITE_NEXT = { ask = "accept", accept = "decline", decline = "ask" }
+local SQUADS_INVITE_LABEL = { ask = "Ask", accept = "Accept", decline = "Decline" }
+-- grey for Ask, green for Accept, red for Decline
+local SQUADS_INVITE_TINT = { ask = "#3A3A3A", accept = "#2E8B3A", decline = "#8B2E2E" }
+
+function SquadsCleanInviteRule(value)
+	if value == "accept" or value == "decline" then
+		return value
+	end
+	return "ask"
+end
+
+-- Shows both buttons with the current rule and its colour
 function SquadsUpdateAutoButtons()
-	local fb = Component.GetWidget("BtnAllowFriendsBg")
-	local ft = Component.GetWidget("BtnAllowFriendsText")
-	if SquadsSettings.AllowFriends then
-		fb:SetParam("tint", "#2E8B3A")
-		ft:SetText("Allow friends: On")
-		ft:SetTextColor(COLORS.WHITE:toRGB())
-	else
-		fb:SetParam("tint", "#3A3A3A")
-		ft:SetText("Allow friends: Off")
-		ft:SetTextColor(COLORS.GREY:toRGB())
-	end
-	local list = { { "AutoAccept", "Auto Accept", SquadsSettings.AutoAccept }, { "AutoDecline", "Auto Decline", SquadsSettings.AutoDecline } }
+	local list = { { "BtnInviteFriends", "Friends", SquadsSettings.InviteFriends }, { "BtnInviteOthers", "Others", SquadsSettings.InviteOthers } }
 	for _, b in ipairs(list) do
-		local bg = Component.GetWidget("Btn" .. b[1] .. "Bg")
-		local text = Component.GetWidget("Btn" .. b[1] .. "Text")
-		if b[3] then
-			bg:SetParam("tint", "#2E8B3A")
-			text:SetText(b[2] .. ": On")
-			text:SetTextColor(COLORS.WHITE:toRGB())
-		else
-			bg:SetParam("tint", "#3A3A3A")
-			text:SetText(b[2] .. ": Off")
+		local rule = SquadsCleanInviteRule(b[3])
+		Component.GetWidget(b[1] .. "Bg"):SetParam("tint", SQUADS_INVITE_TINT[rule])
+		local text = Component.GetWidget(b[1] .. "Text")
+		text:SetText(b[2] .. ": " .. SQUADS_INVITE_LABEL[rule])
+		if rule == "ask" then
 			text:SetTextColor(COLORS.GREY:toRGB())
+		else
+			text:SetTextColor(COLORS.WHITE:toRGB())
 		end
 	end
 end
 
--- Saves a setting the same way the options screen does, so it is remembered
-function SquadsSaveOption(id, value)
-	Component.SaveSetting("Option-checkbox:" .. id, value)
+-- Changes an option through our own options Liaison, so the options screen
+-- shows the same value and it is saved (same way the General tick boxes work).
+function SquadsSetOption(id, value)
+	Component.PostMessage(Component.GetInfo() .. ":_Liaison", "SetOption",
+		'{"id":"' .. id .. '","value":"' .. tostring(value) .. '"}')
 end
 
-function SquadsSetAuto(which)
-	if which == "AutoAccept" then
-		SquadsSettings.AutoAccept = not SquadsSettings.AutoAccept
-		if SquadsSettings.AutoAccept then
-			SquadsSettings.AutoDecline = false
-		end
-	elseif which == "AutoDecline" then
-		SquadsSettings.AutoDecline = not SquadsSettings.AutoDecline
-		if SquadsSettings.AutoDecline then
-			SquadsSettings.AutoAccept = false
-		end
+-- A click moves to the next choice: Ask -> Accept -> Decline -> Ask
+function SquadsOnInviteRuleButton(args)
+	local tag = args.widget:GetTag()
+	if tag == "InviteFriends" then
+		SquadsSetOption("SquadsInviteFriends", SQUADS_INVITE_NEXT[SquadsCleanInviteRule(SquadsSettings.InviteFriends)])
+	elseif tag == "InviteOthers" then
+		SquadsSetOption("SquadsInviteOthers", SQUADS_INVITE_NEXT[SquadsCleanInviteRule(SquadsSettings.InviteOthers)])
 	end
-	SquadsSaveOption("SquadsAutoAccept", SquadsSettings.AutoAccept)
-	SquadsSaveOption("SquadsAutoDecline", SquadsSettings.AutoDecline)
-	SquadsUpdateAutoButtons()
-end
-
-function SquadsOnAutoButton(args)
-	SquadsSetAuto(args.widget:GetTag())
-end
-
-function SquadsOnAllowFriendsButton(args)
-	SquadsSettings.AllowFriends = not SquadsSettings.AllowFriends
-	SquadsSaveOption("SquadsAllowFriends", SquadsSettings.AllowFriends)
-	SquadsUpdateAutoButtons()
 end
 
 function SquadsTellUser(text)
@@ -3497,24 +3480,32 @@ end
 
 function OnSquadsInviteReceived(args)
 	log("[InfoBucket Squads] invite received from " .. tostring(args and args.leader)
-		.. " (Auto Accept " .. tostring(SquadsSettings.AutoAccept) .. ", Auto Decline " .. tostring(SquadsSettings.AutoDecline)
-		.. ", Allow friends " .. tostring(SquadsSettings.AllowFriends) .. ", Show squad " .. tostring(SquadsSettings.Show) .. ")")
+		.. " (Friends: " .. tostring(SquadsSettings.InviteFriends) .. ", Others: " .. tostring(SquadsSettings.InviteOthers)
+		.. ", Show squad " .. tostring(SquadsSettings.Show) .. ")")
 	if args == nil or args.leader == nil or not SquadsSettings.Show then
 		return
 	end
+	local friend = SquadsIsFriend(args.leader)
+	local rule, which
+	if friend == true then
+		rule = SquadsCleanInviteRule(SquadsSettings.InviteFriends)
+		which = "Friends"
+	else
+		-- not a friend, or the friends list can't be read: use the Others rule
+		rule = SquadsCleanInviteRule(SquadsSettings.InviteOthers)
+		which = "Others"
+	end
+	log("[InfoBucket Squads] invite from " .. tostring(args.leader) .. ": isFriend = " .. tostring(friend)
+		.. ", rule " .. which .. " = " .. rule)
 	local action = nil
-	if SquadsSettings.AutoAccept and not SquadsInSquadNow() then
-		action = "accept"
-	elseif SquadsSettings.AutoDecline then
-		-- never auto-decline a friend; if the friends list can't be read, play it safe
-		if not SquadsSettings.AllowFriends then
-			action = "decline"      -- decline everyone
+	if rule == "accept" then
+		if SquadsInSquadNow() then
+			log("[InfoBucket Squads] auto accept skipped: already in a squad")
 		else
-			local friend = SquadsIsFriend(args.leader)
-			if friend == false then
-				action = "decline"
-			end
+			action = "accept"
 		end
+	elseif rule == "decline" then
+		action = "decline"
 	end
 	if action == nil then
 		log("[InfoBucket Squads] invite left for the stock popup")
@@ -3778,9 +3769,14 @@ InterfaceOptions.AddCheckBox({ id = "SquadsHideStock", label = "Hide stock squad
 	-- Reset button (made from a tick box, because this client has no option buttons)
 	InterfaceOptions.AddCheckBox({id="ResetSquadsPos", label="Reset position and scale", default=false, subtab = {"Squads"}, tooltip = "Tick this box to put this frame back where it started, at 100% size. Click it again to untick it; every click resets."})
 InterfaceOptions.StopGroup({subtab = {"Squads"}})
-InterfaceOptions.AddCheckBox({ id = "SquadsAutoAccept", label = "Auto Accept squad invites (only while not in a squad)", default = false, subtab = {"Squads"}})
-InterfaceOptions.AddCheckBox({ id = "SquadsAutoDecline", label = "Auto Decline squad invites", default = false, subtab = {"Squads"}})
-InterfaceOptions.AddCheckBox({ id = "SquadsAllowFriends", label = "Allow friends' invites (Auto Decline never declines friends)", default = true, subtab = {"Squads"}})
+InterfaceOptions.AddChoiceMenu({ id = "SquadsInviteFriends", label = "Squad invites from friends", default = "ask", subtab = {"Squads"}})
+InterfaceOptions.AddChoiceEntry({ menuId = "SquadsInviteFriends", label = "Ask me (show the invite)", val = "ask" })
+InterfaceOptions.AddChoiceEntry({ menuId = "SquadsInviteFriends", label = "Accept automatically", val = "accept" })
+InterfaceOptions.AddChoiceEntry({ menuId = "SquadsInviteFriends", label = "Decline automatically", val = "decline" })
+InterfaceOptions.AddChoiceMenu({ id = "SquadsInviteOthers", label = "Squad invites from others", default = "ask", subtab = {"Squads"}})
+InterfaceOptions.AddChoiceEntry({ menuId = "SquadsInviteOthers", label = "Ask me (show the invite)", val = "ask" })
+InterfaceOptions.AddChoiceEntry({ menuId = "SquadsInviteOthers", label = "Accept automatically", val = "accept" })
+InterfaceOptions.AddChoiceEntry({ menuId = "SquadsInviteOthers", label = "Decline automatically", val = "decline" })
 InterfaceOptions.AddCheckBox({ id = "SquadsDebug", label = "Squads debug log (temporary)", default = false, subtab = {"Squads"}})
 InterfaceOptions.AddTextInput({ id = "SquadsMenuKey", label = "Squad Menu key (letter, number or F1-F12)", default = "P", maxlen = 3, whitespace = false, subtab = {"Squads"}})
 
@@ -3823,30 +3819,12 @@ OnMessageOption.SquadsHideStock = function(value)
 	SquadsSettings.HideStock = (value == true)
 	SquadsApplyStockFrame()
 end
-OnMessageOption.SquadsAutoAccept = function(value)
-	SquadsSettings.AutoAccept = (value == true)
-	if SquadsSettings.AutoAccept and SquadsSettings.AutoDecline then
-		SquadsSettings.AutoDecline = false
-		SquadsSaveOption("SquadsAutoDecline", false)
-	end
+OnMessageOption.SquadsInviteFriends = function(value)
+	SquadsSettings.InviteFriends = SquadsCleanInviteRule(value)
 	SquadsUpdateAutoButtons()
 end
--- if both were saved on somehow, keep Auto Accept and switch Auto Decline off
-function SquadsFixAutoConflict()
-	if SquadsSettings.AutoAccept and SquadsSettings.AutoDecline then
-		SquadsSettings.AutoDecline = false
-	end
-end
-OnMessageOption.SquadsAutoDecline = function(value)
-	SquadsSettings.AutoDecline = (value == true)
-	if SquadsSettings.AutoDecline and SquadsSettings.AutoAccept then
-		SquadsSettings.AutoAccept = false
-		SquadsSaveOption("SquadsAutoAccept", false)
-	end
-	SquadsUpdateAutoButtons()
-end
-OnMessageOption.SquadsAllowFriends = function(value)
-	SquadsSettings.AllowFriends = (value == true)
+OnMessageOption.SquadsInviteOthers = function(value)
+	SquadsSettings.InviteOthers = SquadsCleanInviteRule(value)
 	SquadsUpdateAutoButtons()
 end
 OnMessageOption.SquadsShowBackground = function(value)
@@ -3875,7 +3853,6 @@ end
 local SquadsOldLoaded = OnMessageOption.__LOADED
 OnMessageOption.__LOADED = function(value)
 	SquadsOldLoaded(value)
-	SquadsFixAutoConflict()
 	SquadsUpdateAutoButtons()
 	SquadsRefreshAll()
 end

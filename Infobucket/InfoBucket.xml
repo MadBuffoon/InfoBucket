@@ -852,32 +852,23 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 								</FocusBox>
 							</Group>
 						</Group>
-							<!-- Auto Accept / Auto Decline squad invites (below the list, both tabs) -->
-							<Group id="BtnAutoAccept" dimensions="left:10; width:150; top:424; height:26">
-								<StillArt id="BtnAutoAcceptBg" dimensions="dock:fill" style="texture:colors; region:white; tint:#3A3A3A; alpha:0.9; eatsmice:false"/>
-								<Text id="BtnAutoAcceptText" dimensions="dock:fill" class="SquadMenuButtonText"/>
-								<FocusBox tag="AutoAccept" dimensions="dock:fill">
-									<Events>
-										<OnMouseUp bind="SquadsOnAutoButton"/>
-									</Events>
-								</FocusBox>
-							</Group>
-							<Group id="BtnAutoDecline" dimensions="left:168; width:150; top:424; height:26">
-								<StillArt id="BtnAutoDeclineBg" dimensions="dock:fill" style="texture:colors; region:white; tint:#3A3A3A; alpha:0.9; eatsmice:false"/>
-								<Text id="BtnAutoDeclineText" dimensions="dock:fill" class="SquadMenuButtonText"/>
-								<FocusBox tag="AutoDecline" dimensions="dock:fill">
-									<Events>
-										<OnMouseUp bind="SquadsOnAutoButton"/>
-									</Events>
-								</FocusBox>
-							</Group>
-						<!-- Allow friends' invites: when On, Auto Decline never declines friends -->
-						<Group id="BtnAllowFriends" dimensions="left:326; width:170; top:424; height:26">
-							<StillArt id="BtnAllowFriendsBg" dimensions="dock:fill" style="texture:colors; region:white; tint:#3A3A3A; alpha:0.9; eatsmice:false"/>
-							<Text id="BtnAllowFriendsText" dimensions="dock:fill" class="SquadMenuButtonText"/>
-							<FocusBox tag="AllowFriends" dimensions="dock:fill">
+						<!-- Squad invite rule: click cycles Ask -> Accept -> Decline -->
+						<Group id="BtnInviteFriends" dimensions="left:10; width:238; top:424; height:26">
+							<StillArt id="BtnInviteFriendsBg" dimensions="dock:fill" style="texture:colors; region:white; tint:#3A3A3A; alpha:0.9; eatsmice:false"/>
+							<Text id="BtnInviteFriendsText" dimensions="dock:fill" class="SquadMenuButtonText"/>
+							<FocusBox tag="InviteFriends" dimensions="dock:fill">
 								<Events>
-									<OnMouseUp bind="SquadsOnAllowFriendsButton"/>
+									<OnMouseUp bind="SquadsOnInviteRuleButton"/>
+								</Events>
+							</FocusBox>
+						</Group>
+						<!-- Squad invite rule: click cycles Ask -> Accept -> Decline -->
+						<Group id="BtnInviteOthers" dimensions="left:258; width:238; top:424; height:26">
+							<StillArt id="BtnInviteOthersBg" dimensions="dock:fill" style="texture:colors; region:white; tint:#3A3A3A; alpha:0.9; eatsmice:false"/>
+							<Text id="BtnInviteOthersText" dimensions="dock:fill" class="SquadMenuButtonText"/>
+							<FocusBox tag="InviteOthers" dimensions="dock:fill">
+								<Events>
+									<OnMouseUp bind="SquadsOnInviteRuleButton"/>
 								</Events>
 							</FocusBox>
 						</Group>
