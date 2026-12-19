@@ -987,22 +987,33 @@ local IBCHAT_TAB_WIDTH = 74
 
 -- Channel groups shown in the tab menu. A tab shows a message if the
 -- message's channel belongs to a group that is ticked for that tab.
+-- The base game's per-tab channel list (ChatOptions.lua, c_ChannelOrder), same order.
+-- "say" is shown as "Local". Each channel can be ticked separately, like stock chat.
 local IBCHAT_GROUPS = {
-	{ key = "local",   label = "Local",      channels = { say = true } },
-	{ key = "yell",    label = "Yell",       channels = { yell = true } },
-	{ key = "zone",    label = "Zone",       channels = { zone = true } },
-	{ key = "squad",   label = "Squad",      channels = { squad = true } },
-	{ key = "team",    label = "Team",       channels = { team = true } },
-	{ key = "army",    label = "Army",       channels = { army = true } },
-	{ key = "whisper", label = "Whisper",    channels = { whisper = true, reply = true } },
-	{ key = "system",  label = "System",     channels = { system = true, notification = true, broadcast = true, radio = true, lobby = true, twitch = true } },
-	{ key = "loot",    label = "Loot & XP",  channels = { loot = true, loot_others = true, xp = true, award = true } },
-	{ key = "combat",  label = "Combat",     channels = { combat = true } },
+	{ key = "say",         label = "Local" },
+	{ key = "yell",        label = "Yell" },
+	{ key = "zone",        label = "Zone" },
+	{ key = "squad",       label = "Squad" },
+	{ key = "team",        label = "Team" },
+	{ key = "army",        label = "Army" },
+	{ key = "whisper",     label = "Whisper" },
+	{ key = "reply",       label = "Reply" },
+	{ key = "lobby",       label = "Lobby" },
+	{ key = "broadcast",   label = "Broadcast" },
+	{ key = "system",      label = "System" },
+	{ key = "radio",       label = "Radio" },
+	{ key = "award",       label = "Award" },
+	{ key = "xp",          label = "XP" },
+	{ key = "loot",        label = "Loot" },
+	{ key = "loot_others", label = "Loot (Others)" },
+	{ key = "combat",      label = "Combat" },
+	{ key = "twitch",      label = "Twitch" },
 }
 local IBCHAT_CHANNEL_GROUP = {}
-for _, g in ipairs(IBCHAT_GROUPS) do
-	for ch in pairs(g.channels) do IBCHAT_CHANNEL_GROUP[ch] = g.key end
-end
+for _, g in ipairs(IBCHAT_GROUPS) do IBCHAT_CHANNEL_GROUP[g.key] = g.key end
+IBCHAT_CHANNEL_GROUP.notification = "system"   -- notifications follow System
+local IBCHAT_MENU_W, IBCHAT_MENU_H = 336, 241
+local IBCHAT_SavedFormat = 3
 
 local IBCHAT_Tabs = {}        -- { name, groups = {key=true}, docked, unread }
 local IBCHAT_ActiveTab = 1    -- index into IBCHAT_Tabs of the tab shown in the main window
@@ -1030,7 +1041,7 @@ end
 -- ---------- saving / loading ----------
 local function IBCHAT_SaveTabs()
 	if not IBCHAT_Loaded then return end
-	local parts = { "active=" .. tostring(IBCHAT_ActiveTab) }
+	local parts = { "format=3", "active=" .. tostring(IBCHAT_ActiveTab) }
 	for _, tab in ipairs(IBCHAT_Tabs) do
 		local keys = {}
 		for _, g in ipairs(IBCHAT_GROUPS) do
@@ -1046,16 +1057,36 @@ local function IBCHAT_LoadTabs()
 	IBCHAT_Tabs = {}
 	IBCHAT_ActiveTab = 1
 	local saved = Component.GetSetting("IBChatTabs_v2")
+	IBCHAT_SavedFormat = 2
 	if type(saved) == "string" and saved ~= "" then
 		for line in string.gmatch(saved, "[^\n]+") do
 			local active = string.match(line, "^active=(%d+)$")
-			if active then
+			local fmt = string.match(line, "^format=(%d+)$")
+			if fmt then
+				IBCHAT_SavedFormat = tonumber(fmt) or 2
+			elseif active then
 				IBCHAT_ActiveTab = tonumber(active) or 1
 			else
 				local name, docked, keys = string.match(line, "^([^;]*);([01]);?(.*)$")
 				if name ~= nil and #IBCHAT_Tabs < IBCHAT_MAX_TABS then
 					local groups = {}
 					for k in string.gmatch(keys or "", "[^,]+") do groups[k] = true end
+					if IBCHAT_SavedFormat < 3 then
+						-- older saves used grouped channels
+						local old = groups
+						groups = {}
+						if old["local"] then groups.say = true end
+						for _, k in ipairs({ "yell", "zone", "squad", "team", "army", "combat" }) do
+							if old[k] then groups[k] = true end
+						end
+						if old.whisper then groups.whisper = true; groups.reply = true end
+						if old.system then
+							for _, k in ipairs({ "system", "broadcast", "radio", "lobby", "twitch" }) do groups[k] = true end
+						end
+						if old.loot then
+							for _, k in ipairs({ "loot", "loot_others", "xp", "award" }) do groups[k] = true end
+						end
+					end
 					table.insert(IBCHAT_Tabs, { name = name ~= "" and name or "Tab", groups = groups, docked = docked == "1", unread = false })
 				end
 			end
@@ -1333,11 +1364,11 @@ local function IBCHAT_OpenMenu(tabIndex)
 		if type(w) == "number" and w > 0 then sw = w end
 		if type(h) == "number" and h > 0 then sh = h end
 	end
-	if x + 170 > sw - 10 then x = sw - 10 - 170 end
-	if y + 278 > sh - 10 then y = sh - 10 - 278 end
+	if x + IBCHAT_MENU_W > sw - 10 then x = sw - 10 - IBCHAT_MENU_W end
+	if y + IBCHAT_MENU_H > sh - 10 then y = sh - 10 - IBCHAT_MENU_H end
 	if x < 0 then x = 0 end
 	if y < 0 then y = 0 end
-	IBCHAT_MENU:SetDims("left:" .. math.floor(x) .. "; top:" .. math.floor(y) .. "; width:170; height:278")
+	IBCHAT_MENU:SetDims(string.format("left:%d; top:%d; width:%d; height:%d", math.floor(x), math.floor(y), IBCHAT_MENU_W, IBCHAT_MENU_H))
 	IBCHAT_SetMenuLabels()
 	IBCHAT_CATCHER:Show(true)
 	IBCHAT_MENU:Show(true)
