@@ -4741,11 +4741,14 @@ function WF_HealthPct(M)
 	if (v ~= nil) then
 		local h = tonumber(v.Health);
 		local mx = tonumber(v.MaxHealth);
-		if (h ~= nil and mx ~= nil and mx > 0) then
+		local hp = tonumber(v.health_pct);
+		if (hp ~= nil and hp > 1) then hp = hp / 100; end
+		if (h ~= nil and mx ~= nil and mx > 0 and h > 0) then
 			pct = h / mx;
-		else
-			pct = tonumber(v.health_pct);
-			if (pct ~= nil and pct > 1) then pct = pct / 100; end
+		elseif (hp ~= nil and hp > 0) then
+			pct = hp;
+		elseif (h ~= nil and mx ~= nil and mx > 0) or hp ~= nil then
+			pct = 0;
 		end
 	end
 	if (pct == nil) then
@@ -4753,11 +4756,14 @@ function WF_HealthPct(M)
 		if (PLATE ~= nil and PLATE.vitals ~= nil) then
 			local h = tonumber(PLATE.vitals.Health);
 			local mx = tonumber(PLATE.vitals.MaxHealth);
-			if (h ~= nil and mx ~= nil and mx > 0) then
+			local hp = tonumber(PLATE.vitals.health_pct);
+			if (hp ~= nil and hp > 1) then hp = hp / 100; end
+			if (h ~= nil and mx ~= nil and mx > 0 and h > 0) then
 				pct = h / mx;
-			else
-				pct = tonumber(PLATE.vitals.health_pct);
-				if (pct ~= nil and pct > 1) then pct = pct / 100; end
+			elseif (hp ~= nil and hp > 0) then
+				pct = hp;
+			elseif (h ~= nil and mx ~= nil and mx > 0) or hp ~= nil then
+				pct = 0;
 			end
 		end
 	end
@@ -4770,8 +4776,18 @@ function WF_HealthPct(M)
 end
 
 function WF_DrawHealth(M)
-	local H = M.CIRCLE.HEALTH;
+	-- Use the inner "solid" ring widget: it is the ring that was visible in Both mode before.
+	-- The separate "health" widget never showed up in game, so it stays hidden.
+	local H = M.CIRCLE.SOLID;
+	if (H == nil) then H = M.CIRCLE.HEALTH; end
 	if (H == nil) then return end
+	if (M.CIRCLE.HEALTH ~= nil and M.CIRCLE.HEALTH ~= H) then
+		M.CIRCLE.HEALTH:Show(false);
+	end
+	if (M.HP_TEX ~= true and H.SetTexture ~= nil) then
+		H:SetTexture("dep_charge", "c100");
+		M.HP_TEX = true;
+	end
 	local pct = WF_HealthPct(M);
 	local frame = math.floor(pct * 100 + 0.5);
 	if (frame > 100) then frame = 100; end
@@ -4783,18 +4799,12 @@ function WF_DrawHealth(M)
 	else
 		color = "#FF3333";
 	end
+	if (frame < 1) then frame = 1; end   -- keep at least a sliver; never hide the inner ring
 	if (M.HP_FRAME ~= frame) then
-		if (frame >= 1) then
-			H:SetRegion("c" .. frame);
-		end
+		H:SetRegion("c" .. frame);
 		M.HP_FRAME = frame;
 	end
-	-- Keep visibility in sync every draw (the style code may have hidden it).
-	if (frame < 1) then
-		if (M.HP_SHOWN ~= false) then H:Show(false); M.HP_SHOWN = false; end
-	else
-		if (M.HP_SHOWN ~= true) then H:Show(true); M.HP_SHOWN = true; end
-	end
+	H:Show(true);
 	if (M.HP_COLOR ~= color) then
 		H:SetParam("tint", color);
 		M.HP_COLOR = color;
@@ -4830,11 +4840,18 @@ local function WF_DrawCircle(M, t)
 		end
 		if (C.SOLID ~= nil) then
 			C.SOLID:SetDims("center-x:50%; center-y:50%; width:100%; height:100%;");
-			-- Solid Ring mode: the solid ring. Both mode: the inner ring is Health instead.
-			C.SOLID:Show(style == "solid");
+			-- Solid Ring mode: the solid ring. Both mode: this same inner ring shows Health.
+			if (style == "both" and C.SOLID.SetTexture ~= nil) then
+				C.SOLID:SetTexture("dep_charge", "c100");
+				M.HP_TEX = true;
+			elseif (C.SOLID.SetTexture ~= nil) then
+				C.SOLID:SetTexture("dep_ring");
+				M.HP_TEX = false;
+			end
+			C.SOLID:Show(style == "solid" or style == "both");
 		end
 		if (C.HEALTH ~= nil) then
-			C.HEALTH:Show(style == "both");
+			C.HEALTH:Show(false);
 		end
 		M.HP_FRAME = nil;
 		M.HP_COLOR = nil;
@@ -4867,12 +4884,13 @@ local function WF_DrawCircle(M, t)
 		end
 		M.COLOR = color;
 	end
-	if (DEP_CircleStyle == "both" and C.HEALTH ~= nil) then
-		WF_DrawHealth(M);
-	end
 	if (not M.CIRCLE_SHOWN) then
 		C.GROUP:Show(true);
 		M.CIRCLE_SHOWN = true;
+	end
+	-- Draw health after the circle group is shown.
+	if (DEP_CircleStyle == "both") then
+		WF_DrawHealth(M);
 	end
 end
 
