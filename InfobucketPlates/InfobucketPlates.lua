@@ -4800,8 +4800,10 @@ local function WF_Update(tag, PLATE)
 		local pos = (t ~= nil) and "below" or "center";
 		if (M.BADGE_POS ~= pos) then
 			if (t ~= nil) then
-				-- own Restock Station: smaller "+" just below the timer circle
-				M.BADGE:SetDims("center-x:50%; center-y:50%+50; width:32; height:32;");
+				-- own Restock Station: smaller "+" above the timer circle.
+				-- Outer ring ~61 px (top ~30 px above centre) + ~5 px gap + 16 px half badge = ~51 px.
+				-- The timer circle itself is not moved; the frame reaches 100 px above its centre.
+				M.BADGE:SetDims("center-x:50%; center-y:50%-51; width:32; height:32;");
 			else
 				-- other players' Restock Station: "+" where the timer circle would be, same size
 				M.BADGE:SetDims("center-x:50%; center-y:50%; width:44; height:44;");
