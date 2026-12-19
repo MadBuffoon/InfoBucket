@@ -598,6 +598,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 							<FocusBox id="MenuRowHit1" tag="1" dimensions="left:0; right:100%-110; top:0; height:100%">
 								<Events>
 									<OnMouseUp bind="SquadsOnMenuRowClick"/>
+										<OnRightMouse bind="SquadsOnMenuRowRightClick"/>
 								</Events>
 							</FocusBox>
 							<Group id="MenuRowBtn1" dimensions="right:100%-10; width:92; center-y:50%; height:26" style="visible:false">
@@ -606,6 +607,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 								<FocusBox tag="1" dimensions="dock:fill">
 									<Events>
 										<OnMouseUp bind="SquadsOnInviteClick"/>
+										<OnRightMouse bind="SquadsOnMenuRowRightClick"/>
 										<OnMouseEnter bind="SquadsOnInviteEnter"/>
 										<OnMouseLeave bind="SquadsOnInviteLeave"/>
 									</Events>
@@ -624,6 +626,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 							<FocusBox id="MenuRowHit2" tag="2" dimensions="left:0; right:100%-110; top:0; height:100%">
 								<Events>
 									<OnMouseUp bind="SquadsOnMenuRowClick"/>
+										<OnRightMouse bind="SquadsOnMenuRowRightClick"/>
 								</Events>
 							</FocusBox>
 							<Group id="MenuRowBtn2" dimensions="right:100%-10; width:92; center-y:50%; height:26" style="visible:false">
@@ -632,6 +635,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 								<FocusBox tag="2" dimensions="dock:fill">
 									<Events>
 										<OnMouseUp bind="SquadsOnInviteClick"/>
+										<OnRightMouse bind="SquadsOnMenuRowRightClick"/>
 										<OnMouseEnter bind="SquadsOnInviteEnter"/>
 										<OnMouseLeave bind="SquadsOnInviteLeave"/>
 									</Events>
@@ -651,6 +655,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 							<FocusBox id="MenuRowHit3" tag="3" dimensions="left:0; right:100%-110; top:0; height:100%">
 								<Events>
 									<OnMouseUp bind="SquadsOnMenuRowClick"/>
+										<OnRightMouse bind="SquadsOnMenuRowRightClick"/>
 								</Events>
 							</FocusBox>
 							<Group id="MenuRowBtn3" dimensions="right:100%-10; width:92; center-y:50%; height:26" style="visible:false">
@@ -659,6 +664,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 								<FocusBox tag="3" dimensions="dock:fill">
 									<Events>
 										<OnMouseUp bind="SquadsOnInviteClick"/>
+										<OnRightMouse bind="SquadsOnMenuRowRightClick"/>
 										<OnMouseEnter bind="SquadsOnInviteEnter"/>
 										<OnMouseLeave bind="SquadsOnInviteLeave"/>
 									</Events>
@@ -677,6 +683,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 							<FocusBox id="MenuRowHit4" tag="4" dimensions="left:0; right:100%-110; top:0; height:100%">
 								<Events>
 									<OnMouseUp bind="SquadsOnMenuRowClick"/>
+										<OnRightMouse bind="SquadsOnMenuRowRightClick"/>
 								</Events>
 							</FocusBox>
 							<Group id="MenuRowBtn4" dimensions="right:100%-10; width:92; center-y:50%; height:26" style="visible:false">
@@ -685,6 +692,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 								<FocusBox tag="4" dimensions="dock:fill">
 									<Events>
 										<OnMouseUp bind="SquadsOnInviteClick"/>
+										<OnRightMouse bind="SquadsOnMenuRowRightClick"/>
 										<OnMouseEnter bind="SquadsOnInviteEnter"/>
 										<OnMouseLeave bind="SquadsOnInviteLeave"/>
 									</Events>
@@ -704,6 +712,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 							<FocusBox id="MenuRowHit5" tag="5" dimensions="left:0; right:100%-110; top:0; height:100%">
 								<Events>
 									<OnMouseUp bind="SquadsOnMenuRowClick"/>
+										<OnRightMouse bind="SquadsOnMenuRowRightClick"/>
 								</Events>
 							</FocusBox>
 							<Group id="MenuRowBtn5" dimensions="right:100%-10; width:92; center-y:50%; height:26" style="visible:false">
@@ -712,6 +721,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 								<FocusBox tag="5" dimensions="dock:fill">
 									<Events>
 										<OnMouseUp bind="SquadsOnInviteClick"/>
+										<OnRightMouse bind="SquadsOnMenuRowRightClick"/>
 										<OnMouseEnter bind="SquadsOnInviteEnter"/>
 										<OnMouseLeave bind="SquadsOnInviteLeave"/>
 									</Events>
@@ -730,6 +740,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 							<FocusBox id="MenuRowHit6" tag="6" dimensions="left:0; right:100%-110; top:0; height:100%">
 								<Events>
 									<OnMouseUp bind="SquadsOnMenuRowClick"/>
+										<OnRightMouse bind="SquadsOnMenuRowRightClick"/>
 								</Events>
 							</FocusBox>
 							<Group id="MenuRowBtn6" dimensions="right:100%-10; width:92; center-y:50%; height:26" style="visible:false">
@@ -738,6 +749,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 								<FocusBox tag="6" dimensions="dock:fill">
 									<Events>
 										<OnMouseUp bind="SquadsOnInviteClick"/>
+										<OnRightMouse bind="SquadsOnMenuRowRightClick"/>
 										<OnMouseEnter bind="SquadsOnInviteEnter"/>
 										<OnMouseLeave bind="SquadsOnInviteLeave"/>
 									</Events>
@@ -757,6 +769,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 							<FocusBox id="MenuRowHit7" tag="7" dimensions="left:0; right:100%-110; top:0; height:100%">
 								<Events>
 									<OnMouseUp bind="SquadsOnMenuRowClick"/>
+										<OnRightMouse bind="SquadsOnMenuRowRightClick"/>
 								</Events>
 							</FocusBox>
 							<Group id="MenuRowBtn7" dimensions="right:100%-10; width:92; center-y:50%; height:26" style="visible:false">
@@ -765,6 +778,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 								<FocusBox tag="7" dimensions="dock:fill">
 									<Events>
 										<OnMouseUp bind="SquadsOnInviteClick"/>
+										<OnRightMouse bind="SquadsOnMenuRowRightClick"/>
 										<OnMouseEnter bind="SquadsOnInviteEnter"/>
 										<OnMouseLeave bind="SquadsOnInviteLeave"/>
 									</Events>
@@ -783,6 +797,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 							<FocusBox id="MenuRowHit8" tag="8" dimensions="left:0; right:100%-110; top:0; height:100%">
 								<Events>
 									<OnMouseUp bind="SquadsOnMenuRowClick"/>
+										<OnRightMouse bind="SquadsOnMenuRowRightClick"/>
 								</Events>
 							</FocusBox>
 							<Group id="MenuRowBtn8" dimensions="right:100%-10; width:92; center-y:50%; height:26" style="visible:false">
@@ -791,6 +806,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 								<FocusBox tag="8" dimensions="dock:fill">
 									<Events>
 										<OnMouseUp bind="SquadsOnInviteClick"/>
+										<OnRightMouse bind="SquadsOnMenuRowRightClick"/>
 										<OnMouseEnter bind="SquadsOnInviteEnter"/>
 										<OnMouseLeave bind="SquadsOnInviteLeave"/>
 									</Events>
@@ -810,6 +826,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 							<FocusBox id="MenuRowHit9" tag="9" dimensions="left:0; right:100%-110; top:0; height:100%">
 								<Events>
 									<OnMouseUp bind="SquadsOnMenuRowClick"/>
+										<OnRightMouse bind="SquadsOnMenuRowRightClick"/>
 								</Events>
 							</FocusBox>
 							<Group id="MenuRowBtn9" dimensions="right:100%-10; width:92; center-y:50%; height:26" style="visible:false">
@@ -818,6 +835,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 								<FocusBox tag="9" dimensions="dock:fill">
 									<Events>
 										<OnMouseUp bind="SquadsOnInviteClick"/>
+										<OnRightMouse bind="SquadsOnMenuRowRightClick"/>
 										<OnMouseEnter bind="SquadsOnInviteEnter"/>
 										<OnMouseLeave bind="SquadsOnInviteLeave"/>
 									</Events>
@@ -836,6 +854,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 							<FocusBox id="MenuRowHit10" tag="10" dimensions="left:0; right:100%-110; top:0; height:100%">
 								<Events>
 									<OnMouseUp bind="SquadsOnMenuRowClick"/>
+										<OnRightMouse bind="SquadsOnMenuRowRightClick"/>
 								</Events>
 							</FocusBox>
 							<Group id="MenuRowBtn10" dimensions="right:100%-10; width:92; center-y:50%; height:26" style="visible:false">
@@ -844,6 +863,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 								<FocusBox tag="10" dimensions="dock:fill">
 									<Events>
 										<OnMouseUp bind="SquadsOnInviteClick"/>
+										<OnRightMouse bind="SquadsOnMenuRowRightClick"/>
 										<OnMouseEnter bind="SquadsOnInviteEnter"/>
 										<OnMouseLeave bind="SquadsOnInviteLeave"/>
 									</Events>
@@ -875,7 +895,8 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 									</Events>
 								</FocusBox>
 							</Group>
-							<Group id="BtnKick" dimensions="left:400; width:185; top:6; height:30">
+							<!-- Kick moved to the right-click menu on squad member rows -->
+							<Group id="BtnKick" dimensions="left:400; width:185; top:6; height:30" style="visible:false">
 								<StillArt id="BtnKickBg" dimensions="dock:fill" style="texture:colors; region:white; tint:#2D5F86; alpha:0.9; eatsmice:false"/>
 								<Text id="BtnKickText" dimensions="dock:fill" class="SquadMenuButtonText"/>
 								<FocusBox tag="Kick" dimensions="dock:fill">
@@ -918,6 +939,44 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 			</Children>
 			<OnClose bind="OnSquadsEscape"/>
 			<OnMessage bind="OnMessage"/>
+		</PanelFrame>
+		<!-- Right-click menu for player rows in the Squad window (Add Friend / Kick).
+		     Full-screen frame in front of the Squad window; clicking anywhere outside the menu closes it. -->
+		<PanelFrame name="SquadContextMenu" dimensions="dock:fill" visible="false" depth="-40" topmost="true">
+			<Children>
+				<FocusBox id="CtxCatcher" dimensions="dock:fill">
+					<Events>
+						<OnMouseUp bind="SquadsOnCtxOutside"/>
+						<OnRightMouse bind="SquadsOnCtxOutside"/>
+					</Events>
+				</FocusBox>
+				<Group id="CtxBox" dimensions="left:0; top:0; width:160; height:58; relative:screen">
+						<StillArt dimensions="dock:fill" style="texture:colors; region:white; tint:#9FB6C8; alpha:0.8; eatsmice:false"/>
+						<StillArt dimensions="left:1; right:100%-1; top:1; bottom:100%-1" style="texture:colors; region:white; tint:#1C1F22; alpha:0.97; eatsmice:false"/>
+					<Group id="CtxItem1" dimensions="left:3; right:100%-3; top:3; height:26">
+						<StillArt id="CtxItemBg1" dimensions="dock:fill" style="texture:colors; region:white; tint:#70A6D0; alpha:0; eatsmice:false"/>
+						<Text id="CtxItemText1" dimensions="left:10; right:100%-6; top:0; height:100%" style="font:Demi_10; halign:left; valign:center; drop-shadow:true; eatsmice:false"/>
+						<FocusBox id="CtxItemHit1" tag="1" dimensions="dock:fill">
+							<Events>
+								<OnMouseUp bind="SquadsOnCtxItemClick"/>
+								<OnMouseEnter bind="SquadsOnCtxItemEnter"/>
+								<OnMouseLeave bind="SquadsOnCtxItemLeave"/>
+							</Events>
+						</FocusBox>
+				</Group>
+				<Group id="CtxItem2" dimensions="left:3; right:100%-3; top:29; height:26">
+					<StillArt id="CtxItemBg2" dimensions="dock:fill" style="texture:colors; region:white; tint:#70A6D0; alpha:0; eatsmice:false"/>
+					<Text id="CtxItemText2" dimensions="left:10; right:100%-6; top:0; height:100%" style="font:Demi_10; halign:left; valign:center; drop-shadow:true; eatsmice:false"/>
+					<FocusBox id="CtxItemHit2" tag="2" dimensions="dock:fill">
+						<Events>
+							<OnMouseUp bind="SquadsOnCtxItemClick"/>
+							<OnMouseEnter bind="SquadsOnCtxItemEnter"/>
+							<OnMouseLeave bind="SquadsOnCtxItemLeave"/>
+						</Events>
+					</FocusBox>
+				</Group>
+				</Group>
+			</Children>
 		</PanelFrame>
 		<!-- Skill slots (from InfoActionBar): one frame per slot, each movable on its own -->
 		<PanelFrame name="ActionBarSlot1" dimensions="center-x:50%-160; bottom:100%-15; width:84; height:118" visible="false" depth="-6" nofocus="true" permanent="true"/>

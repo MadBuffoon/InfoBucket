@@ -3139,6 +3139,7 @@ function SquadsCloseMenu()
 	if not SquadsState.MenuOpen then
 		return
 	end
+	SquadsCtxHide()
 	SquadsState.MenuOpen = false
 	Component.GetFrame("SquadMenu"):Show(false)
 	Component.SetInputMode("default")      -- back to normal mouse look
@@ -3968,16 +3969,16 @@ function SquadsDrawSquadTab()
 		empty:SetText("You are not in a squad.\nOpen the Nearby tab to invite someone.")
 	end
 
-	-- Buttons. Kick only for the leader, and only with someone else selected.
+	-- Buttons. Kick is in the right-click menu on member rows now, so the Kick button stays hidden.
 	local leader = SquadsIAmLeader()
 	local selectedOther = (SquadsState.Selected ~= nil) and not SquadsSameName(SquadsState.Selected, SquadsState.MyName)
 	SquadsSetButton("Leave", "Leave Squad", true, SquadsInSquad())
 	SquadsSetButton("JoinLeader", "Join Leader", true, SquadsInSquad() and not leader)
-	SquadsSetButton("Kick", "Kick", leader, leader and selectedOther)
+	SquadsSetButton("Kick", "Kick", false, false)      -- moved to the right-click menu
 
 	local hint = Component.GetWidget("MenuHint")
 	if leader and SquadsInSquad() then
-		hint:SetText("You are the squad leader. Click a member to Kick them.")
+		hint:SetText("You are the squad leader. Right-click a member for Add Friend / Kick.")
 	elseif SquadsInSquad() then
 		hint:SetText("Join Leader takes you to your squad leader's instance (when the game allows it).")
 	else
@@ -4234,6 +4235,7 @@ end
 
 function SquadsOnTabClick(args)
 	local tag = args.widget:GetTag()
+	SquadsCtxHide()
 	if tag == "Squad" or tag == "Nearby" then
 		SquadsState.MenuTab = tag
 		if tag == "Nearby" then
@@ -4241,6 +4243,144 @@ function SquadsOnTabClick(args)
 		end
 		SquadsDrawMenu()
 	end
+end
+
+-- ##########################################################################
+-- Right-click menu on player rows in the Squad window (Squad and Nearby tabs)
+--   Add Friend  - sends a friend request (hidden for players already friends)
+--   Kick        - squad leader only, on another squad member (Squad tab)
+-- Never opens on your own row. Closes when you click anywhere else, right-click
+-- again, switch tabs, or close the Squad window (Esc also closes the window).
+-- ##########################################################################
+local SquadsCtx = { Open = false, Name = nil, Items = {} }
+local SQUADS_CTX_WIDTH = 160
+local SQUADS_CTX_ITEM = 26
+
+function SquadsCtxHide()
+	SquadsCtx.Open = false
+	SquadsCtx.Name = nil
+	SquadsCtx.Items = {}
+	local frame = Component.GetFrame("SquadContextMenu")
+	if frame ~= nil then
+		frame:Show(false)
+	end
+end
+
+-- Small message in the system chat
+local function SquadsCtxMessage(text)
+	Component.GenerateEvent("MY_CHAT_MESSAGE", { channel = "system", author = "", text = text })
+end
+
+-- Shows the menu at the mouse cursor with the given items
+local function SquadsCtxShow(name, items)
+	local count = #items
+	if count == 0 then
+		return
+	end
+	SquadsCtx.Name = name
+	SquadsCtx.Items = items
+	local height = 6 + count * SQUADS_CTX_ITEM
+	local x, y = 100, 100
+	if Component.GetCursorPos ~= nil then
+		local cx, cy = Component.GetCursorPos()
+		if tonumber(cx) ~= nil and tonumber(cy) ~= nil then
+			x, y = tonumber(cx), tonumber(cy)
+		end
+	end
+	-- keep the menu on the screen
+	if Component.GetScreenSize ~= nil then
+		local sw, sh = Component.GetScreenSize()
+		sw, sh = tonumber(sw), tonumber(sh)
+		if sw ~= nil and x + SQUADS_CTX_WIDTH > sw then
+			x = sw - SQUADS_CTX_WIDTH
+		end
+		if sh ~= nil and y + height > sh then
+			y = sh - height
+		end
+	end
+	x = math.max(0, math.floor(x))
+	y = math.max(0, math.floor(y))
+	Component.GetWidget("CtxBox"):SetDims("left:" .. x .. "; top:" .. y .. "; width:" .. SQUADS_CTX_WIDTH .. "; height:" .. height .. "; relative:screen")
+	for k = 1, 2 do
+		local item = items[k]
+		local group = Component.GetWidget("CtxItem" .. k)
+		group:Show(item ~= nil)
+		Component.GetWidget("CtxItemBg" .. k):SetParam("alpha", 0)
+		if item ~= nil then
+			local text = Component.GetWidget("CtxItemText" .. k)
+			text:SetText(item.label)
+			if item.enabled then
+				text:SetTextColor(COLORS.WHITE:toRGB())
+			else
+				text:SetTextColor(COLORS.GREY:toRGB())
+			end
+		end
+	end
+	SquadsCtx.Open = true
+	Component.GetFrame("SquadContextMenu"):Show(true)
+end
+
+-- Right-click on a player row (or on the Invite button of a Nearby row)
+function SquadsOnMenuRowRightClick(args)
+	local i = tonumber(args.widget:GetTag())
+	local row = i and SquadsState.MenuRows[i] or nil
+	if row == nil or row.name == nil then
+		return
+	end
+	if row.isMe == true or SquadsSameName(row.name, SquadsState.MyName) then
+		return      -- never on your own row
+	end
+	local items = {}
+	local friend = SquadsIsFriend(row.name)
+	if friend == true then
+		items[#items + 1] = { id = "already", label = "Already Friends", enabled = false }
+	else
+		items[#items + 1] = { id = "friend", label = "Add Friend", enabled = true }
+	end
+	if SquadsState.MenuTab == "Squad" and SquadsInSquad() and SquadsIAmLeader() then
+		items[#items + 1] = { id = "kick", label = "Kick", enabled = true }
+	end
+	SquadsCtxShow(row.name, items)
+end
+
+function SquadsOnCtxItemClick(args)
+	local k = tonumber(args.widget:GetTag())
+	local item = k and SquadsCtx.Items[k] or nil
+	local name = SquadsCtx.Name
+	if item == nil or not item.enabled or name == nil then
+		return
+	end
+	SquadsCtxHide()
+	if item.id == "friend" then
+		-- same call the stock Friends List uses to send a friend request
+		if Friends ~= nil and Friends.Add ~= nil then
+			Friends.Add(name)
+			SquadsCtxMessage("Friend request sent to " .. name .. ".")
+		end
+	elseif item.id == "kick" then
+		SquadsSquadAction("kick", name)
+	end
+	SquadsDrawMenu()
+end
+
+function SquadsOnCtxItemEnter(args)
+	local k = tonumber(args.widget:GetTag())
+	local item = k and SquadsCtx.Items[k] or nil
+	if item ~= nil and item.enabled then
+		Component.GetWidget("CtxItemBg" .. k):SetParam("alpha", 0.3)
+	end
+end
+
+function SquadsOnCtxItemLeave(args)
+	local k = tonumber(args.widget:GetTag())
+	if k ~= nil then
+		Component.GetWidget("CtxItemBg" .. k):SetParam("alpha", 0)
+	end
+end
+
+-- Click anywhere outside the menu closes it
+function SquadsOnCtxOutside(args)
+	SquadsCtxHide()
 end
 
 function SquadsOnMenuRowClick(args)
@@ -4374,9 +4514,6 @@ function SquadsOnMenuButton(args)
 		SquadsSquadAction("leave")
 	elseif name == "JoinLeader" then
 		SquadsSquadAction("joinleader")
-	elseif name == "Kick" and SquadsState.Selected ~= nil then
-		SquadsSquadAction("kick", SquadsState.Selected)
-		SquadsState.Selected = nil
 	end
 	SquadsDrawMenu()
 end
