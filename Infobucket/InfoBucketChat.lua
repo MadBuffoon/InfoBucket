@@ -257,7 +257,14 @@ local function IBCHAT_Measure(L)
 end
 
 -- Lay out all message lists again (main window and undocked windows).
+local IBCHAT_LayoutPending = false
 local function IBCHAT_Layout()
+	-- Moving / showing / hiding the message lines while our input is open can
+	-- take the keyboard away from the text box. Wait until typing ends.
+	if IBCHAT_Typing then
+		IBCHAT_LayoutPending = true
+		return
+	end
 	if IBCHAT_LayoutAllViews ~= nil then IBCHAT_LayoutAllViews() end
 end
 
@@ -494,6 +501,10 @@ function IBChat_CloseInput(fromEscape)
 	if IBCHAT_INPUT.HasFocus == nil or IBCHAT_INPUT:HasFocus() then IBCHAT_INPUT:ReleaseFocus() end
 	Component.SetTextInput(nil)
 	IBCHAT_INPUT:Show(false)   -- hide again so it cannot take focus by itself
+	if IBCHAT_LayoutPending then
+		IBCHAT_LayoutPending = false
+		IBCHAT_Layout()
+	end
 	-- always release InfoBucket's own cursor lock (same as stock LeaveChatMode)
 	Component.SetInputMode(nil)
 	-- the window stays clickable so the input bar and mouse wheel work
@@ -678,6 +689,15 @@ local function IBCHAT_ReleaseAfterStockToggle()
 	Component.SetInputMode(nil)
 end
 
+-- Called shortly after the input lost focus. Only if chat mode is still open
+-- and the text box really has no focus, take the keyboard back.
+function IBCHAT_RefocusAfterLost()
+	if not IBCHAT_Typing then return end
+	if IBCHAT_INPUT.HasFocus ~= nil and IBCHAT_INPUT:HasFocus() then return end
+	IBCHAT_Log("re-focus input after lost focus")
+	IBCHAT_TakeFocus()
+end
+
 function IBChat_OnGotFocus()
 	IBCHAT_Log("input got focus, typing=" .. tostring(IBCHAT_Typing))
 	-- The text box is hidden while idle. If it still gets focus then, it was
@@ -709,6 +729,9 @@ function IBChat_OnLostFocus()
 	if IBCHAT_Typing then
 		-- one quiet line, only when the input lost focus while typing
 		log("[IBChat] input lost focus while typing, input mode=" .. tostring(Component.GetInputMode()))
+		-- Chat mode is still open (scale corners showing): the player did not
+		-- close it, so give the text box the keyboard back on the next tick.
+		callback(IBCHAT_RefocusAfterLost, nil, 0.05)
 	end
 end
 
