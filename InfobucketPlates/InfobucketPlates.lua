@@ -1823,7 +1823,7 @@ function PLATE_Construct()
 	};
 	
 	-- one time initialization
-	PLATE.FRAME:SetBounds(-120, -80, 240, 160);
+	PLATE.FRAME:SetBounds(-120, -80, 240, 230);   -- taller so the Restock "+" badge and Both rings below the plate are not cut off
 	PLATE.FRAME:Show(false);
 	PLATE.FRAME:SetScene("world");
 	
