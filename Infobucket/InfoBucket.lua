@@ -6868,6 +6868,8 @@ do
 			if item.apply ~= nil then item.apply(message) end
 			sectionState[item.section] = toOnOff(message)
 			updateEditorBoxes(item)
+			-- Deployables: the HUD Editor box also stays hidden while "Show Deployables List" is off
+			if item.section == "DEP_Enabled" and DEP_UpdateListEditorBox ~= nil then DEP_UpdateListEditorBox() end
 			if togglesLoaded then
 				setOptionValue(item.general, sectionState[item.section])
 			end
@@ -6899,6 +6901,7 @@ do
 		for _, item in ipairs(SECTION_TOGGLES) do
 			if sectionState[item.section] == nil then sectionState[item.section] = true end
 			updateEditorBoxes(item)
+			if item.section == "DEP_Enabled" and DEP_UpdateListEditorBox ~= nil then DEP_UpdateListEditorBox() end
 			setOptionValue(item.general, sectionState[item.section])
 		end
 	end
@@ -7354,6 +7357,7 @@ end)
 -- ##########################################################################
 DEPLOYABLES = {
 	Enabled = true,
+	ShowList = true,  -- Show Deployables List (HUD list only; the 3D circles keep working when off)
 	ShowHealth = true,
 	ShowTimer = true,
 	ShowTimerBar = true,
@@ -7711,9 +7715,9 @@ local DEP_PREVIEW = {
 function IB_Deployables_Draw()
 	local frame = Component.GetFrame("DeployablesInfo")
 	if frame == nil then return end
-	local show = DEPLOYABLES.Enabled and DEPLOYABLES.HudShown
+	local show = DEPLOYABLES.Enabled and DEPLOYABLES.HudShown and DEPLOYABLES.ShowList ~= false
 	if UI.General ~= nil and UI.General.Enabled == false then show = false end
-	if not show and not DEPLOYABLES.Preview then
+	if not show and not (DEPLOYABLES.Preview and DEPLOYABLES.ShowList ~= false) then
 		frame:Show(false)
 		return
 	end
@@ -7956,6 +7960,7 @@ end
 -- ---------------------------------------------------------------- options
 
 InterfaceOptions.StartGroup({id = "DEP_Enabled", label = "Enable Deployables", checkbox = true, default = true, subtab = {"Deployables"}})
+InterfaceOptions.AddCheckBox({id = "DEP_ShowList", label = "Show Deployables List", default = true, subtab = {"Deployables"}, tooltip = "Shows the Deployables list on the HUD. When off, the list is hidden, but the timer and health circles above your deployables keep working."})
 InterfaceOptions.AddCheckBox({id = "DEP_ShowHealth", label = "Show Health Bar", default = true, subtab = {"Deployables"}})
 InterfaceOptions.AddCheckBox({id = "DEP_ShowTimer", label = "Show Timer", default = true, subtab = {"Deployables"}})
 InterfaceOptions.AddCheckBox({id = "DEP_ShowTimerBar", label = "Show Timer Bar", default = true, subtab = {"Deployables"}})
@@ -7979,9 +7984,21 @@ local function DEP_Bool(v, default)
 	return default
 end
 
+-- Hide the Deployables box in the HUD Editor while the list is hidden.
+function DEP_UpdateListEditorBox()
+	if InterfaceOptions.DisableFrameMobility == nil then return end
+	local frame = Component.GetFrame("DeployablesInfo")
+	if frame == nil then return end
+	InterfaceOptions.DisableFrameMobility(frame, DEPLOYABLES.Enabled == false or DEPLOYABLES.ShowList == false)
+end
+
 function IB_Deployables_HandleOption(id, val)
 	if id == "DEP_Enabled" then
 		DEPLOYABLES.Enabled = DEP_Bool(val, true)
+		DEP_UpdateListEditorBox()
+	elseif id == "DEP_ShowList" then
+		DEPLOYABLES.ShowList = DEP_Bool(val, true)
+		DEP_UpdateListEditorBox()
 	elseif id == "DEP_ShowHealth" then
 		DEPLOYABLES.ShowHealth = DEP_Bool(val, true)
 	elseif id == "DEP_ShowTimer" then
