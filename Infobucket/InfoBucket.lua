@@ -13,6 +13,7 @@ require "lib/lib_Callback2";
 require "lib/lib_math";
 require "lib/lib_PopupWindow";   -- Squads (1.4): the Squad Menu window
 require "lib/lib_MapMarker";    -- Thumper map markers
+require "./InfoBucketPlates";     -- Nameplates (folded in from the InfobucketPlates folder)
 require "lib/lib_UserKeybinds";  -- Squads (1.4): the Squad Menu key
 end
 
@@ -7279,7 +7280,7 @@ local function NP_Send(id)
 		return
 	end
 	local msg = id .. "|" .. NP_Encode(id, v)
-	Component.PostMessage("infobucketplates:_Liaison", "NP_OPT", msg)
+	IB_OnNameplateOption(msg)
 end
 
 -- Send every nameplate setting in ONE message: "SYNC|ID=type:value;ID=type:value;...".
@@ -7299,7 +7300,7 @@ local function NP_SendAll()
 	table.insert(parts, "DEP_CIRCLES=b:" .. tostring(DEPLOYABLES == nil or DEPLOYABLES.Circles ~= false))
 	table.insert(parts, "DEP_CIRCLE_STYLE=s:" .. tostring((DEPLOYABLES and DEPLOYABLES.CircleStyle) or "both"))
 	table.insert(parts, "DEP_HIDE_NAMES=b:" .. tostring(DEPLOYABLES == nil or DEPLOYABLES.HideNames ~= false))
-	Component.PostMessage("infobucketplates:_Liaison", "NP_OPT", "SYNC|" .. table.concat(parts, ";"))
+	IB_OnNameplateOption("SYNC|" .. table.concat(parts, ";"))
 end
 
 -- Grey out nameplate options that do nothing right now (same rules PlayerPlates used)
@@ -7342,12 +7343,13 @@ end
 
 -- InfobucketPlates asks for all settings (sent to our Liaison frame)
 require "lib/lib_Liaison"
-Liaison.BindMessage("NP_SYNC", function(data)
+-- (The nameplates code is in this component now and asks directly through IB_PushNameplateSettings.)
+function IB_PushNameplateSettings()
 	NP_SendAll()
 	if DEP_SendAllPlateTimers ~= nil then
 		DEP_SendAllPlateTimers()
 	end
-end)
+end
 
 -- ##########################################################################
 -- Deployables: your own deployables (turrets, stations, shields...) with
@@ -7821,7 +7823,7 @@ function DEP_SendPlateTimer(key, row)
 	local sig = tostring(created) .. "|" .. tostring(duration)
 	if DEPLOYABLES.SentTimers[key] ~= sig then
 		DEPLOYABLES.SentTimers[key] = sig
-		Component.PostMessage("infobucketplates:_Liaison", "DEP_TIMER", key .. "|" .. sig)
+		IBPlates_SetDeployableTimer(key, created, duration)
 	end
 end
 
@@ -7835,7 +7837,7 @@ function DEP_SendPlateTimers()
 		local row = DEPLOYABLES.List[key]
 		if row == nil or row.id == nil then
 			DEPLOYABLES.SentTimers[key] = nil
-			Component.PostMessage("infobucketplates:_Liaison", "DEP_CLEAR", key)
+			IBPlates_ClearDeployableTimer(key)
 		end
 	end
 end
@@ -8007,14 +8009,14 @@ function IB_Deployables_HandleOption(id, val)
 		DEPLOYABLES.ShowTimerBar = DEP_Bool(val, true)
 	elseif id == "DEP_Circles" then
 		DEPLOYABLES.Circles = DEP_Bool(val, true)
-		Component.PostMessage("infobucketplates:_Liaison", "NP_OPT", "DEP_CIRCLES|b|" .. tostring(DEPLOYABLES.Circles))
+		IB_OnNameplateOption("DEP_CIRCLES|b|" .. tostring(DEPLOYABLES.Circles))
 	elseif id == "DEP_CircleStyle" then
 		if val ~= "drain" and val ~= "solid" then val = "both" end
 		DEPLOYABLES.CircleStyle = val
-		Component.PostMessage("infobucketplates:_Liaison", "NP_OPT", "DEP_CIRCLE_STYLE|s|" .. val)
+		IB_OnNameplateOption("DEP_CIRCLE_STYLE|s|" .. val)
 	elseif id == "DEP_HideNames" then
 		DEPLOYABLES.HideNames = DEP_Bool(val, true)
-		Component.PostMessage("infobucketplates:_Liaison", "NP_OPT", "DEP_HIDE_NAMES|b|" .. tostring(DEPLOYABLES.HideNames))
+		IB_OnNameplateOption("DEP_HIDE_NAMES|b|" .. tostring(DEPLOYABLES.HideNames))
 	elseif id == "DEP_GrowDirection" then
 		DEPLOYABLES.GrowUp = (val == "up")
 	elseif id == "DEP_Width" then
@@ -8091,3 +8093,71 @@ OnMessageOption.__DISPLAY = function(message)
 	IB_Deployables_SetPreview(message == true)
 end
 
+
+-- ##########################################################################
+-- Nameplates events (nameplates code is in InfoBucketPlates.lua, same component)
+-- Events that both InfoBucket and the nameplates listen to are bound once in
+-- InfoBucket.xml to one of these dispatchers, which calls both handlers.
+-- Handlers are looked up by name when the event happens, so later wrappers
+-- (Thumper, Squads, Skill Slots, Deployables) are still used.
+-- ##########################################################################
+local function IBPlates_Call(fn, ...)
+	if fn ~= nil then
+		return fn(...)
+	end
+end
+
+function IBPlates_OnComponentLoad(...)
+	OnComponentLoad(...)
+	IBPlates_Call(PP_OnComponentLoad, ...)
+end
+
+function IBPlates_OnPlayerReady(...)
+	OnPlayerReady(...)
+	IBPlates_Call(PP_OnPlayerReady, ...)
+end
+
+function IBPlates_OnSpectatorMode(...)
+	ActionBarOnSpectatorMode(...)
+	IBPlates_Call(OnSpectatorMode, ...)
+end
+
+function IBPlates_OnSpectatePlayer(...)
+	ActionBarOnSpectatorMode(...)
+	IBPlates_Call(OnSpectatePlayer, ...)
+end
+
+function IBPlates_OnHudShow(...)
+	MyHudShow(...)
+	IBPlates_Call(OnHudShowEvent, ...)
+end
+
+function IBPlates_OnEnterZone(...)
+	OnSquadsEnterZone(...)
+	IBPlates_Call(OnEnterZone, ...)
+end
+
+function IBPlates_OnEntityAvailable(...)
+	OnThumperAvailable(...)
+	IBPlates_Call(OnEntityAvailable, ...)
+end
+
+function IBPlates_OnEntityLost(...)
+	OnThumperLost(...)
+	IBPlates_Call(OnEntityLost, ...)
+end
+
+function IBPlates_OnEntityFocus(...)
+	OnUIEntityFocus(...)
+	IBPlates_Call(OnEntityFocus, ...)
+end
+
+function IBPlates_OnEntityVitalsChanged(...)
+	OnEntityVitalsChanged(...)
+	IBPlates_Call(PP_OnEntityVitalsChanged, ...)
+end
+
+function IBPlates_OnCharacterInfoChanged(...)
+	SquadsOnEntityInfoChanged(...)
+	IBPlates_Call(OnEntityInfoChanged, ...)
+end

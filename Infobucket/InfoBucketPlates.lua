@@ -375,7 +375,7 @@ function OnOptionChange(id, val)
 				Component.GenerateEvent("MY_HIDE_ENTITY_PLATE", {entityId=PLATE.entityId, hide=io_Enabled and true or false});
 			end
 		end
-		SetOptionsAvailability();
+		PP_SetOptionsAvailability();
 
 	elseif id == "PLATE_STYLE" then
 		miscoptions.io_PlateStyle = val;
@@ -656,7 +656,7 @@ function OnOptionChange(id, val)
 		
 	elseif id == "HIDE_POWERUPS" then
 		lootoptions.io_HidePowerups = val;
-		SetOptionsAvailability();
+		PP_SetOptionsAvailability();
 		g_doUpdateVisibility = true;
 		
 	elseif id == "HIDE_SALVAGE" then
@@ -923,7 +923,7 @@ local function PP_EnableOption(id, enabled)
 	-- an error for an unknown id, so do nothing here.
 end
 
-function SetOptionsAvailability()
+function PP_SetOptionsAvailability()
 	PP_EnableOption("PLATE_STYLE", io_Enabled);
 	PP_EnableOption("PLATE_ALPHA", io_Enabled);
 	PP_EnableOption("SHADOW_ALPHA", io_Enabled);
@@ -973,9 +973,11 @@ end
 -- ------------------------------------------
 -- EVENT FUNCTIONS
 -- ------------------------------------------
-function OnComponentLoad()
+function PP_OnComponentLoad()
 	-- Settings come from InfoBucket now (no own options callback).
-	IB_RequestNameplateSync()
+	if (IB_PushNameplateSettings ~= nil) then
+		IB_PushNameplateSettings()
+	end
 	-- ARES-35 port: removed the Steam/PTS build check and the missing lib_PVPRank load.
 	-- ARES-35 is not the PTS client, so always use the normal (non-PTS) code paths.
 	miscoptions.g_onpts = false;
@@ -1025,9 +1027,9 @@ g_InPvP = Game.IsInPvP()
 end
 
 
-function OnPlayerReady()
-	if (not IB_GotSync) then
-		IB_RequestNameplateSync()
+function PP_OnPlayerReady()
+	if (not IB_GotSync and IB_PushNameplateSettings ~= nil) then
+		IB_PushNameplateSettings()
 	end
 	-- ARES-35 fix: do not depend only on the "__LOADED" option signal for showing names.
 	if (not g_Loaded) then
@@ -1264,7 +1266,7 @@ function OnSimulatedHit(args)
 	end
 end
 
-function OnEntityVitalsChanged(args)
+function PP_OnEntityVitalsChanged(args)
 	-- args = {entityId}
 	local PLATE = GetPlateFromArgs(args);
 	if (PLATE) then
@@ -4240,10 +4242,12 @@ IB_GotSync = false;   -- true once a batched settings message arrived
 -- Ask InfoBucket to send every nameplate setting. Log lines show the component
 -- name in lower case ("infobucket"), so only that spelling is used.
 function IB_RequestNameplateSync()
-	Component.PostMessage("infobucket:_Liaison", "NP_SYNC", "InfobucketPlates")
+	if (IB_PushNameplateSettings ~= nil) then
+		IB_PushNameplateSettings()
+	end
 end
 
-Liaison.BindMessage("NP_OPT", function(data) IB_OnNameplateOption(data) end)   -- looks up the current function, so the deployable timer circles can add to it
+-- Nameplate settings now come straight from InfoBucket.lua (same component), which calls IB_OnNameplateOption(data).   -- looks up the current function, so the deployable timer circles can add to it
 
 -- ##########################################################################
 -- Deployable timer circles
@@ -4429,17 +4433,18 @@ local function DEP_RefreshPlate(tag)
 	end
 end
 
-Liaison.BindMessage("DEP_TIMER", function(data)
-	if (type(data) ~= "string") then return end
-	local id, created, duration = string.match(data, "^([^|]+)|([^|]*)|([^|]*)$");
+-- Called directly by InfoBucket.lua (same component) when one of your deployables has a timer.
+function IBPlates_SetDeployableTimer(id, created, duration)
 	if (id == nil) then return end
+	id = tostring(id);
 	DEP_Timers[id] = { created = tonumber(created) or DEP_NowMs(), duration = tonumber(duration) or 0 };
 	DEP_Recount();
 	DEP_RefreshPlate(id);
 	DEP_StartCycle();
-end)
+end
 
-Liaison.BindMessage("DEP_CLEAR", function(data)
+-- Called directly by InfoBucket.lua when one of your deployables is gone.
+function IBPlates_ClearDeployableTimer(data)
 	if (data == nil) then return end
 	local id = tostring(data);
 	if (DEP_Timers[id] ~= nil) then
@@ -4447,7 +4452,7 @@ Liaison.BindMessage("DEP_CLEAR", function(data)
 		DEP_Recount();
 		DEP_RefreshPlate(id);
 	end
-end)
+end
 
 function DEP_SetCirclesOn(on)
 	on = (on == true or on == "true");
