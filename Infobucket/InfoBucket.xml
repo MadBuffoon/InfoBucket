@@ -1686,6 +1686,26 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 							</Events>
 						</FocusBox>
 					</Group>
+					<Group id="IBChatTabSlot7" dimensions="left:2; width:70; top:2; height:18" style="visible:false">
+						<StillArt id="IBChatTabBg7" dimensions="dock:fill" style="texture:colors; region:white; tint:#2D5F86; alpha:0.9; eatsmice:false"/>
+						<Text id="IBChatTabText7" dimensions="dock:fill" style="font:Demi_10; halign:center; valign:center; color:#FFFFFF; drop-shadow:true; eatsmice:false"/>
+						<FocusBox tag="7" dimensions="dock:fill">
+							<Events>
+								<OnMouseUp bind="IBChat_OnTabClick"/>
+								<OnRightMouse bind="IBChat_OnTabRightClick"/>
+							</Events>
+						</FocusBox>
+					</Group>
+					<Group id="IBChatTabSlot8" dimensions="left:2; width:70; top:2; height:18" style="visible:false">
+						<StillArt id="IBChatTabBg8" dimensions="dock:fill" style="texture:colors; region:white; tint:#2D5F86; alpha:0.9; eatsmice:false"/>
+						<Text id="IBChatTabText8" dimensions="dock:fill" style="font:Demi_10; halign:center; valign:center; color:#FFFFFF; drop-shadow:true; eatsmice:false"/>
+						<FocusBox tag="8" dimensions="dock:fill">
+							<Events>
+								<OnMouseUp bind="IBChat_OnTabClick"/>
+								<OnRightMouse bind="IBChat_OnTabRightClick"/>
+							</Events>
+						</FocusBox>
+					</Group>
 					<Group id="IBChatPlusGroup" dimensions="left:66; width:22; top:2; height:18">
 						<Text id="IBChatPlus" dimensions="dock:fill" style="font:Demi_12; halign:center; valign:center; color:#B8B8B8; eatsmice:false">+</Text>
 						<FocusBox dimensions="dock:fill">
@@ -2224,6 +2244,84 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 			<Children>
 				<Group id="IBChatStockHolder" dimensions="dock:fill"/>
 			</Children>
+		</PanelFrame>
+		<!-- Stage 3a: right-click menu for a player name in chat -->
+		<PanelFrame name="IBChatPlayerMenuFrame" dimensions="left:0; top:0; width:150; height:104" depth="-40" topmost="true" visible="false">
+			<Children>
+				<StillArt dimensions="dock:fill" style="texture:colors; region:black; tint:#0A0F14; alpha:0.97; eatsmice:false"/>
+				<StillArt dimensions="left:0; right:100%; top:0; height:20" style="texture:colors; region:white; tint:#2D5F86; alpha:0.95; eatsmice:false"/>
+				<Text id="IBChatPlayerMenuTitle" dimensions="left:8; right:100%-4; top:0; height:20" style="font:Demi_10; halign:left; valign:center; color:#FFFFFF; drop-shadow:true; eatsmice:false"/>
+				<Group id="IBChatPlayerMenuRow1" dimensions="left:2; right:100%-2; top:22; height:18">
+					<StillArt id="IBChatPlayerMenuBg1" dimensions="dock:fill" style="texture:colors; region:white; tint:#2D5F86; alpha:0; eatsmice:false"/>
+					<Text id="IBChatPlayerMenuText1" dimensions="left:8; right:100%-4; top:0; height:100%" style="font:Demi_10; halign:left; valign:center; color:#FFFFFF; drop-shadow:true; eatsmice:false">Whisper</Text>
+					<FocusBox tag="1" dimensions="dock:fill">
+						<Events>
+							<OnMouseUp bind="IBChat_OnPlayerMenuClick"/>
+							<OnMouseEnter bind="IBChat_OnPlayerMenuEnter"/>
+							<OnMouseLeave bind="IBChat_OnPlayerMenuLeave"/>
+						</Events>
+					</FocusBox>
+				</Group>
+				<Group id="IBChatPlayerMenuRow2" dimensions="left:2; right:100%-2; top:41; height:18">
+					<StillArt id="IBChatPlayerMenuBg2" dimensions="dock:fill" style="texture:colors; region:white; tint:#2D5F86; alpha:0; eatsmice:false"/>
+					<Text id="IBChatPlayerMenuText2" dimensions="left:8; right:100%-4; top:0; height:100%" style="font:Demi_10; halign:left; valign:center; color:#FFFFFF; drop-shadow:true; eatsmice:false">Invite</Text>
+					<FocusBox tag="2" dimensions="dock:fill">
+						<Events>
+							<OnMouseUp bind="IBChat_OnPlayerMenuClick"/>
+							<OnMouseEnter bind="IBChat_OnPlayerMenuEnter"/>
+							<OnMouseLeave bind="IBChat_OnPlayerMenuLeave"/>
+						</Events>
+					</FocusBox>
+				</Group>
+				<Group id="IBChatPlayerMenuRow3" dimensions="left:2; right:100%-2; top:60; height:18">
+					<StillArt id="IBChatPlayerMenuBg3" dimensions="dock:fill" style="texture:colors; region:white; tint:#2D5F86; alpha:0; eatsmice:false"/>
+					<Text id="IBChatPlayerMenuText3" dimensions="left:8; right:100%-4; top:0; height:100%" style="font:Demi_10; halign:left; valign:center; color:#FFFFFF; drop-shadow:true; eatsmice:false">Add Friend</Text>
+					<FocusBox tag="3" dimensions="dock:fill">
+						<Events>
+							<OnMouseUp bind="IBChat_OnPlayerMenuClick"/>
+							<OnMouseEnter bind="IBChat_OnPlayerMenuEnter"/>
+							<OnMouseLeave bind="IBChat_OnPlayerMenuLeave"/>
+						</Events>
+					</FocusBox>
+				</Group>
+				<Group id="IBChatPlayerMenuRow4" dimensions="left:2; right:100%-2; top:79; height:18">
+					<StillArt id="IBChatPlayerMenuBg4" dimensions="dock:fill" style="texture:colors; region:white; tint:#2D5F86; alpha:0; eatsmice:false"/>
+					<Text id="IBChatPlayerMenuText4" dimensions="left:8; right:100%-4; top:0; height:100%" style="font:Demi_10; halign:left; valign:center; color:#FFFFFF; drop-shadow:true; eatsmice:false">Copy Name</Text>
+					<FocusBox tag="4" dimensions="dock:fill">
+						<Events>
+							<OnMouseUp bind="IBChat_OnPlayerMenuClick"/>
+							<OnMouseEnter bind="IBChat_OnPlayerMenuEnter"/>
+							<OnMouseLeave bind="IBChat_OnPlayerMenuLeave"/>
+						</Events>
+					</FocusBox>
+				</Group>
+			</Children>
+			<OnEscape bind="IBChat_OnMenuOutside"/>
+		</PanelFrame>
+		<!-- Stage 3a: shows a player name selected, so it can be copied with Ctrl+C
+		     (ARES-35 has no Lua function that writes to the clipboard) -->
+		<PanelFrame name="IBChatCopyName" dimensions="center-x:50%; center-y:40%; width:260; height:96" depth="-40" topmost="true" visible="false">
+			<Children>
+				<StillArt dimensions="dock:fill" style="texture:colors; region:black; tint:#0A0F14; alpha:0.97; eatsmice:false"/>
+				<StillArt dimensions="left:0; right:100%; top:0; height:24" style="texture:colors; region:white; tint:#2D5F86; alpha:0.95; eatsmice:false"/>
+				<Text id="IBChatCopyNameTitle" dimensions="left:8; right:100%-8; top:0; height:24" style="font:Demi_11; halign:left; valign:center; color:#FFFFFF; drop-shadow:true; eatsmice:false">Copy Name: press Ctrl+C</Text>
+				<StillArt dimensions="left:8; right:100%-8; top:32; height:24" style="texture:colors; region:white; tint:#1C2A38; alpha:0.95; eatsmice:false"/>
+				<TextInput id="IBChatCopyNameInput" dimensions="left:12; right:100%-12; top:32; height:24" class="#TextInput" style="font:Demi_11; valign:center; wrap:false; color:#FFFFFF; texture:colors; region:transparent;">
+					<Events>
+						<OnSubmit bind="IBChat_OnCopyNameClose"/>
+					</Events>
+				</TextInput>
+				<Group dimensions="center-x:50%; width:100; top:64; height:24">
+					<StillArt dimensions="dock:fill" style="texture:colors; region:white; tint:#2D5F86; alpha:0.95; eatsmice:false"/>
+					<Text id="IBChatCopyNameCloseText" dimensions="dock:fill" style="font:Demi_11; halign:center; valign:center; color:#FFFFFF; drop-shadow:true; eatsmice:false">Close</Text>
+					<FocusBox dimensions="dock:fill">
+						<Events>
+							<OnMouseUp bind="IBChat_OnCopyNameClose"/>
+						</Events>
+					</FocusBox>
+				</Group>
+			</Children>
+			<OnEscape bind="IBChat_OnCopyNameClose"/>
 		</PanelFrame>
 	</Frames>
 

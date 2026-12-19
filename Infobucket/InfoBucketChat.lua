@@ -146,6 +146,7 @@ local IBCHAT_CloseRename          -- rename popup (Stage 2), defined later
 local IBCHAT_RenameIsOpen         -- returns true while the rename popup is open
 local IBCHAT_DragOnModeChanged    -- drag / resize (defined at the end)
 local IBCHAT_DragInit
+local IBCHAT_ClosePlayerMenu   -- Stage 3a, defined at the end
 -- Global mouse cursor state, from the game event ON_INPUT_MODE_CHANGED (args.mode).
 -- Component.GetInputMode() only tells whether THIS addon turned the cursor on
 -- (e.g. the Rename Tab box), not whether Alt or the base game chat did.
@@ -220,6 +221,7 @@ end
 local IBCHAT_LINE_XML = "<Group dimensions='left:0; right:100%; top:100%; height:16' style='clip-children:true'>" ..
 	"<Text name='text' dimensions='left:4; right:100%-4; top:0; height:400' " ..
 	"style='font:" .. IBCHAT_FONT .. "; halign:left; valign:top; wrap:true; clip:false; drop-shadow:true'/>" ..
+	"<FocusBox name='hit' dimensions='dock:fill'><Events><OnRightMouse bind='IBChat_OnLineRightClick'/></Events></FocusBox>" ..
 	"</Group>"
 
 -- Height of one text line, measured from the widget itself (falls back to 16).
@@ -263,6 +265,7 @@ function IBCHAT_IsSelf(author)
 	return string.lower(author) == string.lower(me)
 end
 
+IBCHAT_NextAuthor = nil   -- player name for the next line (set by IBChat_OnChatMessage)
 local function IBCHAT_AddLine(channel, text, color, itemColor, itemName, fromSelf)
 	if not IBCHAT_Loaded then return end
 	-- short timestamp
@@ -270,7 +273,7 @@ local function IBCHAT_AddLine(channel, text, color, itemColor, itemName, fromSel
 	if type(stamp) == "string" and stamp ~= "" then
 		text = "[" .. stamp .. "] " .. text
 	end
-	local rec = { channel = channel, text = text, color = color, itemColor = itemColor, itemName = itemName, fromSelf = fromSelf == true }
+	local rec = { channel = channel, text = text, color = color, itemColor = itemColor, itemName = itemName, fromSelf = fromSelf == true, author = IBCHAT_NextAuthor }
 	table.insert(IBCHAT_History, 1, rec)
 	while #IBCHAT_History > IBCHAT_MAX_LINES do table.remove(IBCHAT_History) end
 	if IBCHAT_RelayoutTimer ~= nil then IBCHAT_RelayoutTimer:Schedule(0.05) end
@@ -571,6 +574,8 @@ end
 
 function IBChat_OnEscape()
 	IBCHAT_Log("escape")
+	-- If the player menu or the copy-name box is open, Esc closes it.
+	if IBCHAT_ClosePlayerMenu ~= nil and IBCHAT_ClosePlayerMenu(true) then return end
 	-- If our rename popup is open, Esc cancels it.
 	if IBCHAT_RenameIsOpen ~= nil and IBCHAT_RenameIsOpen() then
 		IBCHAT_CloseRename()
@@ -770,7 +775,10 @@ function IBChat_OnChatMessage(args)
 	else
 		text = tag .. text
 	end
+	-- remember the player name so right-clicking the line can open the player menu
+	if author ~= "" and channel ~= "loot" and channel ~= "loot_others" then IBCHAT_NextAuthor = author end
 	IBCHAT_AddLine(channel, text, nil, nil, nil, IBCHAT_IsSelf(author))
+	IBCHAT_NextAuthor = nil
 end
 
 function IBChat_OnLootCollected(args)
@@ -1009,7 +1017,7 @@ end
 -- ##########################################################################
 -- Stage 2: tabs, tab menu, undocked windows
 -- ##########################################################################
-local IBCHAT_MAX_TABS = 6
+local IBCHAT_MAX_TABS = 8
 local IBCHAT_TAB_PAD = 16        -- left + right padding inside a tab
 local IBCHAT_TAB_MIN_W = 44
 local IBCHAT_TAB_GAP = 2
@@ -1197,6 +1205,9 @@ local function IBCHAT_ViewAddRecord(view, rec, isNew)
 	local L = {}
 	L.GROUP = Component.CreateWidget(IBCHAT_LINE_XML, view.LIST)
 	L.TEXT = L.GROUP:GetChild("text")
+	L.author = rec.author
+	local hit = L.GROUP:GetChild("hit")
+	if hit ~= nil and hit.SetTag ~= nil and rec.author ~= nil then hit:SetTag(rec.author) end
 	L.TEXT:SetTextColor(rec.color or IBCHAT_COLORS[rec.channel] or "#FFFFFF")
 	L.TEXT:SetText(rec.text)
 	if rec.itemColor ~= nil and rec.itemName ~= nil and rec.itemName ~= "" then
@@ -1421,10 +1432,12 @@ function IBChat_OnPlusClick()
 end
 
 -- ---------- tab menu ----------
+
 local function IBCHAT_CloseMenu()
 	IBCHAT_MenuTab = nil
 	if IBCHAT_MENU ~= nil then IBCHAT_MENU:Show(false) end
 	if IBCHAT_CATCHER ~= nil then IBCHAT_CATCHER:Show(false) end
+	if IBCHAT_ClosePlayerMenu ~= nil then IBCHAT_ClosePlayerMenu() end
 end
 
 local function IBCHAT_UpdateMenu()
@@ -2023,4 +2036,174 @@ end
 
 function IBChat_OnWedgeLeave(args)
 	IBCHAT_WedgeHover(args, false)
+end
+
+
+-- ##########################################################################
+-- Stage 3a: right-click a player name in chat
+-- ##########################################################################
+local IBCHAT_PMENU_W = 150
+local IBCHAT_PMENU_ROW_H = 19
+local IBCHAT_PMENU_HEAD_H = 22
+local IBCHAT_PlayerMenuName = nil
+local IBCHAT_PlayerMenuItems = {}   -- row number -> action
+local IBCHAT_CopyOpen = false
+
+-- Friends.GetList() returns { unique_name = ..., status_type = ... } entries
+-- (FriendsList.lua).
+local function IBCHAT_IsFriend(name)
+	if Friends == nil or Friends.GetList == nil or name == nil then return false end
+	local list = Friends.GetList()
+	if type(list) ~= "table" then return false end
+	local want = string.lower(name)
+	for i = 1, #list do
+		local e = list[i]
+		if type(e) == "table" and type(e.unique_name) == "string" and string.lower(e.unique_name) == want then
+			return true
+		end
+	end
+	return false
+end
+
+local function IBCHAT_PlayerMenuFrame()
+	return Component.GetFrame("IBChatPlayerMenuFrame")
+end
+
+local IBCHAT_CopyClose
+IBCHAT_ClosePlayerMenu = function (includeCopy)
+	local was = false
+	local f = IBCHAT_PlayerMenuFrame()
+	if IBCHAT_PlayerMenuName ~= nil then was = true end
+	IBCHAT_PlayerMenuName = nil
+	if f ~= nil then f:Show(false) end
+	if includeCopy and IBCHAT_CopyOpen then
+		IBCHAT_CopyClose()
+		was = true
+	end
+	return was
+end
+
+local function IBCHAT_SetLabel(id, text)
+	local w = Component.GetWidget(id)
+	if w ~= nil then
+		if text ~= nil then w:SetText(text) end
+		w:SetTextColor("#FFFFFF")
+	end
+end
+
+function IBChat_OnLineRightClick(args)
+	if type(args) ~= "table" or args.widget == nil then return end
+	local name = args.widget:GetTag()
+	if name == nil then return end
+	name = tostring(name)
+	if name == "" then return end
+	IBCHAT_CloseMenu()
+	IBCHAT_PlayerMenuName = name
+	local mine = IBCHAT_IsSelf(name)
+	-- which actions to show
+	local items = {}
+	if not mine then
+		table.insert(items, { "whisper", "Whisper" })
+		table.insert(items, { "invite", "Invite" })
+		if not IBCHAT_IsFriend(name) then table.insert(items, { "friend", "Add Friend" }) end
+	end
+	table.insert(items, { "copy", "Copy Name" })
+	IBCHAT_PlayerMenuItems = {}
+	for n = 1, 4 do
+		local row = Component.GetWidget("IBChatPlayerMenuRow" .. n)
+		local it = items[n]
+		if it ~= nil then
+			IBCHAT_PlayerMenuItems[n] = it[1]
+			IBCHAT_SetLabel("IBChatPlayerMenuText" .. n, it[2])
+		end
+		if row ~= nil then row:Show(it ~= nil) end
+		local bg = Component.GetWidget("IBChatPlayerMenuBg" .. n)
+		if bg ~= nil then bg:SetParam("alpha", 0) end
+	end
+	IBCHAT_SetLabel("IBChatPlayerMenuTitle", name)
+	local h = IBCHAT_PMENU_HEAD_H + #items * IBCHAT_PMENU_ROW_H + 2
+	local x, y = 100, 100
+	if Component.GetCursorPos ~= nil then
+		local cx, cy = Component.GetCursorPos()
+		if type(cx) == "number" then x, y = cx, cy end
+	end
+	local sw, sh = IBCHAT_ScreenSize()
+	if x + IBCHAT_PMENU_W > sw - 4 then x = sw - 4 - IBCHAT_PMENU_W end
+	if y + h > sh - 4 then y = sh - 4 - h end
+	if x < 0 then x = 0 end
+	if y < 0 then y = 0 end
+	local f = IBCHAT_PlayerMenuFrame()
+	if f == nil then return end
+	f:SetDims(string.format("left:%d; top:%d; width:%d; height:%d", math.floor(x), math.floor(y), IBCHAT_PMENU_W, h))
+	if IBCHAT_CATCHER ~= nil then IBCHAT_CATCHER:Show(true) end
+	f:Show(true)
+end
+
+local function IBCHAT_HoverRow(args, on)
+	if type(args) ~= "table" or args.widget == nil then return end
+	local n = tonumber(args.widget:GetTag())
+	local bg = n and Component.GetWidget("IBChatPlayerMenuBg" .. n)
+	if bg ~= nil then bg:SetParam("alpha", on and 0.6 or 0) end
+end
+
+function IBChat_OnPlayerMenuEnter(args) IBCHAT_HoverRow(args, true) end
+function IBChat_OnPlayerMenuLeave(args) IBCHAT_HoverRow(args, false) end
+
+-- Copy Name: ARES-35 has no Lua clipboard function, so show the name
+-- selected in a text box; Ctrl+C copies the selected text.
+IBCHAT_CopyClose = function ()
+	IBCHAT_CopyOpen = false
+	local f = Component.GetFrame("IBChatCopyName")
+	if f ~= nil then f:Show(false) end
+	local inp = Component.GetWidget("IBChatCopyNameInput")
+	if inp ~= nil and (inp.HasFocus == nil or inp:HasFocus()) then inp:ReleaseFocus() end
+	Component.SetTextInput(nil)
+	if IBCHAT_GlobalCursor then
+		Component.SetInputMode("cursor")
+	else
+		Component.SetInputMode("game")
+	end
+end
+
+function IBChat_OnCopyNameClose()
+	IBCHAT_CopyClose()
+end
+
+local function IBCHAT_OpenCopy(name)
+	local f = Component.GetFrame("IBChatCopyName")
+	local inp = Component.GetWidget("IBChatCopyNameInput")
+	if f == nil or inp == nil then return end
+	IBCHAT_CopyOpen = true
+	IBCHAT_SetLabel("IBChatCopyNameTitle", "Copy Name: press Ctrl+C")
+	IBCHAT_SetLabel("IBChatCopyNameCloseText", nil)
+	inp:SetText(name)
+	f:Show(true)
+	Component.SetInputMode("cursor")
+	Component.SetTextInput(inp)
+	inp:SetFocus()
+	if inp.SelectText ~= nil then inp:SelectText(0, string.len(name)) end
+end
+
+function IBChat_OnPlayerMenuClick(args)
+	local n = tonumber(args.widget:GetTag())
+	local action = n and IBCHAT_PlayerMenuItems[n]
+	local name = IBCHAT_PlayerMenuName
+	IBCHAT_CloseMenu()
+	if action == nil or name == nil then return end
+	if action == "whisper" then
+		-- same as the stock Friends list "Whisper": opens chat with "/tell name "
+		Component.GenerateEvent("MY_BEGIN_CHAT", { text = "/tell " .. name .. " " })
+	elseif action == "invite" then
+		if Squad ~= nil and Squad.Invite ~= nil then
+			Squad.Invite(name)
+			IBCHAT_System("Invited " .. name .. " to squad.")
+		end
+	elseif action == "friend" then
+		if Friends ~= nil and Friends.Add ~= nil then
+			Friends.Add(name)
+			IBCHAT_System("Sent friend request to " .. name .. ".")
+		end
+	elseif action == "copy" then
+		IBCHAT_OpenCopy(name)
+	end
 end
