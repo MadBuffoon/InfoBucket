@@ -265,10 +265,27 @@ end
 -- True if this chat author is our own character (case-insensitive).
 -- ON_CHAT_MESSAGE gives {channel, author, author_id, text}; there is no
 -- "is_self" flag, so we compare the author with our own name.
+-- Our own character name as a string. Player.GetInfo() can come back as a
+-- table ({ name = ... }) in some clients; comparing that with the author
+-- never matched, so our own messages marked other tabs as unread (gold).
+function IBCHAT_NameString(v)
+	if type(v) == "string" then return v end
+	if type(v) == "table" and type(v.name) == "string" then return v.name end
+	return nil
+end
+
+function IBCHAT_MyName()
+	local me = IBCHAT_NameString(IBCHAT_Name)
+	if (me == nil or me == "") and Player ~= nil and Player.GetInfo ~= nil then
+		me = IBCHAT_NameString(Player.GetInfo())
+		if me ~= nil then IBCHAT_Name = me end
+	end
+	return me
+end
+
 function IBCHAT_IsSelf(author)
 	if type(author) ~= "string" or author == "" then return false end
-	local me = IBCHAT_Name
-	if (me == nil or me == "") and Player ~= nil and Player.GetInfo ~= nil then me = Player.GetInfo() end
+	local me = IBCHAT_MyName()
 	if type(me) ~= "string" or me == "" then return false end
 	return string.lower(author) == string.lower(me)
 end
@@ -638,9 +655,12 @@ end
 
 local function IBCHAT_Send(text)
 	if IBCHAT_WhisperTo ~= nil then
-		Chat.SendWhisperText(IBCHAT_WhisperTo, text)
 		-- the game does not echo our own whispers, so show it ourselves
-		IBCHAT_AddLine("reply", "[To " .. IBCHAT_WhisperTo .. "] " .. text, IBCHAT_COLORS.reply)
+		-- (the Chat.SendWhisperText hook does it when installed)
+		if not IBCHAT_WhisperHooked then
+			IBCHAT_AddLine("reply", "[To " .. IBCHAT_WhisperTo .. "] " .. text, IBCHAT_COLORS.reply, nil, nil, true)
+		end
+		Chat.SendWhisperText(IBCHAT_WhisperTo, text)
 		IBCHAT_LogWhisper(IBCHAT_WhisperTo)
 	else
 		Chat.SendChannelText(IBCHAT_Channel or "zone", text)
@@ -753,8 +773,11 @@ end
 -- ------------------------------------------
 function IBChat_OnChatMessage(args)
 	if type(args) ~= "table" then return end
-	local channel = args.channel or "whisper"
-	channel = string.lower(channel)
+	-- no channel (nil or "") means a whisper, same as the Steam chat code
+	local channel = args.channel
+	if channel == nil or channel == "" then channel = "whisper" end
+	channel = string.lower(tostring(channel))
+	if channel == "tell" then channel = "whisper" end
 	if IBCHAT_COLORS[channel] == nil then return end
 	local author = args.author or ""
 	if channel == "whisper" and author ~= "" then
@@ -787,6 +810,25 @@ function IBChat_OnChatMessage(args)
 	if author ~= "" and channel ~= "loot" and channel ~= "loot_others" then IBCHAT_NextAuthor = author end
 	IBCHAT_AddLine(channel, text, nil, nil, nil, IBCHAT_IsSelf(author))
 	IBCHAT_NextAuthor = nil
+end
+
+-- Outgoing whispers: the game does not send them back as ON_CHAT_MESSAGE.
+-- Stock chat shows them itself (SendWhisperMessage -> PrepChatMessage "reply").
+-- Watch Chat.SendWhisperText so whispers sent from the base game chat input
+-- also show in InfoBucket Chat as "[To name] text".
+IBCHAT_LastOwnWhisper = nil
+function IBCHAT_HookWhisperSend()
+	if Chat == nil or Chat.SendWhisperText == nil or IBCHAT_WhisperHooked then return end
+	IBCHAT_WhisperHooked = true
+	local orig = Chat.SendWhisperText
+	Chat.SendWhisperText = function(player, text, ...)
+		local r = orig(player, text, ...)
+		if type(player) == "string" and type(text) == "string" and text ~= "" then
+			IBCHAT_AddLine("reply", "[To " .. player .. "] " .. text, IBCHAT_COLORS.reply, nil, nil, true)
+			IBCHAT_LogWhisper(player)
+		end
+		return r
+	end
 end
 
 function IBChat_OnLootCollected(args)
@@ -1048,7 +1090,8 @@ function IBChat_OnComponentLoad()
 end
 
 function IBChat_OnPlayerReady()
-	IBCHAT_Name = Player.GetInfo()
+	IBCHAT_Name = IBCHAT_NameString(Player.GetInfo()) or Player.GetInfo()
+	IBCHAT_HookWhisperSend()
 	local channels = Chat.GetChannelList()
 	if type(channels) == "table" then
 		for i = 1, #channels do
