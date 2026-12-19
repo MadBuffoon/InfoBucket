@@ -4225,4 +4225,224 @@ function IB_RequestNameplateSync()
 	Component.PostMessage("infobucket:_Liaison", "NP_SYNC", "InfobucketPlates")
 end
 
-Liaison.BindMessage("NP_OPT", IB_OnNameplateOption)
+Liaison.BindMessage("NP_OPT", function(data) IB_OnNameplateOption(data) end)   -- looks up the current function, so the deployable timer circles can add to it
+
+-- ##########################################################################
+-- Deployable timer circles
+-- InfoBucket tells us about YOUR deployables over Liaison, once when one appears
+-- or its timing changes, and once when it goes away:
+--   DEP_TIMER|<entityId>|<created ms>|<duration s>   (duration 0 = unknown, counts up)
+--   DEP_CLEAR|<entityId>
+-- We count the seconds ourselves on a 1 second timer, and only change the text
+-- and ring colour when they actually change. Plates are never rebuilt for this.
+-- Plates are keyed by tostring(entityId) (PLATE.tag), same as the ids we get here.
+-- ##########################################################################
+local DEP_Timers = {};        -- tag -> { created = ms, duration = seconds (0 = count up) }
+local DEP_CirclesOn = true;   -- "Show Nameplate Timer Circles" (InfoBucket > Deployables)
+local DEP_TimerCount = 0;
+local DEP_Cycle = nil;
+
+local function DEP_NowMs()
+	if (System ~= nil and System.GetClientTime ~= nil) then
+		return tonumber(System.GetClientTime()) or 0;
+	end
+	return 0;
+end
+
+local function DEP_FormatCircle(seconds, plus)
+	seconds = math.max(0, math.floor(seconds + 0.5));
+	if (plus) then
+		return string.format("+%d:%02d", math.floor(seconds / 60), seconds % 60);
+	end
+	if (seconds < 60) then
+		return tostring(seconds) .. "s";
+	end
+	return string.format("%d:%02d", math.floor(seconds / 60), seconds % 60);
+end
+
+-- Find the circle widgets on this plate (nil if the plate has no widgets yet)
+local function DEP_GetCircle(PLATE)
+	if (PLATE == nil or PLATE.GROUP == nil) then
+		return nil;
+	end
+	if (PLATE.DEP_CIRCLE == nil or PLATE.DEP_CIRCLE_GROUP ~= PLATE.GROUP) then
+		local g = PLATE.GROUP:GetChild("dep_timer");
+		if (g == nil) then
+			return nil;
+		end
+		PLATE.DEP_CIRCLE = { GROUP = g, RING = g:GetChild("ring"), TEXT = g:GetChild("text") };
+		PLATE.DEP_CIRCLE_GROUP = PLATE.GROUP;
+		PLATE.DEP_SHOWN = nil;
+		PLATE.DEP_TEXT = nil;
+		PLATE.DEP_COLOR = nil;
+	end
+	return PLATE.DEP_CIRCLE;
+end
+
+-- Show or update the circle on one plate. Returns true if the circle is shown.
+function DEP_UpdateCircle(PLATE)
+	local C = DEP_GetCircle(PLATE);
+	if (C == nil) then
+		return false;
+	end
+	local t = nil;
+	if (PLATE.tag ~= nil and DEP_CirclesOn) then
+		t = DEP_Timers[PLATE.tag];
+	end
+	if (t == nil) then
+		if (PLATE.DEP_SHOWN ~= false) then
+			C.GROUP:Show(false);
+			PLATE.DEP_SHOWN = false;
+		end
+		return false;
+	end
+	local elapsed = (DEP_NowMs() - t.created) / 1000;
+	local text, color;
+	if (t.duration ~= nil and t.duration > 0) then
+		local remaining = math.max(0, t.duration - elapsed);
+		local ratio = remaining / t.duration;
+		text = DEP_FormatCircle(remaining, false);
+		if (ratio > 0.35) then
+			color = "#33DD33";      -- green: more than 35% left
+		elseif (ratio >= 0.15) then
+			color = "#FFD633";      -- yellow: 15% to 35% left
+		else
+			color = "#FF3333";      -- red: less than 15% left
+		end
+	else
+		text = DEP_FormatCircle(elapsed, true);
+		color = "#80E0FF";          -- light cyan: counting up, no known length
+	end
+	if (PLATE.DEP_TEXT ~= text) then
+		C.TEXT:SetText(text);
+		PLATE.DEP_TEXT = text;
+	end
+	if (PLATE.DEP_COLOR ~= color) then
+		C.RING:SetParam("tint", color);
+		PLATE.DEP_COLOR = color;
+	end
+	if (PLATE.DEP_SHOWN ~= true) then
+		C.GROUP:Show(true);
+		PLATE.DEP_SHOWN = true;
+	end
+	return true;
+end
+
+local function DEP_UpdateAllCircles()
+	for _, PLATE in pairs(w_PLATES) do
+		local shown = DEP_UpdateCircle(PLATE);
+		if (shown and PLATE.DEP_FORCED) then
+			PLATE.FRAME:Show(true);
+		end
+	end
+end
+
+local function DEP_TickCircles()
+	DEP_UpdateAllCircles();
+	if (DEP_TimerCount > 0 and DEP_CirclesOn and DEP_Cycle ~= nil) then
+		DEP_Cycle:Schedule(1);
+	end
+end
+
+local function DEP_StartCycle()
+	if (DEP_TimerCount > 0 and DEP_CirclesOn) then
+		if (DEP_Cycle == nil) then
+			DEP_Cycle = Callback2.Create();
+			DEP_Cycle:Bind(DEP_TickCircles);
+		end
+		DEP_Cycle:Cancel();
+		DEP_Cycle:Schedule(1);
+	end
+end
+
+local function DEP_Recount()
+	local n = 0;
+	for _ in pairs(DEP_Timers) do
+		n = n + 1;
+	end
+	DEP_TimerCount = n;
+end
+
+local function DEP_RefreshPlate(tag)
+	local PLATE = w_PLATES[tag];
+	if (PLATE ~= nil) then
+		PLATE_UpdateVisibility(PLATE);
+	end
+end
+
+Liaison.BindMessage("DEP_TIMER", function(data)
+	if (type(data) ~= "string") then return end
+	local id, created, duration = string.match(data, "^([^|]+)|([^|]*)|(.*)$");
+	if (id == nil) then return end
+	DEP_Timers[id] = { created = tonumber(created) or DEP_NowMs(), duration = tonumber(duration) or 0 };
+	DEP_Recount();
+	DEP_RefreshPlate(id);
+	DEP_StartCycle();
+end)
+
+Liaison.BindMessage("DEP_CLEAR", function(data)
+	if (data == nil) then return end
+	local id = tostring(data);
+	if (DEP_Timers[id] ~= nil) then
+		DEP_Timers[id] = nil;
+		DEP_Recount();
+		DEP_RefreshPlate(id);
+	end
+end)
+
+function DEP_SetCirclesOn(on)
+	on = (on == true or on == "true");
+	if (on ~= DEP_CirclesOn) then
+		DEP_CirclesOn = on;
+		for _, PLATE in pairs(w_PLATES) do
+			PLATE_UpdateVisibility(PLATE);
+		end
+		DEP_StartCycle();
+	end
+end
+
+-- Settings: DEP_CIRCLES arrives on its own ("DEP_CIRCLES|b|true") or inside the batched SYNC.
+local DEP_OldOnNameplateOption = IB_OnNameplateOption;
+IB_OnNameplateOption = function(data)
+	if (type(data) == "string") then
+		if (string.sub(data, 1, 5) == "SYNC|") then
+			local v = string.match(data, "DEP_CIRCLES=b:([^;]*)");
+			if (v ~= nil) then
+				DEP_SetCirclesOn(v);
+			end
+		elseif (string.sub(data, 1, 12) == "DEP_CIRCLES|") then
+			local _, _, v = string.match(data, "^([^|]+)|([^|]*)|(.*)$");
+			DEP_SetCirclesOn(v);
+			return;
+		end
+	end
+	return DEP_OldOnNameplateOption(data);
+end
+
+-- After a plate's widgets are (re)built, put its circle back if it has a timer.
+local DEP_OldCreateElements = PLATE_CreateElements;
+PLATE_CreateElements = function(PLATE)
+	DEP_OldCreateElements(PLATE);
+	if (PLATE ~= nil) then
+		PLATE.DEP_CIRCLE = nil;
+		DEP_UpdateCircle(PLATE);
+	end
+end
+
+-- Own deployables with a timer circle stay visible even when their health bar is
+-- hidden (Hide Full Health Bars). The health bar itself still follows that setting.
+local DEP_OldUpdateVisibility = PLATE_UpdateVisibility;
+PLATE_UpdateVisibility = function(PLATE)
+	DEP_OldUpdateVisibility(PLATE);
+	if (PLATE == nil) then return end
+	local shown = DEP_UpdateCircle(PLATE);
+	if (shown and io_Enabled) then
+		PLATE.FRAME:Show(true);
+		if (PLATE.GROUP ~= nil) then
+			PLATE.GROUP:Show(true);
+		end
+		PLATE.DEP_FORCED = true;
+	elseif (PLATE.DEP_FORCED) then
+		PLATE.DEP_FORCED = nil;
+	end
+end

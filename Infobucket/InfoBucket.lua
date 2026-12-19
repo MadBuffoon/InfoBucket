@@ -7283,6 +7283,7 @@ local function NP_SendAll()
 			table.insert(parts, id .. "=" .. enc)
 		end
 	end
+	table.insert(parts, "DEP_CIRCLES=b:" .. tostring(DEPLOYABLES == nil or DEPLOYABLES.Circles ~= false))
 	Component.PostMessage("infobucketplates:_Liaison", "NP_OPT", "SYNC|" .. table.concat(parts, ";"))
 end
 
@@ -7328,6 +7329,9 @@ end
 require "lib/lib_Liaison"
 Liaison.BindMessage("NP_SYNC", function(data)
 	NP_SendAll()
+	if DEP_SendAllPlateTimers ~= nil then
+		DEP_SendAllPlateTimers()
+	end
 end)
 
 -- ##########################################################################
@@ -7354,6 +7358,8 @@ DEPLOYABLES = {
 	Preview = false,
 	HudShown = true,
 	Timer = nil,
+	Circles = true,   -- Show Nameplate Timer Circles (sent to InfobucketPlates)
+	SentTimers = {}, -- key -> "created|duration" last sent to InfobucketPlates
 }
 
 local DEP_MAX_ROWS = 12
@@ -7421,6 +7427,12 @@ local function DEP_FallbackDuration(name, typeName)
 		end
 	end
 	return nil
+end
+
+-- "Heavy Turret - Rank I" -> "Heavy Turret" (drop the rank at the end of the name)
+local function DEP_DisplayName(name)
+	if name == nil then return nil end
+	return (string.gsub(name, "%s*%-%s*[Rr]ank%s+[%w]+$", ""))
 end
 
 local function DEP_FormatTime(seconds, plus)
@@ -7642,12 +7654,12 @@ local function DEP_SetRow(i, top, name, timer, health, timeRatio)
 	local w = DEPLOYABLES.Width
 	local barW = w - 16
 	local nameW = Component.GetWidget("DepName" .. i)
-	-- name ends 12 px before the timer starts (timer box is 58 px, 8 px from the right edge)
-	nameW:SetDims("left:8; width:" .. (w - 16 - 58 - 12) .. "; top:" .. (top + 3) .. "; height:22")
+	-- name ends 12 px before the timer starts (timer box is 66 px, 8 px from the right edge)
+	nameW:SetDims("left:8; width:" .. (w - 16 - 66 - 12) .. "; top:" .. (top + 3) .. "; height:22")
 	nameW:SetText(name or "")
 	nameW:Show(true)
 	local timerW = Component.GetWidget("DepTimer" .. i)
-	timerW:SetDims("left:" .. (w - 8 - 58) .. "; width:58; top:" .. (top + 3) .. "; height:22")
+	timerW:SetDims("left:" .. (w - 8 - 66) .. "; width:66; top:" .. (top + 3) .. "; height:22")
 	timerW:SetText(timer or "")
 	timerW:Show(DEPLOYABLES.ShowTimer)
 
@@ -7697,7 +7709,7 @@ function IB_Deployables_Draw()
 		count = math.min(#DEP_PREVIEW, DEPLOYABLES.MaxRows)
 		for i = 1, count do
 			local p = DEP_PREVIEW[i]
-			DEP_SetRow(i, DEP_RowTop(i, count), p.name, p.timer, p.health, p.time)
+			DEP_SetRow(i, DEP_RowTop(i, count), DEP_DisplayName(p.name), p.timer, p.health, p.time)
 		end
 	else
 		local rows = {}
@@ -7715,7 +7727,7 @@ function IB_Deployables_Draw()
 			else
 				timer = DEP_FormatTime(row.elapsed or 0, true)
 			end
-			local name = row.name or "Deployable"
+			local name = DEP_DisplayName(row.name) or "Deployable"
 			if row.estimated then name = "~" .. name end
 			DEP_SetRow(i, DEP_RowTop(i, count), name, timer, row.health or 1, ratio)
 		end
@@ -7740,6 +7752,9 @@ local function DEP_Tick()
 		DEPLOYABLES.Timer:Schedule(0.25)
 	end
 	if not DEPLOYABLES.Ready or not DEPLOYABLES.Enabled then
+		if DEP_SendPlateTimers ~= nil then
+			DEP_SendPlateTimers()   -- tell the nameplates about deployables that went away
+		end
 		return
 	end
 	DEP_MatchCasts()
@@ -7765,7 +7780,51 @@ local function DEP_Tick()
 			DEPLOYABLES.List[key] = nil
 		end
 	end
+	DEP_SendPlateTimers()
 	IB_Deployables_Draw()
+end
+
+-- ---------------------------------------------------------------- nameplate timer circles
+-- InfobucketPlates draws a small timer circle on our own deployables' nameplates.
+-- We tell it once when a deployable appears or its timing changes, and once when it goes away:
+--   DEP_TIMER|<entityId>|<created ms>|<duration s>   (duration 0 = unknown, counts up)
+--   DEP_CLEAR|<entityId>
+-- InfobucketPlates counts the seconds itself, so nothing is sent every second.
+
+function DEP_SendPlateTimer(key, row)
+	local created = row.created or row.firstSeen or 0
+	local duration = row.duration or 0
+	-- live timers: send the moment it ends, so the circle matches the panel even if the clock differs
+	if row.liveExpiry ~= nil and row.duration ~= nil and duration > 0 then
+		created = row.liveExpiry - duration * 1000
+	end
+	created = math.floor(created)
+	duration = math.floor(duration * 10 + 0.5) / 10
+	local sig = tostring(created) .. "|" .. tostring(duration)
+	if DEPLOYABLES.SentTimers[key] ~= sig then
+		DEPLOYABLES.SentTimers[key] = sig
+		Component.PostMessage("infobucketplates:_Liaison", "DEP_TIMER", key .. "|" .. sig)
+	end
+end
+
+function DEP_SendPlateTimers()
+	for key, row in pairs(DEPLOYABLES.List) do
+		if row.id ~= nil then
+			DEP_SendPlateTimer(key, row)
+		end
+	end
+	for key in pairs(DEPLOYABLES.SentTimers) do
+		local row = DEPLOYABLES.List[key]
+		if row == nil or row.id == nil then
+			DEPLOYABLES.SentTimers[key] = nil
+			Component.PostMessage("infobucketplates:_Liaison", "DEP_CLEAR", key)
+		end
+	end
+end
+
+function DEP_SendAllPlateTimers()
+	DEPLOYABLES.SentTimers = {}
+	DEP_SendPlateTimers()
 end
 
 local function DEP_StartTimer()
@@ -7886,6 +7945,7 @@ InterfaceOptions.StartGroup({id = "DEP_Enabled", label = "Enable Deployables", c
 InterfaceOptions.AddCheckBox({id = "DEP_ShowHealth", label = "Show Health Bar", default = true, subtab = {"Deployables"}})
 InterfaceOptions.AddCheckBox({id = "DEP_ShowTimer", label = "Show Timer", default = true, subtab = {"Deployables"}})
 InterfaceOptions.AddCheckBox({id = "DEP_ShowTimerBar", label = "Show Timer Bar", default = true, subtab = {"Deployables"}})
+InterfaceOptions.AddCheckBox({id = "DEP_Circles", label = "Show Nameplate Timer Circles", default = true, subtab = {"Deployables"}, tooltip = "Show a small circle with the time left above your deployables' nameplates in the world."})
 InterfaceOptions.AddChoiceMenu({id = "DEP_GrowDirection", label = "Grow Direction", default = "down", subtab = {"Deployables"}})
 InterfaceOptions.AddChoiceEntry({menuId = "DEP_GrowDirection", val = "down", label = "Down", subtab = {"Deployables"}})
 InterfaceOptions.AddChoiceEntry({menuId = "DEP_GrowDirection", val = "up", label = "Up", subtab = {"Deployables"}})
@@ -7909,6 +7969,9 @@ function IB_Deployables_HandleOption(id, val)
 		DEPLOYABLES.ShowTimer = DEP_Bool(val, true)
 	elseif id == "DEP_ShowTimerBar" then
 		DEPLOYABLES.ShowTimerBar = DEP_Bool(val, true)
+	elseif id == "DEP_Circles" then
+		DEPLOYABLES.Circles = DEP_Bool(val, true)
+		Component.PostMessage("infobucketplates:_Liaison", "NP_OPT", "DEP_CIRCLES|b|" .. tostring(DEPLOYABLES.Circles))
 	elseif id == "DEP_GrowDirection" then
 		DEPLOYABLES.GrowUp = (val == "up")
 	elseif id == "DEP_Width" then

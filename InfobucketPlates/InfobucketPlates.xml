@@ -77,6 +77,9 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 		<Texture name="slimhp" src="./textures/slimhp.png" premultiplied="false" />
 		<Texture name="tenths" src="./textures/tenths.png" premultiplied="false" />
 		<Texture name="mentorapple" src="./textures/mentorapple.png" premultiplied="false" />
+		<!-- Deployable timer circles on nameplates -->
+		<Texture name="dep_circle" src="./textures/circle.png" premultiplied="false" />
+		<Texture name="dep_ring" src="./textures/chromeCircle.png" premultiplied="false" />
 		<Texture name="MapMarkerSimple" src="./textures/MapMarkerSimple.png" premultiplied="false">
 			<Region name="enemy" top="0" bottom="96" left="0" right="96"/>
 		</Texture>
@@ -162,6 +165,12 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 					<StillArt name="flash" dimensions="dock:fill" class="health_fill" style="texture:modern; tint:#FFFFFF; alpha:0"/>
 				</Group>
 			</Group>
+			<!-- Deployable timer circle: hidden unless this plate is one of your deployables with a timer -->
+			<Group name="dep_timer" dimensions="center-x:50%; bottom:100%+50; width:36; height:36" style="visible:false;">
+				<StillArt name="bg" dimensions="dock:fill" style="texture:dep_circle; tint:#000000; alpha:0.7;" />
+				<StillArt name="ring" dimensions="dock:fill" style="texture:dep_ring; tint:#33DD33;" />
+				<Text name="text" dimensions="dock:fill" style="font:UbuntuBold_9; halign:center; valign:center; color:#FFFFFF;" />
+			</Group>
 		</BluePrint>
 		
 		<BluePrint name="tenths" instantiable="true">
@@ -218,6 +227,12 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 					</Group>
 					<StillArt name="flash" dimensions="dock:fill" class="health_fill" style="texture:tenths; tint:#FFFFFF; alpha:0"/>
 				</Group>
+			</Group>
+			<!-- Deployable timer circle: hidden unless this plate is one of your deployables with a timer -->
+			<Group name="dep_timer" dimensions="center-x:50%; bottom:100%+50; width:36; height:36" style="visible:false;">
+				<StillArt name="bg" dimensions="dock:fill" style="texture:dep_circle; tint:#000000; alpha:0.7;" />
+				<StillArt name="ring" dimensions="dock:fill" style="texture:dep_ring; tint:#33DD33;" />
+				<Text name="text" dimensions="dock:fill" style="font:UbuntuBold_9; halign:center; valign:center; color:#FFFFFF;" />
 			</Group>
 		</BluePrint>
 
@@ -276,6 +291,12 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 					<StillArt name="flash" dimensions="dock:fill" class="health_fill" style="texture:beta; tint:#FFFFFF; alpha:0"/>
 				</Group>
 			</Group>
+			<!-- Deployable timer circle: hidden unless this plate is one of your deployables with a timer -->
+			<Group name="dep_timer" dimensions="center-x:50%; bottom:100%+50; width:36; height:36" style="visible:false;">
+				<StillArt name="bg" dimensions="dock:fill" style="texture:dep_circle; tint:#000000; alpha:0.7;" />
+				<StillArt name="ring" dimensions="dock:fill" style="texture:dep_ring; tint:#33DD33;" />
+				<Text name="text" dimensions="dock:fill" style="font:UbuntuBold_9; halign:center; valign:center; color:#FFFFFF;" />
+			</Group>
 		</BluePrint>
 		
 		<BluePrint name="slimhp" instantiable="true">
@@ -332,6 +353,12 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 					</Group>
 					<StillArt name="flash" dimensions="dock:fill" class="health_fill" style="texture:slimhp; tint:#FFFFFF; alpha:0"/>
 				</Group>
+			</Group>
+			<!-- Deployable timer circle: hidden unless this plate is one of your deployables with a timer -->
+			<Group name="dep_timer" dimensions="center-x:50%; bottom:100%+50; width:36; height:36" style="visible:false;">
+				<StillArt name="bg" dimensions="dock:fill" style="texture:dep_circle; tint:#000000; alpha:0.7;" />
+				<StillArt name="ring" dimensions="dock:fill" style="texture:dep_ring; tint:#33DD33;" />
+				<Text name="text" dimensions="dock:fill" style="font:UbuntuBold_9; halign:center; valign:center; color:#FFFFFF;" />
 			</Group>
 		</BluePrint>
 	</BluePrints>
