@@ -3342,6 +3342,187 @@ function SquadsSetButton(name, label, shown, enabled)
 	end
 end
 
+-- ##########################################################################
+-- Sorting by clicking the column headers (Squad and Nearby tabs)
+-- Each tab remembers its own sort. col = nil means the default order.
+-- Clicks on a column: 1st = first direction, 2nd = opposite, 3rd = default.
+-- ##########################################################################
+local SquadsSort = {
+	Squad = { col = nil, asc = true },
+	Nearby = { col = nil, asc = true },
+}
+-- first direction for each column: Health (Squad col 2) starts highest first
+local SQUADS_SORT_FIRST_ASC = {
+	Squad = { [1] = true, [2] = false, [3] = true },
+	Nearby = { [1] = true, [2] = true, [3] = true },
+}
+
+-- Stable insertion sort (does not use the global table library)
+local function SquadsSortList(list, before)
+	for i = 2, #list do
+		local item = list[i]
+		local j = i - 1
+		while j >= 1 and before(item, list[j]) do
+			list[j + 1] = list[j]
+			j = j - 1
+		end
+		list[j + 1] = item
+	end
+end
+
+local function SquadsLowerName(p)
+	return string.lower(tostring(p.name or ""))
+end
+
+local function SquadsNameBefore(a, b)
+	return SquadsLowerName(a) < SquadsLowerName(b)
+end
+
+-- Squad STATE column: Alive, Downed, Dead, then anything else
+local function SquadsStateRank(m)
+	if m.state == nil or m.state == "living" then
+		return 1
+	elseif m.state == "incapacitated" then
+		return 2
+	elseif m.state == "dead" or m.state == "ghost" then
+		return 3
+	end
+	return 4
+end
+
+local function SquadsHealthPct(m)
+	if m.pct ~= nil then
+		return m.pct
+	end
+	if m.health ~= nil and m.maxHealth ~= nil and m.maxHealth > 0 then
+		return m.health / m.maxHealth
+	end
+	return nil
+end
+
+-- Compares two values where nil means "unknown" (always at the bottom).
+-- Returns true / false if the order is decided, nil if they tie.
+local function SquadsCompareKnown(a, b, asc)
+	if a == nil and b == nil then
+		return nil
+	elseif a == nil then
+		return false
+	elseif b == nil then
+		return true
+	elseif a == b then
+		return nil
+	elseif asc then
+		return a < b
+	end
+	return a > b
+end
+
+function SquadsSortSquadMembers(list)
+	local s = SquadsSort.Squad
+	if s.col == nil then
+		return
+	end
+	SquadsSortList(list, function(a, b)
+		local r
+		if s.col == 1 then
+			if SquadsLowerName(a) ~= SquadsLowerName(b) then
+				r = SquadsLowerName(a) < SquadsLowerName(b)
+				if s.asc then return r end
+				return not r
+			end
+			return false
+		elseif s.col == 2 then
+			r = SquadsCompareKnown(SquadsHealthPct(a), SquadsHealthPct(b), s.asc)
+			if r ~= nil then return r end
+			r = SquadsCompareKnown(a.health, b.health, s.asc)
+			if r ~= nil then return r end
+		else
+			r = SquadsCompareKnown(SquadsStateRank(a), SquadsStateRank(b), s.asc)
+			if r ~= nil then return r end
+		end
+		return SquadsNameBefore(a, b)
+	end)
+end
+
+function SquadsSortNearbyPlayers(list)
+	local s = SquadsSort.Nearby
+	if s.col == nil then
+		return
+	end
+	SquadsSortList(list, function(a, b)
+		local r
+		if s.col == 1 then
+			if SquadsLowerName(a) ~= SquadsLowerName(b) then
+				r = SquadsLowerName(a) < SquadsLowerName(b)
+				if s.asc then return r end
+				return not r
+			end
+			return false
+		elseif s.col == 2 then
+			local fa = SquadsFrameName(a.battleframe)
+			local fb = SquadsFrameName(b.battleframe)
+			if fa == "" or fa == "-" then fa = nil else fa = string.lower(fa) end
+			if fb == "" or fb == "-" then fb = nil else fb = string.lower(fb) end
+			r = SquadsCompareKnown(fa, fb, s.asc)
+			if r ~= nil then return r end
+		else
+			-- distance: live players with a known distance; cached or unknown at the bottom
+			local da = (not a.stale) and a.distance or nil
+			local db = (not b.stale) and b.distance or nil
+			r = SquadsCompareKnown(da, db, s.asc)
+			if r ~= nil then return r end
+			if da == nil and db == nil then
+				-- both unknown: most recently seen first
+				local aa = a.seenAgo or 0
+				local ab = b.seenAgo or 0
+				if aa ~= ab then
+					return aa < ab
+				end
+			end
+		end
+		return SquadsNameBefore(a, b)
+	end)
+end
+
+-- Header text: arrow on the active column, brighter colour
+local SQUADS_HEAD_TEXT = {
+	Squad = { "NAME", "HEALTH", "STATE" },
+	Nearby = { "NAME", "FRAME", "DISTANCE" },
+}
+function SquadsUpdateHeaders(tab)
+	local s = SquadsSort[tab]
+	for i = 1, 3 do
+		local text = SQUADS_HEAD_TEXT[tab][i]
+		local w = Component.GetWidget("HeadCol" .. i)
+		if s.col == i then
+			w:SetText(text .. (s.asc and " ^" or " v"))
+			w:SetTextColor(COLORS.WHITE:toRGB())
+		else
+			w:SetText(text)
+			w:SetTextColor("#B8B8B8")
+		end
+	end
+end
+
+function SquadsOnHeaderClick(args)
+	local col = tonumber(args.widget:GetTag())
+	if col == nil then
+		return
+	end
+	local tab = (SquadsState.MenuTab == "Squad") and "Squad" or "Nearby"
+	local s = SquadsSort[tab]
+	if s.col ~= col then
+		s.col = col
+		s.asc = SQUADS_SORT_FIRST_ASC[tab][col]
+	elseif s.asc == SQUADS_SORT_FIRST_ASC[tab][col] then
+		s.asc = not s.asc
+	else
+		s.col = nil
+		s.asc = true
+	end
+	SquadsDrawMenu()
+end
+
 -- Draws the menu for the current tab
 function SquadsDrawMenu()
 	if SquadsWindow ~= nil then
@@ -3370,12 +3551,15 @@ end
 
 -- Squad tab: members with frame, name, leader star, health and state
 function SquadsDrawSquadTab()
-	Component.GetWidget("HeadCol1"):SetText("NAME")
-	Component.GetWidget("HeadCol2"):SetText("HEALTH")
-	Component.GetWidget("HeadCol3"):SetText("STATE")
+	SquadsUpdateHeaders("Squad")
 	local rows = {}
 	if SquadsInSquad() then
+		local members = {}
 		for _, m in ipairs(SquadsState.Members) do
+			members[#members + 1] = m
+		end
+		SquadsSortSquadMembers(members)
+		for _, m in ipairs(members) do
 			local row = {
 				name = m.name,
 				battleframe = m.battleframe,
@@ -3438,10 +3622,9 @@ end
 
 -- Nearby tab: players near you, nearest first, with Invite buttons
 function SquadsDrawNearbyTab()
-	Component.GetWidget("HeadCol1"):SetText("NAME")
-	Component.GetWidget("HeadCol2"):SetText("FRAME")
-	Component.GetWidget("HeadCol3"):SetText("DISTANCE")
+	SquadsUpdateHeaders("Nearby")
 	local players = SquadsGetNearbyPlayers()
+	SquadsSortNearbyPlayers(players)
 	local full = #SquadsState.Members >= (Squad.GetMaxSquadSize() or 5)
 	local rows = {}
 	for i = 1, math.min(#players, MENU_ROWS) do

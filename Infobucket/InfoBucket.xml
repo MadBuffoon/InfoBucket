@@ -558,6 +558,22 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 							<Text id="HeadCol3" dimensions="left:428; width:108; top:0; height:100%" class="SquadMenuHeaderText"/>
 							<StillArt dimensions="left:248; bottom:100%; width:5; height:33" style="texture:Symbols; region:column_header_divider; eatsmice:false"/>
 							<StillArt dimensions="left:420; bottom:100%; width:5; height:33" style="texture:Symbols; region:column_header_divider; eatsmice:false"/>
+							<!-- click a column header to sort (Squad and Nearby tabs) -->
+							<FocusBox tag="1" dimensions="left:0; width:248; top:0; height:100%" style="cursor:sys_hand">
+								<Events>
+									<OnMouseUp bind="SquadsOnHeaderClick"/>
+								</Events>
+							</FocusBox>
+							<FocusBox tag="2" dimensions="left:248; width:172; top:0; height:100%" style="cursor:sys_hand">
+								<Events>
+									<OnMouseUp bind="SquadsOnHeaderClick"/>
+								</Events>
+							</FocusBox>
+							<FocusBox tag="3" dimensions="left:420; right:100%; top:0; height:100%" style="cursor:sys_hand">
+								<Events>
+									<OnMouseUp bind="SquadsOnHeaderClick"/>
+								</Events>
+							</FocusBox>
 						</Group>
 						<!-- list rows -->
 						<!-- list row 1 -->
