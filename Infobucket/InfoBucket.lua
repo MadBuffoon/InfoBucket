@@ -2264,7 +2264,7 @@ local SquadsSettings = {
 }
 
 -- What is going on right now
-local SquadsState = {
+SquadsState = {   -- global on purpose: OnUIEntityFocus (earlier in the file) uses it through SquadsOnLookAt
 	HudShow = true,          -- false while the game hides the HUD
 	LayoutShown = false,     -- true while the interface options (layout mode) are open
 	BarWidth = {},           -- current width of each health bar fill (so rows can be moved)
@@ -2977,7 +2977,7 @@ end
 
 -- Remembers a player we could read, so they stay listed while the game
 -- stops giving their info (for example while they are not targeted).
-local function SquadsRemember(key, id, info)
+function SquadsRemember(key, id, info)   -- global on purpose: SquadsOnLookAt is defined earlier in the file
 	local k = SquadsState.Known[key]
 	if k == nil then
 		k = { id = id }
