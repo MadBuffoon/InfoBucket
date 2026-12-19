@@ -1152,6 +1152,9 @@ end
 
 
 function OnUIEntityFocus(args)
+	if TargetRefreshEnsure ~= nil then
+		TargetRefreshEnsure()   -- starts the 0.25 s target refresh once (safe now: System exists)
+	end
 	TargetMain(args)
 	SquadsOnLookAt(args)   -- Squads: looking at a player refreshes them in the Nearby list
 end
@@ -1677,7 +1680,10 @@ local function TargetRefreshStart()
 		TargetRefreshTimer:Schedule(0.25)
 	end
 end
-TargetRefreshStart()
+-- Do NOT start the timer here: while the addon file is loading, System does not
+-- exist yet, and Callback2 Schedule needs System.GetClientTime. Start it the first
+-- time you look at a target instead (see OnUIEntityFocus).
+TargetRefreshEnsure = TargetRefreshStart
 
 end -- end of options block
 
