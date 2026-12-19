@@ -179,7 +179,7 @@ end
 -- ------------------------------------------
 -- Message list
 -- ------------------------------------------
-local IBCHAT_LINE_XML = "<Group dimensions='left:0; right:100%; top:100%; height:16' style='clip-children:true'>" ..
+local IBCHAT_LINE_XML = "<Group dimensions='left:0; right:100%; top:100%; height:16' style='clip-children:false'>" ..
 	"<Text name='text' dimensions='left:4; right:100%-4; top:0; height:400' " ..
 	"style='font:" .. IBCHAT_FONT .. "; halign:left; valign:top; wrap:true; clip:false; drop-shadow:true'/>" ..
 	"</Group>"
@@ -204,7 +204,7 @@ local function IBCHAT_Measure(L)
 	end
 	L.lines = math.max(n, math.ceil(h / lh - 0.05))
 	L.lh = lh
-	return h + 2   -- 2 px breathing room under each message
+	return h + 6   -- extra room under each message (line spacing, drop shadow)
 end
 
 -- Lay out all lines from the bottom up, taking wrapped lines into account.
@@ -212,7 +212,7 @@ local function IBCHAT_Layout()
 	local bounds = IBCHAT_LIST:GetBounds()
 	local listH = bounds.height
 	if listH == nil or listH <= 0 then listH = 160 end
-	local y = listH - 2                     -- pixels from the top of the list, starts near the bottom
+	local y = listH - 4                     -- pixels from the top of the list, starts near the bottom
 	local skipPx = 0
 	for i = 1, #IBCHAT_Lines do
 		local L = IBCHAT_Lines[i]
