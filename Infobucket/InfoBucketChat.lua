@@ -1671,13 +1671,10 @@ IBCHAT_CloseRename = function()
 	IBCHAT_RENAME:Show(false)
 	if IBCHAT_RENAME_INPUT.HasFocus == nil or IBCHAT_RENAME_INPUT:HasFocus() then IBCHAT_RENAME_INPUT:ReleaseFocus() end
 	Component.SetTextInput(nil)
-	-- Do not send the player back to game mode if the cursor was already
-	-- showing (e.g. chat open): that hid the corner resize triangles.
-	if IBCHAT_RenameWasCursor then
-		Component.SetInputMode("cursor")
-	else
-		Component.SetInputMode("game")
-	end
+	-- Always release InfoBucket's own cursor lock (same as stock chat
+	-- LeaveChatMode). Calling SetInputMode("cursor") here locked the mouse on
+	-- after the box closed. nil lets Alt / the game decide the cursor again.
+	Component.SetInputMode(nil)
 	if IBCHAT_UpdateWedges ~= nil then IBCHAT_UpdateWedges() end
 	IBCHAT_ShowWaitingMessages()   -- show messages that arrived while the box was open
 	-- Enter / Esc that closed the rename box can also fire begin-chat:
@@ -2228,13 +2225,10 @@ IBCHAT_CopyClose = function ()
 	local inp = Component.GetWidget("IBChatCopyNameInput")
 	if inp ~= nil and (inp.HasFocus == nil or inp:HasFocus()) then inp:ReleaseFocus() end
 	Component.SetTextInput(nil)
-	-- go back to the cursor state from before the box opened (opening it
-	-- turned the cursor on, so the current state is always "cursor")
-	if IBCHAT_CopyWasCursor then
-		Component.SetInputMode("cursor")
-	else
-		Component.SetInputMode("game")
-	end
+	-- Always release InfoBucket's own cursor lock (same as stock chat
+	-- LeaveChatMode). Going back to "cursor" because Alt was held locked the
+	-- mouse on after the box closed.
+	Component.SetInputMode(nil)
 	IBCHAT_ShowWaitingMessages()   -- show messages that arrived while the box was open
 end
 
