@@ -6587,3 +6587,89 @@ OnMessageOption.__DISPLAY = function(message)
 		TargetHidePreview()
 	end
 end
+-- ##########################################################################
+-- Health, Ammo and Energy examples while the HUD Editor (Interface options) is open
+-- ##########################################################################
+local HudPreviewShown = false
+
+local function ShowHealthPreview()
+	if not (UI.General.Enabled and UI.Health.Enabled) then return end
+	local ratio = 1200 / 1600
+	UI.Health.HP:SetText(ShortNumber(1200))
+	UI.Health.HP:SetTextColor(HealthTextColor(ratio):toRGB())
+	UI.Health.HPmax:SetText(ShortNumber(1600))
+	UI.Health.HPmax:SetTextColor(COLORS.STOCK_BLUE)
+	UI.Health.Frame:ParamTo("alpha", 1, 0.01, 0)
+end
+
+local function ShowAmmoPreview()
+	if not (UI.General.Enabled and UI.Ammo.Enabled) then return end
+	local clipRatio = 24 / 30
+	local ammoRatio = 90 / 150
+	UI.Ammo.Clip:SetText(ShortNumber(24))
+	UI.Ammo.Clip:SetTextColor(AmmoTextColor(clipRatio, COLORS.WHITE):toRGB())
+	UI.Ammo.Ammo:SetText(ShortNumber(90))
+	UI.Ammo.Ammo:SetTextColor(AmmoTextColor(ammoRatio, COLORS.STOCK_BLUE):toRGB())
+	UI.Ammo.ClipBar:MaskMoveTo("bottom:_; height:" .. math.floor(clipRatio * 76) .. "%", 0, 0, "ease-in")
+	UI.Ammo.ClipBar:ParamTo("tint", AmmoTextColor(clipRatio, COLORS.WHITE):toRGB(), 0.01, 0)
+	UI.Ammo.AmmoBar:MaskMoveTo("bottom:_; height:" .. math.floor(ammoRatio * 76) .. "%", 0, 0, "ease-in")
+	UI.Ammo.AmmoBar:ParamTo("tint", AmmoTextColor(ammoRatio, COLORS.STOCK_BLUE):toRGB(), 0.01, 0)
+	UI.Ammo.Frame:ParamTo("alpha", 1, 0.01, 0)
+end
+
+local function ShowEnergyPreview()
+	if not (UI.General.Enabled and UI.Energy.Enabled) then return end
+	UI.Energy.Text:SetText("65%")
+	UI.Energy.Text:SetTextColor(COLORS.WHITE)
+	UI.Energy.Frame:ParamTo("alpha", 1, 0.01, 0)
+end
+
+local function ShowHudPreviews()
+	HudPreviewShown = true
+	ShowHealthPreview()
+	ShowAmmoPreview()
+	ShowEnergyPreview()
+end
+
+local function HideHudPreviews()
+	if not HudPreviewShown then return end
+	HudPreviewShown = false
+	-- back to the real values (auto-hide when full is applied again)
+	OnHealthChange()
+	OnWeaponChange()
+	OnEnergyChange()
+end
+
+-- live updates while the HUD Editor is open must not replace the examples
+local HudPreviewOldHealth = OnHealthChange
+OnHealthChange = function(args)
+	HudPreviewOldHealth(args)
+	if HudPreviewShown then ShowHealthPreview() end
+end
+local HudPreviewOldWeaponState = OnWeaponStateChange
+OnWeaponStateChange = function(args)
+	HudPreviewOldWeaponState(args)
+	if HudPreviewShown then ShowAmmoPreview() end
+end
+local HudPreviewOldWeapon = OnWeaponChange
+OnWeaponChange = function(...)
+	HudPreviewOldWeapon(...)
+	if HudPreviewShown then ShowAmmoPreview() end
+end
+local HudPreviewOldEnergy = OnEnergyChange
+OnEnergyChange = function(args)
+	HudPreviewOldEnergy(args)
+	if HudPreviewShown then ShowEnergyPreview() end
+end
+
+local HudPreviewOldDisplay = OnMessageOption.__DISPLAY
+OnMessageOption.__DISPLAY = function(message)
+	if HudPreviewOldDisplay ~= nil then
+		HudPreviewOldDisplay(message)
+	end
+	if message == true then
+		ShowHudPreviews()
+	else
+		HideHudPreviews()
+	end
+end
