@@ -366,7 +366,8 @@ InterfaceOptions.AddCheckBox({id="TargetFriendlyNPC", label="Show friendly NPCs"
 InterfaceOptions.AddCheckBox({id="TargetFriendlyMissionGiver", label="Show friendly mission givers", default=true, subtab = {"Target"}})
 InterfaceOptions.AddCheckBox({id="TargetOther", label="Show other targets", default=true, subtab = {"Target"}})
 	-- Reset button (made from a tick box, because this client has no option buttons)
-	InterfaceOptions.AddCheckBox({id="ResetTargetPos", label="Reset position and scale", default=false, subtab = {"Target"}, tooltip = "Tick this box to put this frame back where it started, at 100% size. Click it again to untick it; every click resets."})
+	InterfaceOptions.AddCheckBox({id="TargetDebug", label="Debug mode (write target info to console.log)", default=false, subtab = {"Target"}, tooltip = "When on, every new target writes all the info the game gives about it to console.log, marked [IB-TARGET-DEBUG]."})
+InterfaceOptions.AddCheckBox({id="ResetTargetPos", label="Reset position and scale", default=false, subtab = {"Target"}, tooltip = "Tick this box to put this frame back where it started, at 100% size. Click it again to untick it; every click resets."})
 InterfaceOptions.StopGroup({subtab = {"Target"}})
 --## General
 -- Thumper Monitor (1.3)
@@ -1116,6 +1117,7 @@ function CancelTargetHold()
 	end
 end
 
+local TargetDebugLastId = nil   -- declared early so HideTargetFrame can clear it
 function HideTargetFrame()
 	CancelTargetHold()
 	LastTargetName = ""
@@ -1134,6 +1136,7 @@ function HideTargetFrame()
 	end
 	TargetFrameShown = false
 	TentityId = nil
+	TargetDebugLastId = nil   -- aiming at the same target again logs it again
 end
 
 -- Called when the hold time is over.
@@ -1202,6 +1205,104 @@ function OnEntityVitalsChanged(args)
 	end
 end
 
+
+-- ##########################################################################
+-- Target debug mode: dumps everything the game gives about a target to console.log
+-- ##########################################################################
+local TargetDebugOn = false
+
+local function TargetDebugValue(v)
+	if type(v) == "string" then
+		return "\"" .. v .. "\""
+	end
+	return tostring(v)
+end
+
+-- Adds "key = value" lines for a table, following nested tables up to 3 levels deep
+local function TargetDebugDumpTable(lines, label, value, depth)
+	if type(value) ~= "table" then
+		lines[#lines + 1] = label .. " = " .. TargetDebugValue(value) .. " (" .. type(value) .. ")"
+		return
+	end
+	local count = 0
+	for k, v in pairs(value) do
+		count = count + 1
+		local name = label .. "." .. tostring(k)
+		if type(v) == "table" and depth < 3 then
+			TargetDebugDumpTable(lines, name, v, depth + 1)
+		else
+			lines[#lines + 1] = name .. " = " .. TargetDebugValue(v) .. " (" .. type(v) .. ")"
+		end
+	end
+	if count == 0 then
+		lines[#lines + 1] = label .. " = {} (empty table)"
+	end
+end
+
+local function TargetDebugCall(fn, id)
+	if fn == nil then
+		return "missing"
+	end
+	return fn(id)
+end
+
+local function TargetDebugLog(id, target, category, colour, filtered)
+	if not TargetDebugOn or id == nil then
+		return
+	end
+	local key = tostring(id)
+	if TargetDebugLastId == key then
+		return   -- already dumped this target
+	end
+	TargetDebugLastId = key
+	local lines = {}
+	lines[#lines + 1] = "===== target ====="
+	lines[#lines + 1] = "entityId = " .. key .. " (" .. type(id) .. ")"
+	if Game ~= nil then
+		if Game.GetTargetInfo ~= nil then
+			TargetDebugDumpTable(lines, "GetTargetInfo", Game.GetTargetInfo(id), 1)
+		else
+			lines[#lines + 1] = "GetTargetInfo: not available"
+		end
+		if Game.GetTargetVitals ~= nil then
+			TargetDebugDumpTable(lines, "GetTargetVitals", Game.GetTargetVitals(id), 1)
+		else
+			lines[#lines + 1] = "GetTargetVitals: not available"
+		end
+		if Game.GetTargetStatus ~= nil then
+			TargetDebugDumpTable(lines, "GetTargetStatus", Game.GetTargetStatus(id), 1)
+		else
+			lines[#lines + 1] = "GetTargetStatus: not available"
+		end
+		if Game.GetTargetBounds ~= nil then
+			TargetDebugDumpTable(lines, "GetTargetBounds", Game.GetTargetBounds(id), 1)
+		else
+			lines[#lines + 1] = "GetTargetBounds: not available"
+		end
+		if Game.GetTargetRespawnTime ~= nil then
+			TargetDebugDumpTable(lines, "GetTargetRespawnTime", Game.GetTargetRespawnTime(id), 1)
+		else
+			lines[#lines + 1] = "GetTargetRespawnTime: not available"
+		end
+	end
+	lines[#lines + 1] = "InfoBucket decision: category = " .. tostring(category)
+		.. ", hostile = " .. tostring(target and target.hostile)
+		.. ", colour = " .. tostring(colour)
+		.. ", filtered out = " .. tostring(filtered == true)
+	lines[#lines + 1] = "===== end target ====="
+	for i = 1, #lines do
+		log("[IB-TARGET-DEBUG] " .. lines[i])
+	end
+end
+
+OnMessageOption.TargetDebug = function(value)
+	TargetDebugOn = (value == true)
+	TargetDebugLastId = nil
+	if TargetDebugOn then
+		log("[IB-TARGET-DEBUG] debug mode on")
+	end
+end
+
 local TargetKnownColour = nil     -- last name colour we worked out
 local TargetKnownColourId = nil   -- ...and the target id it belongs to
 
@@ -1239,47 +1340,67 @@ function TargetMain(args)
 	local filtered = false
 	local colourKnown = true
 	local nameColour = nil
+	local category = nil
+	local chosenColour = nil
 	if (target.damageable == true and target.hostile == true) then --Hostile Damageable Target
 		UI.Target.Name:SetTextColor(COLORS.HOSTILE)
 		TargetKnownColour = COLORS.HOSTILE
+		category = "hostile damageable"
+		chosenColour = "HOSTILE"
 		TargetKnownColourId = Temp_TentityId
 		filtered = (TargetHostile == false)
 	elseif (target.damageable == false and target.hostile == true) then --Hostile Non-Damageable Target
 		UI.Target.Name:SetTextColor(COLORS.NONHOSTILE)
 		TargetKnownColour = COLORS.NONHOSTILE
+		category = "hostile not damageable"
+		chosenColour = "NONHOSTILE"
 		TargetKnownColourId = Temp_TentityId
 		filtered = (TargetNonHostile == false)
 	elseif (target.hostile == true and target.missionGiver == true) then --Hostile MissionGiver
 		UI.Target.Name:SetTextColor(COLORS.HMISSIONGIVER)
 		TargetKnownColour = COLORS.HMISSIONGIVER
+		category = "hostile mission giver"
+		chosenColour = "HMISSIONGIVER"
 		TargetKnownColourId = Temp_TentityId
 		filtered = (UI.Target.TargetMissionGiver == false)
 	elseif (target.hostile == false and target.squad_member == true) then --Squad Member
 		UI.Target.Name:SetTextColor(COLORS.SQUADMEMBER)
 		TargetKnownColour = COLORS.SQUADMEMBER
+		category = "squad member"
+		chosenColour = "SQUADMEMBER"
 		TargetKnownColourId = Temp_TentityId
 		filtered = (TargetSquad == false)
 	elseif (target.hostile == false and target.squad_leader == true) then --Squad Leader
 		UI.Target.Name:SetTextColor(COLORS.SQUADLEADER)
 		TargetKnownColour = COLORS.SQUADLEADER
+		category = "squad leader"
+		chosenColour = "SQUADLEADER"
 		TargetKnownColourId = Temp_TentityId
 		filtered = (TargetSquad == false)
 	elseif (target.hostile == false and target.squad_member == false and target.squad_leader == false and target.isNpc == false) then --Friendly Non-Squad Member/Leader Non-NPC
 		UI.Target.Name:SetTextColor(COLORS.PLAYER)
 		TargetKnownColour = COLORS.PLAYER
+		category = "other player"
+		chosenColour = "PLAYER"
 		TargetKnownColourId = Temp_TentityId
 		filtered = (TargetPLAYER == false)
 	elseif (target.hostile == false and target.isNpc == true) then --Friendly NPC
 		UI.Target.Name:SetTextColor(COLORS.NPC)
 		TargetKnownColour = COLORS.NPC
+		category = "friendly NPC"
+		chosenColour = "NPC"
 		TargetKnownColourId = Temp_TentityId
 		filtered = (TargetFriendlyNPC == false)
 	elseif (target.hostile == false and target.missionGiver == true) then --Friendly MissionGiver
 		UI.Target.Name:SetTextColor(COLORS.FMISSIONGIVER)
 		TargetKnownColour = COLORS.FMISSIONGIVER
+		category = "friendly mission giver"
+		chosenColour = "FMISSIONGIVER"
 		TargetKnownColourId = Temp_TentityId
 		filtered = (TargetFriendlyMissionGiver == false)
 	else --Everything Else Not Included Above
+		category = "other"
+		chosenColour = "WHITE"
 		nameColour = COLORS.WHITE
 		filtered = (TargetOther == false)
 		-- If the game left out the hostility / type info for a moment, this is not a
@@ -1298,6 +1419,10 @@ function TargetMain(args)
 		end
 		UI.Target.Name:SetTextColor(nameColour)
 	end
+	if not colourKnown and chosenColour == "WHITE" and nameColour ~= nil and nameColour ~= COLORS.WHITE then
+		chosenColour = "WHITE (kept earlier colour: info incomplete)"
+	end
+	TargetDebugLog(Temp_TentityId, target, category, chosenColour, filtered)
 	if filtered then
 		-- Filtered-out target types hide as before (no hold).
 		HideTargetFrame()
