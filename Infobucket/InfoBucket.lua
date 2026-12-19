@@ -12,6 +12,7 @@ require "lib/lib_MultiArt";
 require "lib/lib_Callback2";
 require "lib/lib_math";
 require "lib/lib_PopupWindow";   -- Squads (1.4): the Squad Menu window
+require "lib/lib_MapMarker";    -- Thumper map markers
 require "lib/lib_UserKeybinds";  -- Squads (1.4): the Squad Menu key
 end
 
@@ -113,13 +114,10 @@ local COLORS = {
 	YELLOW = Colors.Create("ffff00");
 	WHITE = Colors.Create("ffffff");
 	HOSTILE = Colors.Create("ff0000");
-	NONHOSTILE = Colors.Create("F5FF54");
-	HMISSIONGIVER = Colors.Create("ff0000");
 	SQUADMEMBER = Colors.Create("00FFFF");
 	SQUADLEADER = Colors.Create("01A9DB");
 	PLAYER = Colors.Create("A9FDFF");
 	NPC = Colors.Create("FFFFFF");
-	FMISSIONGIVER = Colors.Create("9EFFBB");
 	ELITELEVEL = Colors.Create("8000FF");
 };
 
@@ -357,16 +355,18 @@ InterfaceOptions.AddCheckBox({id="TargetHide", label="Fade out when there is no 
 InterfaceOptions.AddSlider({id="TargetDelay", label="Wait before fading", default=1, min = 0, max = 10, inc = 0.5, suffix = "s", subtab = {"Target"}})
 InterfaceOptions.AddSlider({id="TargetHold", label="Keep last target (seconds)", default=3, min = 0, max = 10, inc = 0.5, suffix = "s", subtab = {"Target"}})
 InterfaceOptions.AddCheckBox({id="TargetVehicle", label="Show while in a vehicle", default=false, subtab = {"Target"}})
-InterfaceOptions.AddCheckBox({id="TargetHostile", label="Show hostile targets", default=true, subtab = {"Target"}})
-InterfaceOptions.AddCheckBox({id="TargetNonHostile", label="Show hostile targets you can't damage", default=true, subtab = {"Target"}})
-InterfaceOptions.AddCheckBox({id="TargetMissionGiver", label="Show hostile mission givers", default=true, subtab = {"Target"}})
-InterfaceOptions.AddCheckBox({id="TargetSquad", label="Show squad members", default=true, subtab = {"Target"}})
-InterfaceOptions.AddCheckBox({id="TargetPLAYER", label="Show other players", default=true, subtab = {"Target"}})
-InterfaceOptions.AddCheckBox({id="TargetFriendlyNPC", label="Show friendly NPCs", default=true, subtab = {"Target"}})
-InterfaceOptions.AddCheckBox({id="TargetFriendlyMissionGiver", label="Show friendly mission givers", default=true, subtab = {"Target"}})
-InterfaceOptions.AddCheckBox({id="TargetOther", label="Show other targets", default=true, subtab = {"Target"}})
+InterfaceOptions.AddCheckBox({id="TargetHostile", label="Show hostile targets", default=true, subtab = {"Target"}, tooltip = "Enemies: hostile creatures, hostile NPCs and hostile deployables."})
+InterfaceOptions.AddCheckBox({id="TargetSquad", label="Show squad members", default=true, subtab = {"Target"}, tooltip = "Players in your squad."})
+InterfaceOptions.AddCheckBox({id="TargetPLAYER", label="Show other players", default=true, subtab = {"Target"}, tooltip = "Friendly players who are not in your squad."})
+InterfaceOptions.AddCheckBox({id="TargetFriendlyNPC", label="Show friendly NPCs", default=true, subtab = {"Target"}, tooltip = "Town NPCs, vendors and mission givers."})
+InterfaceOptions.AddCheckBox({id="TargetOther", label="Show deployables and other targets", default=true, subtab = {"Target"}, tooltip = "Everything else: friendly deployables, thumpers, vehicles, turrets and neutral wildlife."})
+InterfaceOptions.AddCheckBox({id="TargetShowBattleframe", label="Show target battleframe", default=false, subtab = {"Target"}, tooltip = "Shows a player's battleframe type, for example Engineer or Biotech."})
+InterfaceOptions.AddCheckBox({id="TargetShowTitle", label="Show target title", default=true, subtab = {"Target"}, tooltip = "Shows the target's title, for example Master Chef or Classified Tech Vendor. Titles were always shown before, so this starts on."})
+InterfaceOptions.AddCheckBox({id="TargetShowDistance", label="Show target distance", default=false, subtab = {"Target"}, tooltip = "Shows how far away the target is, for example 33m."})
+InterfaceOptions.AddSlider({id="TargetMaxDistance", label="Max target distance", default=100, min = 0, max = 300, inc = 5, suffix = "m", subtab = {"Target"}, tooltip = "Hides targets farther away than this distance. Set it to 0 for no limit."})
 	-- Reset button (made from a tick box, because this client has no option buttons)
-	InterfaceOptions.AddCheckBox({id="ResetTargetPos", label="Reset position and scale", default=false, subtab = {"Target"}, tooltip = "Tick this box to put this frame back where it started, at 100% size. Click it again to untick it; every click resets."})
+	InterfaceOptions.AddCheckBox({id="TargetDebug", label="Debug mode (write target info to console.log)", default=false, subtab = {"Target"}, tooltip = "When on, every new target writes all the info the game gives about it to console.log, marked [IB-TARGET-DEBUG]."})
+InterfaceOptions.AddCheckBox({id="ResetTargetPos", label="Reset position and scale", default=false, subtab = {"Target"}, tooltip = "Tick this box to put this frame back where it started, at 100% size. Click it again to untick it; every click resets."})
 InterfaceOptions.StopGroup({subtab = {"Target"}})
 --## General
 -- Thumper Monitor (1.3)
@@ -376,6 +376,7 @@ InterfaceOptions.AddCheckBox({id="ThumperDistance", label="Show distance", defau
 InterfaceOptions.AddCheckBox({id="ThumperOthers", label="Show other players' thumpers", default=true, subtab = {"Thumper"}})
 InterfaceOptions.AddCheckBox({id="ThumperVehicle", label="Show while in a vehicle", default=true, subtab = {"Thumper"}})
 InterfaceOptions.AddSlider({id="ThumperMax", label="Most thumpers to show", default=3, min = 1, max = 3, inc = 1, subtab = {"Thumper"}})
+InterfaceOptions.AddCheckBox({id="ThumperMapMarkers", label="Show Map Markers", default=true, subtab = {"Thumper"}, tooltip = "Puts a thumper icon on the world map and radar for each thumper the Thumper Monitor shows, coloured like its row. This is a plain map marker, not a waypoint."})
 	-- Reset button (made from a tick box, because this client has no option buttons)
 	InterfaceOptions.AddCheckBox({id="ResetThumperPos", label="Reset position and scale", default=false, subtab = {"Thumper"}, tooltip = "Tick this box to put this frame back where it started, at 100% size. Click it again to untick it; every click resets."})
 InterfaceOptions.StopGroup({subtab = {"Thumper"}})
@@ -391,6 +392,8 @@ InterfaceOptions.AddSlider({id="BackGroundOpacity", label="Background darkness",
 	-- Reset button (made from a tick box, because this client has no option buttons)
 	InterfaceOptions.AddCheckBox({id="ResetAllPos", label="Reset all positions and scales", default=false, subtab = {"General"},
 		tooltip = "Tick this box to put every InfoBucket frame back where it started, at 100% size. Click it again to untick it; every click resets."})
+	InterfaceOptions.AddCheckBox({id="GeneralReloadUiButton", label="Show Reload UI button on ESC menu", default=true, subtab = {"General"},
+		tooltip = "Shows a Reload UI button near the bottom center of the screen while the ESC / Dashboard menu is open. Clicking it reloads the UI, same as /reloadui."})
 InterfaceOptions.StopGroup({subtab = {"General"}})
 -- Show / Hide Sections: one bordered box in the General tab with a tick box for
 -- every section. Each tick box follows the section's own "Show ..." tick box, both ways.
@@ -427,6 +430,7 @@ InterfaceOptions.SetCallbackFunc(function(id, val)--These three lines are part o
 		end)
 	SquadsInit()
 	ActionBarOnComponentLoad()   -- Skill slots
+	ReloadUiInit()
 end
 function OnMessage(args)
 	local option, message = args.type, args.data
@@ -707,39 +711,149 @@ OnMessageOption.TargetBackGround =
 		UI.Target.UpdateVisibility()
 	end
 
-OnMessageOption.TargetHostile =
-	function (message)
-		TargetHostile = message
+-- Target filters: one setting per target kind (see TargetMain)
+local TargetShow = { hostile = true, squad = true, player = true, npc = true, other = true }
+
+local function TargetFilterChanged()
+	-- re-check the current target so the change shows right away
+	if TentityId ~= nil then
+		TargetMain({entityId = TentityId})
 	end
-OnMessageOption.TargetNonHostile =
-	function (message)
-		TargetNonHostile = message
+end
+
+-- ##########################################################################
+-- Optional extra target info: battleframe, title and distance
+-- ##########################################################################
+TargetExtra = { Battleframe = false, Title = true, Distance = false }
+
+-- Friendly battleframe names, the same names the Squad window uses
+local TARGET_FRAME_NAMES = { berzerker = "Assault", bunker = "Engineer", guardian = "Dreadnaught", medic = "Biotech", recon = "Recon", prototype = "Prototype" }
+local function TargetFrameName(frame)
+	if frame == nil or tostring(frame) == "" then
+		return ""
 	end
-OnMessageOption.TargetMissionGiver =
-	function (message)
-		UI.Target.TargetMissionGiver = message  
+	local key = string.lower(tostring(frame))
+	if TARGET_FRAME_NAMES[key] ~= nil then
+		return TARGET_FRAME_NAMES[key]
 	end
-OnMessageOption.TargetSquad =
-	function (message)
-		TargetSquad = message  
+	return string.upper(string.sub(key, 1, 1)) .. string.sub(key, 2)
+end
+
+-- Max target distance in metres (0 = no limit)
+local TargetMaxDistance = 100
+
+-- Distance from you to the target, in metres (nil if unknown).
+-- Same calculation as the Squad frames: Game.GetTargetBounds vs Player.GetPosition.
+local function TargetDistanceMetres(id)
+	if id == nil or Game.GetTargetBounds == nil or Player == nil or Player.GetPosition == nil then
+		return ""
 	end
-OnMessageOption.TargetPLAYER =
-	function (message)
-		TargetPLAYER = message
+	local at = Game.GetTargetBounds(id)
+	local me = Player.GetPosition()
+	if at == nil or at.x == nil or at.y == nil or me == nil or me.x == nil then
+		return ""
 	end
-OnMessageOption.TargetFriendlyNPC =
-	function (message)
-		TargetFriendlyNPC = message
+	local dx = at.x - me.x
+	local dy = at.y - me.y
+	local dz = (at.z or 0) - (me.z or 0)
+	return math.sqrt(dx * dx + dy * dy + dz * dz)
+end
+
+-- Distance from you to the target, as text like "33m" ("" if unknown).
+local function TargetDistanceText(id)
+	local d = TargetDistanceMetres(id)
+	if d == nil then
+		return ""
 	end
-OnMessageOption.TargetFriendlyMissionGiver =
-	function (message)
-		TargetFriendlyMissionGiver = message
+	if d >= 999.95 then
+		return string.format("%.1fkm", d / 1000)
 	end
-OnMessageOption.TargetOther =
-	function (message)
-		TargetOther = message
+	return math.floor(d) .. "m"
+end
+
+-- Builds the line under the name: title (left), then battleframe and distance.
+-- With only the title on, this is exactly the title, as before.
+function TargetExtraLine(id, target)
+	local title = ""
+	if TargetExtra.Title and target ~= nil and target.title ~= nil then
+		title = tostring(target.title)
 	end
-	
+	local extras = {}
+	if TargetExtra.Battleframe and target ~= nil then
+		local frame = TargetFrameName(target.battleframe)
+		if frame ~= "" then
+			extras[#extras + 1] = frame
+		end
+	end
+	if TargetExtra.Distance then
+		local dist = TargetDistanceText(id)
+		if dist ~= "" then
+			extras[#extras + 1] = dist
+		end
+	end
+	if #extras == 0 then
+		return title
+	end
+	local extra = extras[1]
+	for i = 2, #extras do
+		extra = extra .. "  " .. extras[i]
+	end
+	if title ~= "" then
+		return title .. "  -  " .. extra
+	end
+	return extra
+end
+
+-- Called after one of the extra info boxes changes (set up later, near the preview)
+TargetExtraRefreshPreview = nil
+local function TargetExtraChanged()
+	if TentityId ~= nil then
+		TargetMain({entityId = TentityId})
+	elseif TargetExtraRefreshPreview ~= nil then
+		TargetExtraRefreshPreview()
+	end
+end
+OnMessageOption.TargetShowBattleframe = function (message)
+	TargetExtra.Battleframe = (message == true)
+	TargetExtraChanged()
+end
+OnMessageOption.TargetShowTitle = function (message)
+	TargetExtra.Title = (message ~= false)
+	TargetExtraChanged()
+end
+OnMessageOption.TargetShowDistance = function (message)
+	TargetExtra.Distance = (message == true)
+	TargetExtraChanged()
+end
+OnMessageOption.TargetMaxDistance = function (message)
+	TargetMaxDistance = tonumber(message) or 100
+	-- re-check the current target so the change shows right away
+	if TentityId ~= nil then
+		TargetMain({entityId = TentityId})
+	end
+end
+
+OnMessageOption.TargetHostile = function (message)
+	TargetShow.hostile = (message ~= false)
+	TargetFilterChanged()
+end
+OnMessageOption.TargetSquad = function (message)
+	TargetShow.squad = (message ~= false)
+	TargetFilterChanged()
+end
+OnMessageOption.TargetPLAYER = function (message)
+	TargetShow.player = (message ~= false)
+	TargetFilterChanged()
+end
+OnMessageOption.TargetFriendlyNPC = function (message)
+	TargetShow.npc = (message ~= false)
+	TargetFilterChanged()
+end
+OnMessageOption.TargetOther = function (message)
+	TargetShow.other = (message ~= false)
+	TargetFilterChanged()
+end
+
 --## Other
 OnMessageOption.__DISPLAY =
 	function (message)
@@ -784,6 +898,12 @@ OnMessageOption.ThumperVehicle =
 OnMessageOption.ThumperMax =
 	function (message)
 		UI.Thumper.MaxShown = math.max(1, math.min(3, tonumber(message) or 3))
+		UI.Thumper.Refresh()
+	end
+
+OnMessageOption.ThumperMapMarkers =
+	function (message)
+		UI.Thumper.ShowMapMarkers = (message == true)
 		UI.Thumper.Refresh()
 	end
 
@@ -1033,6 +1153,66 @@ end
 
 function OnUIEntityFocus(args)
 	TargetMain(args)
+	SquadsOnLookAt(args)   -- Squads: looking at a player refreshes them in the Nearby list
+end
+
+-- Looking at / aiming at a player: refresh their Nearby entry (timer back to 0, live, top of the list)
+function SquadsOnLookAt(args)
+	local key = nil
+	if args ~= nil and args.entityId ~= nil and not args.no_focus then
+		key = tostring(args.entityId)
+	end
+	local old = SquadsState.LookedKey
+	if old ~= nil and old ~= key then
+		-- looked away: the 60 s cache starts again from now if they are still lost
+		local ok = SquadsState.Known[old]
+		if ok ~= nil then
+			SquadsMarkSeen(ok)
+		end
+	end
+	SquadsState.LookedKey = nil
+	if key == nil then
+		return
+	end
+	local info = Game.GetTargetInfo(args.entityId)
+	if info ~= nil and SquadsIsPlayerInfo(info) then
+		SquadsRemember(key, args.entityId, info)
+	end
+	local k = SquadsState.Known[key]
+	if k == nil and info ~= nil and info.name ~= nil then
+		-- same player remembered under another id
+		for kk, v in pairs(SquadsState.Known) do
+			if v.name ~= nil and string.lower(v.name) == string.lower(info.name) then
+				k = v
+				key = kk
+				break
+			end
+		end
+	end
+	if k == nil then
+		return
+	end
+	if tostring(args.entityId) == tostring(Player.GetTargetId()) then
+		return
+	end
+	SquadsState.LookedKey = key
+	k.goneAt = nil
+	k.goneTicks = nil
+	local now = SquadsNow()
+	if now ~= nil then
+		k.lastSeen = now
+		k.seenTick = nil
+	else
+		k.seenTick = SquadsMenuTicks
+	end
+	local d = SquadsDistanceTo(SquadsGetMemberPosition(args.entityId))
+	if d ~= nil then
+		k.lastDistance = d
+	end
+	SquadsDebug("look: " .. key .. " " .. tostring(k.name) .. " refreshed")
+	if SquadsState.MenuOpen then
+		SquadsDrawMenu()
+	end
 end
 
 -- Hides the whole target frame (backing, bar and text).
@@ -1056,8 +1236,25 @@ function CancelTargetHold()
 	end
 end
 
-function HideTargetFrame()
-	CancelTargetHold()
+local TargetDebugLastId = nil   -- declared early so HideTargetFrame can clear it
+
+-- Delayed fade-out of the Target frame ("Wait before fading").
+-- The old code used ParamTo("alpha", 1, ...), which kept the frame at alpha 1,
+-- so after the text was cleared the empty backdrop stayed on screen.
+local TargetFadeToken = 0
+local TargetFadeTimer = nil
+local TargetFading = false
+
+function CancelTargetFade()   -- global: the HUD Editor preview (later in the file) calls it
+	TargetFadeToken = TargetFadeToken + 1
+	TargetFading = false
+	if TargetFadeTimer ~= nil then
+		TargetFadeTimer:Cancel()
+	end
+end
+
+-- Clears all Target text and the bar fill, then hides the whole frame.
+function ClearAndHideTargetFrame()   -- global: the HUD Editor preview (later in the file) calls it
 	LastTargetName = ""
 	LastTargetTitle = ""
 	UI.Target.Name:SetText("")
@@ -1067,13 +1264,39 @@ function HideTargetFrame()
 	UI.Target.HPmax:SetText("")
 	UI.Target.HPp:SetText("")
 	UI.Target.HPbar:MaskMoveTo("left:_; width:0%", 0, 0, "ease-in")
-	if (UI.Target.Hide == true and TargetFrameShown) then
-		UI.Target.Frame:ParamTo("alpha", 1, 0, tonumber(UI.Target.Delay) or 1)
-	else
-		UI.Target.Frame:SetParam("alpha", 0)
+	UI.Target.Frame:SetParam("alpha", 0)
+end
+
+local function OnTargetFadeDone(token)
+	if token ~= TargetFadeToken or not TargetFading then
+		return   -- a new target showed up, or the fade was cancelled
 	end
+	TargetFading = false
+	ClearAndHideTargetFrame()
+end
+
+function HideTargetFrame()
+	CancelTargetHold()
+	CancelTargetFade()
 	TargetFrameShown = false
 	TentityId = nil
+	TargetDebugLastId = nil   -- aiming at the same target again logs it again
+	local delay = tonumber(UI.Target.Delay) or 1
+	if UI.Target.Hide == true and delay > 0 and UI.Target.Name ~= nil then
+		-- keep showing the last target during the wait, then hide everything together
+		local shown = LastTargetName ~= nil and LastTargetName ~= ""
+		if shown then
+			TargetFading = true
+			if TargetFadeTimer == nil then
+				TargetFadeTimer = Callback2.Create()
+			end
+			local token = TargetFadeToken
+			TargetFadeTimer:Bind(function () OnTargetFadeDone(token) end)
+			TargetFadeTimer:Schedule(delay)
+			return
+		end
+	end
+	ClearAndHideTargetFrame()
 end
 
 -- Called when the hold time is over.
@@ -1142,6 +1365,116 @@ function OnEntityVitalsChanged(args)
 	end
 end
 
+
+-- ##########################################################################
+-- Target debug mode: dumps everything the game gives about a target to console.log
+-- ##########################################################################
+local TargetDebugOn = false
+
+local function TargetDebugValue(v)
+	if type(v) == "string" then
+		return "\"" .. v .. "\""
+	end
+	return tostring(v)
+end
+
+-- Adds "key = value" lines for a table, following nested tables up to 3 levels deep
+local function TargetDebugDumpTable(lines, label, value, depth)
+	if type(value) ~= "table" then
+		lines[#lines + 1] = label .. " = " .. TargetDebugValue(value) .. " (" .. type(value) .. ")"
+		return
+	end
+	local count = 0
+	for k, v in pairs(value) do
+		count = count + 1
+		local name = label .. "." .. tostring(k)
+		if type(v) == "table" and depth < 3 then
+			TargetDebugDumpTable(lines, name, v, depth + 1)
+		else
+			lines[#lines + 1] = name .. " = " .. TargetDebugValue(v) .. " (" .. type(v) .. ")"
+		end
+	end
+	if count == 0 then
+		lines[#lines + 1] = label .. " = {} (empty table)"
+	end
+end
+
+local function TargetDebugCall(fn, id)
+	if fn == nil then
+		return "missing"
+	end
+	return fn(id)
+end
+
+local function TargetDebugLog(id, target, category, colour, filtered, distance, reason)
+	if not TargetDebugOn or id == nil then
+		return
+	end
+	local key = tostring(id)
+	if TargetDebugLastId == key then
+		return   -- already dumped this target
+	end
+	TargetDebugLastId = key
+	local lines = {}
+	lines[#lines + 1] = "===== target ====="
+	lines[#lines + 1] = "entityId = " .. key .. " (" .. type(id) .. ")"
+	if Game ~= nil then
+		if Game.GetTargetInfo ~= nil then
+			TargetDebugDumpTable(lines, "GetTargetInfo", Game.GetTargetInfo(id), 1)
+		else
+			lines[#lines + 1] = "GetTargetInfo: not available"
+		end
+		if Game.GetTargetVitals ~= nil then
+			TargetDebugDumpTable(lines, "GetTargetVitals", Game.GetTargetVitals(id), 1)
+		else
+			lines[#lines + 1] = "GetTargetVitals: not available"
+		end
+		if Game.GetTargetStatus ~= nil then
+			TargetDebugDumpTable(lines, "GetTargetStatus", Game.GetTargetStatus(id), 1)
+		else
+			lines[#lines + 1] = "GetTargetStatus: not available"
+		end
+		if Game.GetTargetBounds ~= nil then
+			TargetDebugDumpTable(lines, "GetTargetBounds", Game.GetTargetBounds(id), 1)
+		else
+			lines[#lines + 1] = "GetTargetBounds: not available"
+		end
+		if Game.GetTargetRespawnTime ~= nil then
+			TargetDebugDumpTable(lines, "GetTargetRespawnTime", Game.GetTargetRespawnTime(id), 1)
+		else
+			lines[#lines + 1] = "GetTargetRespawnTime: not available"
+		end
+	end
+	lines[#lines + 1] = "InfoBucket decision: category = " .. tostring(category)
+		.. ", hostile = " .. tostring(target and target.hostile)
+		.. ", colour = " .. tostring(colour)
+		.. ", filtered out = " .. tostring(filtered == true)
+		.. ", distance = " .. (distance ~= nil and (math.floor(distance) .. "m") or "unknown")
+		.. ", max distance = " .. (TargetMaxDistance > 0 and (tostring(TargetMaxDistance) .. "m") or "no limit")
+		.. ", reason = " .. tostring(reason or "shown")
+	lines[#lines + 1] = "===== end target ====="
+	for i = 1, #lines do
+		log("[IB-TARGET-DEBUG] " .. lines[i])
+	end
+end
+
+OnMessageOption.TargetDebug = function(value)
+	TargetDebugOn = (value == true)
+	TargetDebugLastId = nil
+	if TargetDebugOn then
+		log("[IB-TARGET-DEBUG] debug mode on")
+	end
+end
+
+local TargetKnownColour = nil     -- last name colour we worked out
+local TargetKnownColourId = nil   -- ...and the target id it belongs to
+local TargetKnownFiltered = false -- ...and whether that target was filtered out
+
+-- Name, name colour and colour name for each target kind
+local TARGET_KIND_NAME = { hostile = "hostile", squad = "squad member", player = "other player", npc = "friendly NPC", other = "deployable / other" }
+local TARGET_KIND_COLOUR = { hostile = COLORS.HOSTILE, squad = COLORS.SQUADMEMBER, player = COLORS.PLAYER, npc = COLORS.NPC, other = COLORS.WHITE }
+local TARGET_KIND_COLOUR_NAME = { hostile = "HOSTILE", squad = "SQUADMEMBER", player = "PLAYER", npc = "NPC", other = "WHITE" }
+
 function TargetMain(args)
 	if not (UI.General.Enabled and UI.Target.Enabled) then
 		return
@@ -1153,6 +1486,9 @@ function TargetMain(args)
 		args = {}
 		if TargetHolding then
 			return -- keep showing the held last target
+		end
+		if TargetFading then
+			return -- the last target is waiting to fade out
 		end
 		Temp_TentityId = TentityId
 	else
@@ -1172,36 +1508,82 @@ function TargetMain(args)
 	local target = Temp_Target
 	local Vitals = Game.GetTargetVitals(Temp_TentityId)
 
-	-- Work out the name colour and whether this kind of target is filtered out.
-	local filtered = false
-	if (target.damageable == true and target.hostile == true) then --Hostile Damageable Target
-		UI.Target.Name:SetTextColor(COLORS.HOSTILE)
-		filtered = (TargetHostile == false)
-	elseif (target.damageable == false and target.hostile == true) then --Hostile Non-Damageable Target
-		UI.Target.Name:SetTextColor(COLORS.NONHOSTILE)
-		filtered = (TargetNonHostile == false)
-	elseif (target.hostile == true and target.missionGiver == true) then --Hostile MissionGiver
-		UI.Target.Name:SetTextColor(COLORS.HMISSIONGIVER)
-		filtered = (UI.Target.TargetMissionGiver == false)
-	elseif (target.hostile == false and target.squad_member == true) then --Squad Member
-		UI.Target.Name:SetTextColor(COLORS.SQUADMEMBER)
-		filtered = (TargetSquad == false)
-	elseif (target.hostile == false and target.squad_leader == true) then --Squad Leader
-		UI.Target.Name:SetTextColor(COLORS.SQUADLEADER)
-		filtered = (TargetSquad == false)
-	elseif (target.hostile == false and target.squad_member == false and target.squad_leader == false and target.isNpc == false) then --Friendly Non-Squad Member/Leader Non-NPC
-		UI.Target.Name:SetTextColor(COLORS.PLAYER)
-		filtered = (TargetPLAYER == false)
-	elseif (target.hostile == false and target.isNpc == true) then --Friendly NPC
-		UI.Target.Name:SetTextColor(COLORS.NPC)
-		filtered = (TargetFriendlyNPC == false)
-	elseif (target.hostile == false and target.missionGiver == true) then --Friendly MissionGiver
-		UI.Target.Name:SetTextColor(COLORS.FMISSIONGIVER)
-		filtered = (TargetFriendlyMissionGiver == false)
-	else --Everything Else Not Included Above
-		UI.Target.Name:SetTextColor(COLORS.WHITE)
-		filtered = (TargetOther == false)
+	-- Sort the target into one of the five kinds (rules checked in console.log):
+	--   hostile : info.hostile == true
+	--   squad   : not hostile, info.squad_member or info.squad_leader
+	--   npc     : not hostile, info.isNpc == true
+	--   player  : not hostile, not squad, not NPC, and has a battleframe
+	--             (or type "character" with no characterTypeId)
+	--   other   : everything else (deployables, thumpers, vehicles, neutral wildlife)
+	local kind = nil
+	if target.hostile == true then
+		kind = "hostile"
+	elseif target.hostile == false then
+		if target.squad_member == true or target.squad_leader == true then
+			kind = "squad"
+		elseif target.isNpc == true then
+			kind = "npc"
+		elseif target.battleframe ~= nil or (target.type == "character" and target.characterTypeId == nil) then
+			kind = "player"
+		else
+			kind = "other"
+		end
 	end
+
+	local filtered = false
+	local colourKnown = true
+	local nameColour = COLORS.WHITE
+	local chosenColour = "WHITE"
+	local category = "other"
+	if kind == nil then
+		-- The game left out the hostility info for a moment: not a real kind.
+		-- Keep the colour and filter result this target already had.
+		colourKnown = false
+		category = "unknown (info incomplete)"
+		if TargetKnownColourId ~= nil and tostring(TargetKnownColourId) == tostring(Temp_TentityId) then
+			filtered = (TargetKnownFiltered == true)
+			if TargetKnownColour ~= nil then
+				nameColour = TargetKnownColour
+				chosenColour = "kept earlier colour"
+			end
+		end
+	else
+		category = TARGET_KIND_NAME[kind]
+		nameColour = TARGET_KIND_COLOUR[kind]
+		chosenColour = TARGET_KIND_COLOUR_NAME[kind]
+		if kind == "squad" and target.squad_leader == true then
+			nameColour = COLORS.SQUADLEADER
+			chosenColour = "SQUADLEADER"
+		end
+		filtered = (TargetShow[kind] == false)
+		-- Same target that already had a colour, but now looks like a plain
+		-- "other" target (white): its info is incomplete (for example while it
+		-- dies or is lost). Keep the colour and filter result it had.
+		if kind == "other" and TargetKnownColour ~= nil and TargetKnownColour ~= COLORS.WHITE
+			and TargetKnownColourId ~= nil and tostring(TargetKnownColourId) == tostring(Temp_TentityId) then
+			nameColour = TargetKnownColour
+			chosenColour = "kept earlier colour (looked like other)"
+			category = "other (kept earlier colour)"
+			filtered = (TargetKnownFiltered == true)
+		else
+			TargetKnownColour = nameColour
+			TargetKnownColourId = Temp_TentityId
+			TargetKnownFiltered = filtered
+		end
+	end
+	UI.Target.Name:SetTextColor(nameColour)
+
+	-- Max target distance: hide targets farther away than the slider.
+	-- If the distance can't be worked out, keep showing the target.
+	local distance = TargetDistanceMetres(Temp_TentityId)
+	local reason = nil
+	if filtered then
+		reason = "hidden by the " .. tostring(category) .. " filter"
+	elseif TargetMaxDistance > 0 and distance ~= nil and distance > TargetMaxDistance then
+		filtered = true
+		reason = "farther than max distance"
+	end
+	TargetDebugLog(Temp_TentityId, target, category, chosenColour, filtered, distance, reason)
 	if filtered then
 		-- Filtered-out target types hide as before (no hold).
 		HideTargetFrame()
@@ -1223,6 +1605,7 @@ function TargetMain(args)
 
 	-- Valid target with vitals -- show and update
 	CancelTargetHold()
+	CancelTargetFade()
 	TentityId = Temp_TentityId
 	TargetFrameShown = true
 	UI.Target.Frame:SetParam("alpha", 1)
@@ -1235,11 +1618,7 @@ function TargetMain(args)
 		UI.Target.Level:SetTextColor(COLORS.GREY)
 	end
 	LastTargetName = tostring(target.name)
-	if (target.title ~= nil) then
-		LastTargetTitle = tostring(target.title)
-	else
-		LastTargetTitle = ""
-	end
+	LastTargetTitle = TargetExtraLine(Temp_TentityId, target)
 	RefreshTargetText()
 	if target_level ~= nil then
 		UI.Target.Level:SetText(tostring(target_level))
@@ -1347,6 +1726,9 @@ UI.Thumper =
 	ShowDistance = true,     -- show how far away each thumper is
 	ShowOthers = true,       -- also show other players' thumpers (not just yours and your squad's)
 	MaxShown = 3,
+	ShowMapMarkers = true,   -- plain map markers (world map + radar) for the thumpers shown
+	Markers = {},            -- tostring(thumper id) -> { mk = map marker, bound = "pos"/"entity", x, y }
+	MarkerSerial = 0,        -- makes every marker id unique, even after /reloadui
 	FrameHeight = 198,       -- full height of the ThumperInfo frame in the XML
 	RowHeight = 64,          -- height of one thumper row in the XML
 	BarWidth = 148,          -- width of the health and capacity bars in pixels
@@ -1537,8 +1919,13 @@ function UI.Thumper.Read(entry)
 
 	local data = { id = entry.id, seen = entry.seen, kind = kind }
 
-	-- Short name, like "Personal Stock" or "Squad T2"
-	data.name = UI.Thumper.ShortName(info.thumper_name, kind, entry.tier)
+	-- Short name, like "Personal Stock" or "Squad T2".
+	-- Other players' thumpers are just called "Thumper".
+	if kind == "mine" then
+		data.name = UI.Thumper.ShortName(info.thumper_name, kind, entry.tier)
+	else
+		data.name = "Thumper"
+	end
 
 	-- Health (a percentage, the game does not give the real numbers)
 	local vitals = Game.GetTargetVitals(entry.id)
@@ -1584,10 +1971,9 @@ function UI.Thumper.FillRow(comp, n, d)
 	local nameColour = COLORS.STOCK_GREEN
 	if d.kind == "squad" then
 		nameColour = COLORS.STOCK_BLUE
-	elseif d.kind == "other" then
-		nameColour = COLORS.GREY
-	elseif d.kind == "hostile" then
-		nameColour = COLORS.LOW_RED
+	elseif d.kind == "other" or d.kind == "hostile" then
+		-- other players' thumpers from outside the squad: white
+		nameColour = COLORS.WHITE
 	end
 	local nameLabel = Component.GetWidget("ThumperName" .. n)
 	nameLabel:SetText(d.name)
@@ -1604,7 +1990,8 @@ function UI.Thumper.FillRow(comp, n, d)
 	-- Health bar and %
 	local hp = math.max(0, math.min(1, d.health or 0))
 	local hpColour = HealthTextColor(hp)
-	Component.GetWidget("ThumperHpBar" .. n):SetMaskDims("left:8; width:" .. math.floor(hp * UI.Thumper.BarWidth + 0.5))
+	UI.Thumper.HpFill[n] = math.floor(hp * UI.Thumper.BarWidth + 0.5)
+	UI.Thumper.SetMaskFill("ThumperHpBar" .. n, UI.Thumper.HpFill[n], 32 + (n - 1) * UI.Thumper.RowHeight)
 	Component.GetWidget("ThumperHpBar" .. n):SetParam("tint", hpColour:toRGB())
 	local hpText = Component.GetWidget("ThumperHpText" .. n)
 	hpText:SetText(math.floor(hp * 100 + 0.5) .. "%")
@@ -1612,7 +1999,8 @@ function UI.Thumper.FillRow(comp, n, d)
 
 	-- Capacity bar and % (or the state, if it is not thumping yet / any more)
 	local cap = math.max(0, math.min(1, d.capacity or 0))
-	Component.GetWidget("ThumperCapBar" .. n):SetMaskDims("left:8; width:" .. math.floor(cap * UI.Thumper.BarWidth + 0.5))
+	UI.Thumper.CapFill[n] = math.floor(cap * UI.Thumper.BarWidth + 0.5)
+	UI.Thumper.SetMaskFill("ThumperCapBar" .. n, UI.Thumper.CapFill[n], 51 + (n - 1) * UI.Thumper.RowHeight)
 	local capText = Component.GetWidget("ThumperCapText" .. n)
 	-- While landing, packing or leaving, hide the capacity bar (and its backing)
 	-- so the status text is easy to read. Show it again while thumping.
@@ -1660,11 +2048,16 @@ end
 
 -- In layout mode, show example thumpers so the panel can be found and moved
 function UI.Thumper.PreviewRows()
-	return {
-		{ name = "Personal T2", kind = "mine", health = 0.82, capacity = 0.45, state = "thumping", seconds = 125, distance = 35, angle = 0 },
-		{ name = "Squad T1", kind = "squad", health = 0.40, capacity = 0.70, state = "thumping", seconds = 60, distance = 120, angle = 90 },
-		{ name = "Other Stock", kind = "other", health = 1.0, capacity = 0, state = "incoming", seconds = 20, distance = 300, angle = 180 }
+	local all = {
+		{ name = "Personal T2", kind = "mine", health = 1.0, capacity = 0.40, state = "thumping", seconds = 179, distance = 5, angle = 0 },
+		{ name = "Thumper", kind = "squad", health = 0.85, capacity = 0.65, state = "thumping", seconds = 95, distance = 120, angle = 90 },
+		{ name = "Thumper", kind = "other", health = 0.6, capacity = 0.3, state = "thumping", seconds = 60, distance = 200, angle = 200 },
 	}
+	local rows = {}
+	for n = 1, math.max(1, math.min(3, UI.Thumper.MaxShown or 3)) do
+		rows[n] = all[n]
+	end
+	return rows
 end
 
 -- Redraws the whole panel and hides it when there is nothing to show
@@ -1676,9 +2069,7 @@ function UI.Thumper.Refresh()
 
 	-- Build the list of thumpers to show, closest first
 	local rows = {}
-	if UI.Thumper.LayoutShown then
-		rows = UI.Thumper.PreviewRows()
-	else
+	do
 		for id, entry in pairs(UI.Thumper.List) do
 			local d = UI.Thumper.Read(entry)
 			if d ~= nil and d.tooFar then
@@ -1693,7 +2084,7 @@ function UI.Thumper.Refresh()
 			end
 			if d ~= nil and not UI.Thumper.IsTooFar(entry, d) then
 				table.insert(rows, d)
-			elseif Game.GetTargetInfo(id) == nil then
+			elseif Game.GetTargetInfo(entry.id) == nil then
 				UI.Thumper.List[id] = nil   -- it is gone
 			end
 			-- too far away: not shown, but kept in the list so it comes back
@@ -1707,10 +2098,16 @@ function UI.Thumper.Refresh()
 		end)
 	end
 
-	local count = math.min(#rows, UI.Thumper.MaxShown)
-	if UI.Thumper.LayoutShown then
-		count = 1   -- one example row is enough to find and move the panel
+	-- real thumpers shown (used for the map markers)
+	local realRows = {}
+	for n = 1, math.min(#rows, UI.Thumper.MaxShown) do
+		realRows[n] = rows[n]
 	end
+	if UI.Thumper.LayoutShown then
+		-- HUD Editor open: always show all example rows (even while thumping)
+		rows = UI.Thumper.PreviewRows()
+	end
+	local count = math.min(#rows, UI.Thumper.MaxShown)
 	for n = 1, 3 do   -- always clear the rows that are not used
 		if n <= count then
 			-- Show the row first, so it is visible even if filling it in hits a problem
@@ -1721,25 +2118,203 @@ function UI.Thumper.Refresh()
 		end
 	end
 
-	-- Make the panel only as tall as the rows it shows
+	-- Make the panel only as tall as the rows it shows.
+	-- In the HUD Editor keep the full height, the same as the editor box.
 	local height = UI.Thumper.FrameHeight
-	if count > 0 then
+	if count > 0 and not UI.Thumper.LayoutShown then
 		height = count * UI.Thumper.RowHeight + 6
 	end
 	UI.Thumper.SetHeightKeepTop(comp, height)
+	UI.Thumper.UpdateMaskScale()
 
 	UI.Thumper.UpdateVisibility()
+
+	-- map markers for the thumpers actually shown (not the HUD Editor sample rows)
+	UI.Thumper.UpdateMarkers(realRows)
+end
+
+--------------------------------------------------------------------------------
+-- Thumper map markers: a plain marker on the world map and radar for each
+-- thumper the Thumper Monitor shows. Not a nav waypoint: never shown on the
+-- HUD, no trail, never selected on the map.
+--------------------------------------------------------------------------------
+
+UI.Thumper.MarkerColour = {
+	mine = "#5AE332",     -- same green as your thumper row
+	squad = "#70A6D0",    -- same blue as a squad thumper row
+	other = "#FFFFFF",    -- other players' thumpers: white
+	hostile = "#FFFFFF",
+}
+
+function UI.Thumper.DestroyMarker(key)
+	local m = UI.Thumper.Markers[key]
+	if m ~= nil then
+		UI.Thumper.Markers[key] = nil
+		m.mk:Destroy()
+	end
+end
+
+function UI.Thumper.DestroyAllMarkers()
+	for key, m in pairs(UI.Thumper.Markers) do
+		UI.Thumper.Markers[key] = nil
+		m.mk:Destroy()
+	end
+end
+
+-- Puts the marker on the thumper. Like Surveyor, it is placed at the
+-- thumper's position (Game.GetTargetBounds). Only if the game gives no
+-- position is it bound to the entity itself.
+function UI.Thumper.PlaceMarker(m, id)
+	local at = nil
+	if Game.GetTargetBounds ~= nil then
+		at = Game.GetTargetBounds(id)
+	end
+	if at ~= nil and at.x ~= nil and at.y ~= nil then
+		if m.bound ~= "pos" or m.x ~= at.x or m.y ~= at.y then
+			m.mk:BindToPosition({ x = at.x, y = at.y, z = at.z or 0 })
+			m.bound = "pos"
+			m.x = at.x
+			m.y = at.y
+		end
+	elseif m.bound == nil then
+		m.mk:BindToEntity(id)
+		m.bound = "entity"
+	end
+end
+
+-- Creates or updates the marker for one shown thumper row
+function UI.Thumper.UpdateMarker(d)
+	local key = tostring(d.id)
+	local m = UI.Thumper.Markers[key]
+	local mk = (m ~= nil) and m.mk or nil
+	if mk == nil then
+		UI.Thumper.MarkerSerial = UI.Thumper.MarkerSerial + 1
+		-- unique id: thumper id + a counter + the game clock, so a marker left
+		-- over from before /reloadui can never cause a duplicate id
+		local stamp = ""
+		if System ~= nil and System.GetClientTime ~= nil then
+			stamp = "_" .. tostring(System.GetClientTime())
+		end
+		mk = MapMarker.Create("InfoBucket_thumper_" .. key .. "_" .. UI.Thumper.MarkerSerial .. stamp)
+		mk:GetIcon():SetTexture("icons", "thumper")
+		mk:GetIcon():SetDims("width:98%; height:98%")
+		mk:ShowOnWorldMap(true)
+		mk:ShowOnRadar(true)
+		mk:ShowOnHud(false)
+		m = { mk = mk }
+		UI.Thumper.Markers[key] = m
+	end
+	UI.Thumper.PlaceMarker(m, d.id)
+	mk:GetIcon():SetParam("tint", UI.Thumper.MarkerColour[d.kind] or "#FFFFFF")
+	mk:SetTitle(d.name or "Thumper")
+	-- subtitle: capacity % (or Landing / Packing / Leaving), plus health %,
+	-- for example "58% | HP 100%" or "Landing | HP 100%"
+	local sub = ""
+	if d.state == "incoming" then
+		sub = "Landing"
+	elseif d.state == "closing" then
+		sub = "Packing"
+	elseif d.state == "leaving" then
+		sub = "Leaving"
+	elseif d.capacity ~= nil then
+		sub = math.floor(math.max(0, math.min(1, d.capacity)) * 100 + 0.5) .. "%"
+	end
+	if d.health ~= nil then
+		local hp = "HP " .. math.floor(math.max(0, math.min(1, d.health)) * 100 + 0.5) .. "%"
+		if sub ~= "" then
+			sub = sub .. " | " .. hp
+		else
+			sub = hp
+		end
+	end
+	mk:SetSubtitle(sub)
+end
+
+-- shown = the thumper rows the panel is showing right now ({ id, name, kind, ... })
+function UI.Thumper.UpdateMarkers(shown)
+	local want = {}
+	if UI.Thumper.ShowMapMarkers and UI.Thumper.Info.Enabled then
+		for _, d in ipairs(shown) do
+			if d.id ~= nil then
+				want[tostring(d.id)] = d
+			end
+		end
+	end
+	for key in pairs(UI.Thumper.Markers) do
+		if want[key] == nil then
+			UI.Thumper.DestroyMarker(key)
+		end
+	end
+	for key, d in pairs(want) do
+		UI.Thumper.UpdateMarker(d)
+	end
+end
+
+-- Before /reloadui: remove all markers so none are left behind
+function OnPreReloadUI(args)
+	UI.Thumper.DestroyAllMarkers()
 end
 
 -- Changes the panel height without moving its top edge.
 -- (If the panel is placed by its middle or bottom, a new height would move the top,
 -- so we read where the top is now and place the panel by its top edge.)
+-- Changing a frame's size with SetDims puts its scale back to 100%, so put the
+-- scale chosen in the HUD Editor back after the height change.
+function IBRestoreFrameScale(frame, settingName)
+	if frame == nil then
+		return
+	end
+	local scale = tonumber(Component.GetSetting(settingName))
+	if scale == nil then
+		local v = Component.GetSetting(string.lower(settingName))
+		if type(v) == "string" then
+			v = string.match(v, "[%d%.]+")
+		end
+		scale = tonumber(v)
+	end
+	if scale ~= nil and scale > 0 and scale ~= 100 then
+		frame:SetParam("ScaleX", scale / 100)
+		frame:SetParam("ScaleY", scale / 100)
+	end
+end
+
+-- Mask (bar fill) positions in percent of the frame, so the fills scale with the
+-- frame in the HUD Editor. Pixel values in SetMaskDims stay at 100% size.
+local function IBMaskPct(px, total)
+	return string.format("%.3f", px / total * 100) .. "%"
+end
+
+-- Re-place the bar fills of every thumper row for the current frame height
+function UI.Thumper.UpdateMaskScale()
+	for n = 1, 3 do
+		UI.Thumper.SetMaskFill("ThumperHpBar" .. n, UI.Thumper.HpFill[n] or 0, 32 + (n - 1) * UI.Thumper.RowHeight)
+		UI.Thumper.SetMaskFill("ThumperCapBar" .. n, UI.Thumper.CapFill[n] or 0, 51 + (n - 1) * UI.Thumper.RowHeight)
+	end
+end
+
+UI.Thumper.HpFill = {}
+UI.Thumper.CapFill = {}
+
+function UI.Thumper.SetMaskFill(name, fillPx, top)
+	local h = UI.Thumper.CurrentHeight or UI.Thumper.FrameHeight
+	Component.GetWidget(name):SetMaskDims("left:" .. IBMaskPct(8, 320) .. "; width:" .. IBMaskPct(fillPx, 320)
+		.. "; top:" .. IBMaskPct(top, h) .. "; height:" .. IBMaskPct(6, h))
+end
+
+-- Never change the size of the movable HUDFrame itself: SetDims on it drops
+-- the place and anchor the HUD Editor saved (the frame can jump sideways when
+-- dragged, and it no longer lines up with the blue editor box when scaled).
+-- The frame always keeps its full XML height. Only the background behind the
+-- rows is made shorter when fewer rows are shown (and full height in the HUD Editor).
 function UI.Thumper.SetHeightKeepTop(comp, height)
-	local b = comp:GetBounds()
-	if b ~= nil and b.top ~= nil and b.height ~= height then
-		comp:SetDims("top:" .. math.floor(b.top + 0.5) .. "; height:" .. height)
-	elseif b == nil then
-		comp:SetDims("height:" .. height)
+	UI.Thumper.CurrentHeight = UI.Thumper.FrameHeight
+	local back = Component.GetWidget("Black12")
+	if back ~= nil then
+		if UI.Thumper.LayoutShown or height >= UI.Thumper.FrameHeight then
+			back:SetDims("left:0%; width:100%; top:0%; height:100%")
+		else
+			back:SetDims("left:0%; width:100%; top:0; height:" .. height)
+		end
 	end
 end
 
@@ -1790,7 +2365,9 @@ end
 
 -- Remember a thumper if it really is one
 function UI.Thumper.Add(id)
-	if id == nil or UI.Thumper.List[id] ~= nil then
+	-- key by tostring(id): the same entity can come as different userdata
+	-- from the startup scan and from ON_ENTITY_AVAILABLE, which would add it twice
+	if id == nil or UI.Thumper.List[tostring(id)] ~= nil then
 		return
 	end
 	local info = Game.GetTargetInfo(id)
@@ -1798,7 +2375,7 @@ function UI.Thumper.Add(id)
 		return
 	end
 	NextThumperNumber = NextThumperNumber + 1
-	UI.Thumper.List[id] = { id = id, seen = NextThumperNumber }
+	UI.Thumper.List[tostring(id)] = { id = id, seen = NextThumperNumber }
 	UI.Thumper.Refresh()
 	UI.Thumper.StartTimer()
 end
@@ -1832,7 +2409,8 @@ end
 
 function OnThumperLost(args)
 	if args ~= nil and args.type == "resourcenode" then
-		UI.Thumper.List[args.entityId] = nil
+		UI.Thumper.List[tostring(args.entityId)] = nil
+		UI.Thumper.DestroyMarker(tostring(args.entityId))
 		UI.Thumper.Refresh()
 	end
 	SquadsOnEntityLost(args)   -- Squads (1.4)
@@ -1922,16 +2500,15 @@ local SquadsSettings = {
 	ShowArrows = true,       -- show direction arrows and distance
 	ShowSelf = false,        -- show your own row in the HUD rows
 	HideStock = true,        -- hide the base game's squad frame
-	AutoAccept = false,      -- automatically accept squad invites (only while not in a squad)
-	AutoDecline = false,     -- automatically decline squad invites
-	AllowFriends = true,     -- Auto Decline never declines friends
+	InviteFriends = "ask",   -- invites from friends: "ask", "accept" or "decline"
+	InviteOthers = "ask",    -- invites from everyone else: "ask", "accept" or "decline"
 	ShowBackground = true,   -- soft dark background
 	MenuKey = "P",           -- key that opens the Squad Menu
 	Debug = false,           -- temporary: write Nearby tab debug lines to console.log
 }
 
 -- What is going on right now
-local SquadsState = {
+SquadsState = {   -- global on purpose: OnUIEntityFocus (earlier in the file) uses it through SquadsOnLookAt
 	HudShow = true,          -- false while the game hides the HUD
 	LayoutShown = false,     -- true while the interface options (layout mode) are open
 	BarWidth = {},           -- current width of each health bar fill (so rows can be moved)
@@ -2177,8 +2754,10 @@ end
 function SquadsPreviewMembers()
 	return {
 		{ name = "You", battleframe = "medic", isMe = true, isLeader = true, health = 1500, maxHealth = 1500, pct = 1, state = "living" },
-		{ name = "Squadmate", battleframe = "berzerker", health = 620, maxHealth = 1400, pct = 0.44, state = "living", voip = true, isTalking = true, preview = { distance = 42, angle = 45 } },
-		{ name = "Downed buddy", battleframe = "guardian", health = 0, maxHealth = 1800, pct = 0, bleed = 0.6, state = "incapacitated", preview = { distance = 120, angle = -100 } },
+		{ name = "Squadmate 1", battleframe = "berzerker", health = 620, maxHealth = 1400, pct = 0.44, state = "living", voip = true, isTalking = true, preview = { distance = 42, angle = 45 } },
+		{ name = "Squadmate 2", battleframe = "guardian", health = 0, maxHealth = 1800, pct = 0, bleed = 0.6, state = "incapacitated", preview = { distance = 120, angle = -100 } },
+		{ name = "Squadmate 3", battleframe = "recon", health = 900, maxHealth = 1100, pct = 0.82, state = "living", preview = { distance = 75, angle = 160 } },
+		{ name = "Squadmate 4", battleframe = "bunker", health = 1300, maxHealth = 1600, pct = 0.81, state = "living", preview = { distance = 30, angle = -30 } },
 	}
 end
 
@@ -2202,14 +2781,29 @@ function SquadsUpdateHudVisibility()
 end
 
 -- Changes the frame height without moving its top edge (grows downward)
+
+-- Squad health bar fill in percent of the frame, so it scales with the frame
+function SquadsSetBarMask(n, w, top)
+	local h = SquadsState.CurrentHeight
+	if h == nil or h <= 0 then
+		h = 314
+	end
+	Component.GetWidget("HpBar" .. n):SetMaskDims("left:" .. IBMaskPct(8, 392) .. "; width:" .. IBMaskPct(w, 392)
+		.. "; top:" .. IBMaskPct(top, h) .. "; height:" .. IBMaskPct(6, h))
+end
+
+-- Same as the Thumper Monitor: the movable HUDFrame keeps its full XML height
+-- (314). Only the background behind the rows gets shorter.
 function SquadsSetHeightKeepTop(frame, height)
-	local b = frame:GetBounds()
-	if b ~= nil and b.top ~= nil then
-		if b.height ~= height then
-			frame:SetDims("top:" .. math.floor(b.top + 0.5) .. "; height:" .. height)
+	local full = MAX_ROWS * ROW_HEIGHT + 4
+	SquadsState.CurrentHeight = full
+	local back = Component.GetWidget("SquadBack")
+	if back ~= nil then
+		if SquadsState.LayoutShown or height >= full then
+			back:SetDims("left:0%; width:100%; top:0%; height:100%")
+		else
+			back:SetDims("left:0%; width:100%; top:0; height:" .. height)
 		end
-	else
-		frame:SetDims("height:" .. height)
 	end
 end
 
@@ -2220,11 +2814,14 @@ function SquadsDrawHud()
 		return
 	end
 	local list = SquadsState.Members
-	if SquadsState.LayoutShown and not SquadsInSquad() then
+	local squadPreview = false
+	if SquadsState.LayoutShown then
+		-- HUD Editor open: always show all example rows (even while in a squad)
 		list = SquadsPreviewMembers()
+		squadPreview = true
 	end
 	-- "Show yourself" off: leave your own row out, the others move up
-	if not SquadsSettings.ShowSelf then
+	if not SquadsSettings.ShowSelf and not squadPreview then
 		local others = {}
 		for _, m in ipairs(list) do
 			if not m.isMe then
@@ -2237,8 +2834,8 @@ function SquadsDrawHud()
 	local count = math.min(#list, MAX_ROWS)
 	-- leader header: only while you are in a squad and you are the leader
 	local header = SquadsInSquad() and SquadsIAmLeader()
-	if SquadsState.LayoutShown and not SquadsInSquad() then
-		header = true     -- layout mode preview: show it so the frame can be placed
+	if squadPreview then
+		header = false    -- example rows fill all 5 slots of the frame
 	end
 	SquadsState.HeaderOffset = header and HEADER_HEIGHT or 0
 	Component.GetWidget("HeaderStar"):Show(header)
@@ -2249,7 +2846,15 @@ function SquadsDrawHud()
 		SquadsPlaceRow(n, SquadsState.HeaderOffset)
 		SquadsDrawRow(n, list[n])
 	end
-	SquadsSetHeightKeepTop(frame, math.max(1, count) * ROW_HEIGHT + 4 + SquadsState.HeaderOffset)
+	if SquadsState.LayoutShown then
+		-- HUD Editor: full height, the same as the editor box
+		SquadsSetHeightKeepTop(frame, MAX_ROWS * ROW_HEIGHT + 4)   -- XML height 314
+	else
+		SquadsSetHeightKeepTop(frame, math.max(1, count) * ROW_HEIGHT + 4 + SquadsState.HeaderOffset)
+	end
+	for n = 1, MAX_ROWS do
+		SquadsSetBarMask(n, SquadsState.BarWidth[n] or 0, (n - 1) * ROW_HEIGHT + (SquadsState.HeaderOffset or 0) + 29)
+	end
 	SquadsUpdateArrows()
 	SquadsUpdateHudVisibility()
 end
@@ -2281,7 +2886,7 @@ function SquadsPlaceRow(n, offset)
 	-- the health bar fill is a mask; keep its current width and move it down with the row
 	local bar = Component.GetWidget("HpBar" .. n)
 	local w = SquadsState.BarWidth[n] or 0
-	bar:SetMaskDims("left:8; width:" .. w .. "; top:" .. (t + 29) .. "; height:6")
+	SquadsSetBarMask(n, w, t + 29)
 end
 
 function SquadsDrawRow(n, m)
@@ -2361,7 +2966,7 @@ function SquadsDrawRow(n, m)
 		end
 	end
 	SquadsState.BarWidth[n] = math.floor(ratio * BAR_WIDTH + 0.5)
-	bar:SetMaskDims("left:8; width:" .. SquadsState.BarWidth[n] .. "; top:" .. ((n - 1) * ROW_HEIGHT + (SquadsState.HeaderOffset or 0) + 29) .. "; height:6")
+	SquadsSetBarMask(n, SquadsState.BarWidth[n], (n - 1) * ROW_HEIGHT + (SquadsState.HeaderOffset or 0) + 29)
 	bar:SetParam("tint", barColor:toRGB())
 	hpText:SetText(text)
 	if m.state == "living" or m.state == nil then
@@ -2431,6 +3036,7 @@ function SquadsRefreshAll()
 	SquadsState.MyName = Player.GetInfo()
 	SquadsState.MyId = Player.GetTargetId()
 	SquadsReadSquad()
+	SquadsDropSquadmatesFromNearby()
 	-- forget the menu selection if that person left
 	if SquadsState.Selected ~= nil then
 		local found = false
@@ -2526,7 +3132,10 @@ function SquadsStartMenuTimer()
 	SquadsMenuTimer:Schedule(0.5)
 end
 
+SquadsMenuTicks = 0
+
 function SquadsMenuTick()
+	SquadsMenuTicks = SquadsMenuTicks + 1
 	if SquadsState.MenuOpen then
 		SquadsScanNearby()
 		SquadsDrawMenu()
@@ -2609,9 +3218,80 @@ function SquadsNearbyLevel(info)
 	return "-"
 end
 
+-- Nearby should not list people who are in my squad (they are on the Squad tab).
+-- Current squad members, read straight from the roster: by cleaned lower-case
+-- name and by tostring(entityId). My own name and id are included too.
+local function SquadsSquadLookup()
+	local names, ids = {}, {}
+	if SquadsState.MyName ~= nil then
+		names[SquadsCleanName(SquadsState.MyName)] = true
+	end
+	if SquadsState.MyId ~= nil then
+		ids[tostring(SquadsState.MyId)] = true
+	end
+	if Squad ~= nil and Squad.GetRoster ~= nil then
+		local roster = Squad.GetRoster()
+		if roster ~= nil and roster.members ~= nil then
+			for _, m in ipairs(roster.members) do
+				if m.name ~= nil then
+					names[SquadsCleanName(m.name)] = true
+				end
+				if m.entityId ~= nil then
+					ids[tostring(m.entityId)] = true
+				end
+			end
+		end
+	end
+	return names, ids
+end
+
+-- True if this player (id / name / info) is in my squad right now
+function SquadsIsInMySquad(key, id, name, info)
+	if info ~= nil and (info.squad_member == true or info.squad_leader == true) then
+		return true
+	end
+	local names, ids = SquadsSquadLookup()
+	if id ~= nil and ids[tostring(id)] then
+		return true
+	end
+	if key ~= nil and ids[tostring(key)] then
+		return true
+	end
+	if name ~= nil and names[SquadsCleanName(name)] then
+		return true
+	end
+	if name ~= nil and Squad.GetIndexOf ~= nil and Squad.GetIndexOf(name) ~= nil then
+		return true
+	end
+	return false
+end
+
+-- Removes everyone who is in my squad from the Nearby cache
+-- (for example someone who just accepted an invite).
+function SquadsDropSquadmatesFromNearby()
+	for key, k in pairs(SquadsState.Known) do
+		if SquadsIsInMySquad(key, k.id, k.name, nil) or k.squadMember == true or k.squadLeader == true then
+			SquadsDebug("nearby: removed squad mate " .. key .. " " .. tostring(k.name))
+			SquadsState.Known[key] = nil
+		end
+	end
+	for key, id in pairs(SquadsState.Nearby) do
+		local info = Game.GetTargetInfo(id)
+		local name = (info ~= nil) and info.name or nil
+		if SquadsIsInMySquad(key, id, name, info) then
+			SquadsState.Nearby[key] = nil
+		end
+	end
+end
+
 -- Remembers a player we could read, so they stay listed while the game
 -- stops giving their info (for example while they are not targeted).
-local function SquadsRemember(key, id, info)
+-- Squad mates are never remembered for Nearby.
+function SquadsRemember(key, id, info)   -- global on purpose: SquadsOnLookAt is defined earlier in the file
+	if SquadsIsInMySquad(key, id, info.name, info) then
+		SquadsState.Known[key] = nil
+		return
+	end
 	local k = SquadsState.Known[key]
 	if k == nil then
 		k = { id = id }
@@ -2621,6 +3301,7 @@ local function SquadsRemember(key, id, info)
 	k.battleframe = info.battleframe
 	k.level = SquadsNearbyLevel(info)
 	k.squadMember = (info.squad_member == true)
+	k.squadLeader = (info.squad_leader == true)
 	k.hostile = (info.hostile == true)
 end
 
@@ -2637,12 +3318,93 @@ end
 
 local KEEP_SECONDS = 60      -- keep a lost player on the Nearby list this long
 
+-- A player was seen right now (available, looked at, or a live position): timer back to 0
+function SquadsMarkSeen(k)
+	if k == nil then
+		return
+	end
+	local now = SquadsNow()
+	if now ~= nil then
+		k.lastSeen = now
+		k.seenTick = nil
+	else
+		k.seenTick = SquadsMenuTicks
+	end
+	k.goneAt = nil
+	k.goneTicks = nil
+end
+
+-- Seconds since this player was last seen (works while the menu is closed)
+function SquadsSecondsSinceSeen(k, now)
+	if now ~= nil and k.lastSeen ~= nil then
+		return now - k.lastSeen
+	end
+	if k.seenTick ~= nil then
+		return (SquadsMenuTicks - k.seenTick) * 0.5
+	end
+	return 0
+end
+
+function SquadsIsSquadmate(k)
+	if k == nil then
+		return false
+	end
+	return k.squadMember == true or (k.name ~= nil and Squad.GetIndexOf(k.name) ~= nil)
+end
+
+-- Runs every 0.5 s, also while the menu is closed, so the 60 s countdown keeps running
+function SquadsTrackNearby()
+	SquadsScanNearby()
+	local now = SquadsNow()
+	for key, k in pairs(SquadsState.Known) do
+		local id = k.id
+		local at = SquadsGetMemberPosition(id)
+		if at ~= nil or SquadsState.LookedKey == key then
+			-- live position (or being looked at): seen now
+			SquadsMarkSeen(k)
+			local d = SquadsDistanceTo(at)
+			if d ~= nil then
+				k.lastDistance = d
+			end
+		elseif k.lastSeen == nil and k.seenTick == nil then
+			SquadsMarkSeen(k)
+		end
+		if SquadsIsSquadmate(k) or SquadsIsInMySquad(key, id, k.name, nil) then
+			-- squad mates are not shown on Nearby: forget them
+			SquadsState.Known[key] = nil
+			SquadsState.Nearby[key] = nil
+		elseif SquadsSecondsSinceSeen(k, now) > KEEP_SECONDS then
+			SquadsDebug("drop: " .. key .. " " .. tostring(k.name) .. " not seen for " .. KEEP_SECONDS .. "s")
+			SquadsState.Known[key] = nil
+			SquadsState.Nearby[key] = nil
+		end
+	end
+end
+
+function SquadsTrackTick()
+	SquadsMenuTicks = SquadsMenuTicks + 1
+	SquadsTrackNearby()
+	if SquadsState.MenuOpen then
+		SquadsDrawMenu()
+	end
+	SquadsTrackTimer:Schedule(0.5)
+end
+
+function SquadsStartTrackTimer()
+	if SquadsTrackTimer == nil then
+		SquadsTrackTimer = Callback2.Create()
+		SquadsTrackTimer:Bind(SquadsTrackTick)
+	end
+	SquadsTrackTimer:Cancel()
+	SquadsTrackTimer:Schedule(0.5)
+end
+
 function SquadsGetNearbyPlayers()
 	local list = {}
 	local myId = Player.GetTargetId()
 	local seen = {}
 	local now = SquadsNow()
-	local function AddPlayer(id, name, battleframe, level, squadFlag, hostile, stale, lastDistance, seenAgo)
+	local function AddPlayer(id, name, battleframe, level, squadFlag, hostile, stale, lastDistance, seenAgo, lastSeen, seenTick)
 		if seen[string.lower(name)] then
 			return
 		end
@@ -2652,7 +3414,7 @@ function SquadsGetNearbyPlayers()
 		seen[string.lower(name)] = true
 		local distance = lastDistance
 		if not stale then
-			distance = SquadsDistanceTo(SquadsGetMemberPosition(id))
+			distance = SquadsDistanceTo(SquadsGetMemberPosition(id)) or lastDistance
 		end
 		table.insert(list, {
 			name = name,
@@ -2663,6 +3425,8 @@ function SquadsGetNearbyPlayers()
 			inSquad = (Squad.GetIndexOf(name) ~= nil) or squadFlag,
 			stale = stale == true,
 			seenAgo = seenAgo,
+			lastSeen = lastSeen,
+			seenTick = seenTick,
 		})
 	end
 
@@ -2681,6 +3445,7 @@ function SquadsGetNearbyPlayers()
 		local info = Game.GetTargetInfo(id)
 		local k = SquadsState.Known[key]
 		local lost = (SquadsState.Nearby[key] == nil)
+		local available = not lost
 		if info ~= nil then
 			-- info can be read (also for some "lost" entities): trust it
 			if SquadsIsPlayerInfo(info) then
@@ -2703,57 +3468,72 @@ function SquadsGetNearbyPlayers()
 			k = nil
 		end
 
+		if k ~= nil and (SquadsIsSquadmate(k) or SquadsIsInMySquad(key, id, k.name, info)) then
+			-- in my squad: not listed on Nearby, and not kept in the cache
+			SquadsState.Known[key] = nil
+			k = nil
+		end
+
 		if k ~= nil then
 			local at = SquadsGetMemberPosition(id)
-			local live = (at ~= nil)   -- back again if a position can be read
-			if live then
-				if k.goneAt ~= nil then
-					SquadsDebug("back: " .. key .. " " .. tostring(k.name))
-				end
-				k.goneAt = nil
-				k.goneTicks = nil
-				local d = SquadsDistanceTo(at)
-				if d ~= nil then
-					k.lastDistance = d
-				end
-				AddPlayer(id, k.name, k.battleframe, k.level, k.squadMember, k.hostile, false)
-			else
-				-- lost or no position: keep greyed out for KEEP_SECONDS with the last known distance
-				local age
-				if now ~= nil then
-					if k.goneAt == nil then
-						k.goneAt = now
-						SquadsDebug("grey: " .. key .. " " .. tostring(k.name) .. " lost or no position, keeping " .. KEEP_SECONDS .. "s")
+			local looked = (SquadsState.LookedKey == key)
+			do
+				-- live only with a readable position or while looked at;
+				-- otherwise count down from the last time they were seen
+				if at ~= nil or looked then
+					SquadsMarkSeen(k)
+					local d = SquadsDistanceTo(at)
+					if d ~= nil then
+						k.lastDistance = d
 					end
-					age = now - k.goneAt
+					AddPlayer(id, k.name, k.battleframe, k.level, k.squadMember, k.hostile, false, k.lastDistance, nil, k.lastSeen, k.seenTick)
 				else
-					-- no clock: count menu refreshes (every 0.5 s)
-					k.goneTicks = (k.goneTicks or 0) + 1
-					age = k.goneTicks * 0.5
-				end
-				if age > KEEP_SECONDS then
-					SquadsDebug("drop: " .. key .. " " .. tostring(k.name) .. " lost and no position for " .. math.floor(age) .. "s")
-					SquadsState.Known[key] = nil
-					SquadsState.Nearby[key] = nil
-				else
-					AddPlayer(id, k.name, k.battleframe, k.level, k.squadMember, k.hostile, true, k.lastDistance, age)
+					if k.lastSeen == nil and k.seenTick == nil then
+						SquadsMarkSeen(k)
+					end
+					local age = SquadsSecondsSinceSeen(k, now)
+					if age > KEEP_SECONDS then
+						SquadsDebug("drop: " .. key .. " " .. tostring(k.name) .. " not seen for " .. math.floor(age) .. "s")
+						SquadsState.Known[key] = nil
+						SquadsState.Nearby[key] = nil
+					elseif age < 1 and available then
+						-- just seen (for example just became available): still show as live
+						AddPlayer(id, k.name, k.battleframe, k.level, k.squadMember, k.hostile, false, k.lastDistance, nil, k.lastSeen, k.seenTick)
+					else
+						AddPlayer(id, k.name, k.battleframe, k.level, k.squadMember, k.hostile, true, k.lastDistance, age, k.lastSeen, k.seenTick)
+					end
 				end
 			end
 		end
 		-- info nil and never seen as a player: keep the id and check again later
 	end
 
-	-- squad members are always known from the squad roster, even when not loaded nearby
-	for _, m in ipairs(SquadsState.Members) do
-		if not m.isMe and m.name ~= nil and m.entityId ~= nil and not seen[string.lower(m.name)] then
-			AddPlayer(m.entityId, m.name, m.battleframe, (m.battleframe ~= nil and m.battleframe ~= "") and tostring(m.battleframe) or "-", true, false, false)
+	-- live rows first, then the cached rows; inside each group the most recently seen player on top
+	local function seenKey(p)
+		if p.lastSeen ~= nil then
+			return p.lastSeen
 		end
+		if p.seenTick ~= nil then
+			return p.seenTick
+		end
+		return -1
 	end
-
-	-- live rows first (nearest first), then greyed rows (nearest last known distance first)
 	table.sort(list, function(a, b)
 		if a.stale ~= b.stale then
 			return not a.stale
+		end
+		if a.stale then
+			-- cached rows: shortest "ago" on top, longest "ago" at the bottom
+			local aa = a.seenAgo or 999999
+			local ab = b.seenAgo or 999999
+			if aa ~= ab then
+				return aa < ab
+			end
+		end
+		local sa = seenKey(a)
+		local sb = seenKey(b)
+		if sa ~= sb then
+			return sa > sb
 		end
 		local da = a.distance or 999999
 		local db = b.distance or 999999
@@ -2777,6 +3557,7 @@ function SquadsSetMenuRow(i, row)
 		Component.GetWidget("MenuRowName" .. i):SetText("")
 		Component.GetWidget("MenuRowCol2" .. i):SetText("")
 		Component.GetWidget("MenuRowCol3" .. i):SetText("")
+		Component.GetWidget("MenuRowCol4" .. i):SetText("")
 		btn:Show(false)
 		return
 	end
@@ -2800,6 +3581,9 @@ function SquadsSetMenuRow(i, row)
 	local c3 = Component.GetWidget("MenuRowCol3" .. i)
 	c3:SetText(row.col3 or "")
 	c3:SetTextColor((row.col3Color or COLORS.WHITE):toRGB())
+	local c4 = Component.GetWidget("MenuRowCol4" .. i)
+	c4:SetText(row.col4 or "")
+	c4:SetTextColor((row.col4Color or COLORS.WHITE):toRGB())
 	-- Invite button (Nearby tab only)
 	if row.invite ~= nil then
 		btn:Show(true)
@@ -2831,6 +3615,250 @@ function SquadsSetButton(name, label, shown, enabled)
 	end
 end
 
+-- ##########################################################################
+-- Sorting by clicking the column headers (Squad and Nearby tabs)
+-- Each tab remembers its own sort. col = nil means the default order.
+-- Clicks on a column: 1st = first direction, 2nd = opposite, 3rd = default.
+-- ##########################################################################
+local SquadsSort = {
+	Squad = { col = nil, asc = true },
+	Nearby = { col = nil, asc = true },
+}
+-- first direction for each column: Health (Squad col 2) starts highest first
+local SQUADS_SORT_FIRST_ASC = {
+	Squad = { [1] = true, [2] = false, [3] = true },
+	Nearby = { [1] = true, [2] = true, [3] = true, [4] = true },
+}
+-- Column layout of the Squad Menu list. Squad keeps its 3 columns;
+-- Nearby has 4: NAME | FRAME | DISTANCE | LAST SEEN.
+local SQUADS_MENU_LAYOUT = {
+	Squad = {
+		div = { 248, 420 },
+		head = { { 58, 186 }, { 256, 160 }, { 428, 108 } },
+		col2 = { 256, 160 }, col3 = { 428, 108 },
+	},
+	Nearby = {
+		div = { 236, 346, 454 },
+		head = { { 58, 174 }, { 244, 98 }, { 354, 96 }, { 462, 90 } },
+		col2 = { 244, 98 }, col3 = { 354, 96 }, col4 = { 462, 90 },
+	},
+}
+function SquadsApplyMenuLayout(tab)
+	local L = SQUADS_MENU_LAYOUT[tab]
+	local nearby = (tab == "Nearby")
+	for d = 1, 3 do
+		local div = Component.GetWidget("HeadDiv" .. d)
+		if L.div[d] ~= nil then
+			div:SetDims("left:" .. L.div[d] .. "; bottom:100%; width:5; height:33")
+			div:Show(true)
+		else
+			div:Show(false)
+		end
+	end
+	for c = 1, 4 do
+		local h = L.head[c]
+		if h ~= nil then
+			Component.GetWidget("HeadCol" .. c):SetDims("left:" .. h[1] .. "; width:" .. h[2] .. "; top:0; height:100%")
+		end
+	end
+	Component.GetWidget("HeadCol4"):Show(nearby)
+	-- click areas between the dividers
+	Component.GetWidget("HeadHit1"):SetDims("left:0; width:" .. L.div[1] .. "; top:0; height:100%")
+	Component.GetWidget("HeadHit2"):SetDims("left:" .. L.div[1] .. "; width:" .. (L.div[2] - L.div[1]) .. "; top:0; height:100%")
+	if nearby then
+		Component.GetWidget("HeadHit3"):SetDims("left:" .. L.div[2] .. "; width:" .. (L.div[3] - L.div[2]) .. "; top:0; height:100%")
+	else
+		Component.GetWidget("HeadHit3"):SetDims("left:" .. L.div[2] .. "; right:100%; top:0; height:100%")
+	end
+	Component.GetWidget("HeadHit4"):Show(nearby)
+	for i = 1, MENU_ROWS do
+		Component.GetWidget("MenuRowCol2" .. i):SetDims("left:" .. L.col2[1] .. "; width:" .. L.col2[2] .. "; top:0; height:100%")
+		Component.GetWidget("MenuRowCol3" .. i):SetDims("left:" .. L.col3[1] .. "; width:" .. L.col3[2] .. "; top:0; height:100%")
+		local c4 = Component.GetWidget("MenuRowCol4" .. i)
+		if nearby then
+			c4:SetDims("left:" .. L.col4[1] .. "; width:" .. L.col4[2] .. "; top:0; height:100%")
+		end
+		c4:Show(nearby)
+	end
+end
+
+-- Stable insertion sort (does not use the global table library)
+local function SquadsSortList(list, before)
+	for i = 2, #list do
+		local item = list[i]
+		local j = i - 1
+		while j >= 1 and before(item, list[j]) do
+			list[j + 1] = list[j]
+			j = j - 1
+		end
+		list[j + 1] = item
+	end
+end
+
+local function SquadsLowerName(p)
+	return string.lower(tostring(p.name or ""))
+end
+
+local function SquadsNameBefore(a, b)
+	return SquadsLowerName(a) < SquadsLowerName(b)
+end
+
+-- Squad STATE column: Alive, Downed, Dead, then anything else
+local function SquadsStateRank(m)
+	if m.state == nil or m.state == "living" then
+		return 1
+	elseif m.state == "incapacitated" then
+		return 2
+	elseif m.state == "dead" or m.state == "ghost" then
+		return 3
+	end
+	return 4
+end
+
+local function SquadsHealthPct(m)
+	if m.pct ~= nil then
+		return m.pct
+	end
+	if m.health ~= nil and m.maxHealth ~= nil and m.maxHealth > 0 then
+		return m.health / m.maxHealth
+	end
+	return nil
+end
+
+-- Compares two values where nil means "unknown" (always at the bottom).
+-- Returns true / false if the order is decided, nil if they tie.
+local function SquadsCompareKnown(a, b, asc)
+	if a == nil and b == nil then
+		return nil
+	elseif a == nil then
+		return false
+	elseif b == nil then
+		return true
+	elseif a == b then
+		return nil
+	elseif asc then
+		return a < b
+	end
+	return a > b
+end
+
+function SquadsSortSquadMembers(list)
+	local s = SquadsSort.Squad
+	if s.col == nil then
+		return
+	end
+	SquadsSortList(list, function(a, b)
+		local r
+		if s.col == 1 then
+			if SquadsLowerName(a) ~= SquadsLowerName(b) then
+				r = SquadsLowerName(a) < SquadsLowerName(b)
+				if s.asc then return r end
+				return not r
+			end
+			return false
+		elseif s.col == 2 then
+			r = SquadsCompareKnown(SquadsHealthPct(a), SquadsHealthPct(b), s.asc)
+			if r ~= nil then return r end
+			r = SquadsCompareKnown(a.health, b.health, s.asc)
+			if r ~= nil then return r end
+		else
+			r = SquadsCompareKnown(SquadsStateRank(a), SquadsStateRank(b), s.asc)
+			if r ~= nil then return r end
+		end
+		return SquadsNameBefore(a, b)
+	end)
+end
+
+function SquadsSortNearbyPlayers(list)
+	local s = SquadsSort.Nearby
+	if s.col == nil then
+		return
+	end
+	SquadsSortList(list, function(a, b)
+		local r
+		if s.col == 1 then
+			if SquadsLowerName(a) ~= SquadsLowerName(b) then
+				r = SquadsLowerName(a) < SquadsLowerName(b)
+				if s.asc then return r end
+				return not r
+			end
+			return false
+		elseif s.col == 2 then
+			local fa = SquadsFrameName(a.battleframe)
+			local fb = SquadsFrameName(b.battleframe)
+			if fa == "" or fa == "-" then fa = nil else fa = string.lower(fa) end
+			if fb == "" or fb == "-" then fb = nil else fb = string.lower(fb) end
+			r = SquadsCompareKnown(fa, fb, s.asc)
+			if r ~= nil then return r end
+		elseif s.col == 3 then
+			-- distance: live players with a known distance; cached or unknown at the bottom
+			local da = (not a.stale) and a.distance or nil
+			local db = (not b.stale) and b.distance or nil
+			r = SquadsCompareKnown(da, db, s.asc)
+			if r ~= nil then return r end
+			if da == nil and db == nil then
+				-- both unknown: most recently seen first
+				local aa = a.seenAgo or 0
+				local ab = b.seenAgo or 0
+				if aa ~= ab then
+					return aa < ab
+				end
+			end
+		else
+			-- last seen: seconds since last seen (live players = 0)
+			local aa = a.stale and (a.seenAgo or 999999) or 0
+			local ab = b.stale and (b.seenAgo or 999999) or 0
+			if aa ~= ab then
+				if s.asc then return aa < ab end
+				return aa > ab
+			end
+		end
+		return SquadsNameBefore(a, b)
+	end)
+end
+
+-- Header text: arrow on the active column, brighter colour
+local SQUADS_HEAD_TEXT = {
+	Squad = { "NAME", "HEALTH", "STATE" },
+	Nearby = { "NAME", "FRAME", "DISTANCE", "LAST SEEN" },
+}
+function SquadsUpdateHeaders(tab)
+	local s = SquadsSort[tab]
+	SquadsApplyMenuLayout(tab)
+	for i = 1, 4 do
+	  if SQUADS_HEAD_TEXT[tab][i] ~= nil then
+		local text = SQUADS_HEAD_TEXT[tab][i]
+		local w = Component.GetWidget("HeadCol" .. i)
+		if s.col == i then
+			w:SetText(text .. (s.asc and " ^" or " v"))
+			w:SetTextColor(COLORS.WHITE:toRGB())
+		else
+			w:SetText(text)
+			w:SetTextColor("#B8B8B8")
+		end
+	  end
+	end
+end
+
+function SquadsOnHeaderClick(args)
+	local col = tonumber(args.widget:GetTag())
+	if col == nil then
+		return
+	end
+	local tab = (SquadsState.MenuTab == "Squad") and "Squad" or "Nearby"
+	local s = SquadsSort[tab]
+	if s.col ~= col then
+		s.col = col
+		s.asc = SQUADS_SORT_FIRST_ASC[tab][col]
+	elseif s.asc == SQUADS_SORT_FIRST_ASC[tab][col] then
+		s.asc = not s.asc
+	else
+		s.col = nil
+		s.asc = true
+	end
+	SquadsDrawMenu()
+end
+
 -- Draws the menu for the current tab
 function SquadsDrawMenu()
 	if SquadsWindow ~= nil then
@@ -2843,6 +3871,17 @@ function SquadsDrawMenu()
 	Component.GetWidget("TabSquadText"):SetText("Squad")
 	Component.GetWidget("TabNearbyText"):SetText("Nearby")
 	SquadsUpdateAutoButtons()
+	Component.GetWidget("AutoInviteLabel"):SetText("Incoming Invites")
+	Component.GetWidget("AutoInviteHint"):SetText("Ask / Accept / Decline")
+	-- Incoming Invites controls only on the Squad tab (Nearby uses all 10 rows)
+	Component.GetWidget("AutoInviteLabel"):Show(onSquad)
+	Component.GetWidget("AutoInviteHint"):Show(onSquad)
+	Component.GetWidget("BtnInviteFriends"):Show(onSquad)
+	Component.GetWidget("BtnInviteOthers"):Show(onSquad)
+	-- Nearby tab only: footnote under the list
+	local note = Component.GetWidget("NearbyFootnote")
+	note:SetText("Note: Look at a player once to add them to the list (held for 60s).")
+	note:Show(not onSquad)
 	if onSquad then
 		SquadsDrawSquadTab()
 	else
@@ -2852,12 +3891,15 @@ end
 
 -- Squad tab: members with frame, name, leader star, health and state
 function SquadsDrawSquadTab()
-	Component.GetWidget("HeadCol1"):SetText("NAME")
-	Component.GetWidget("HeadCol2"):SetText("HEALTH")
-	Component.GetWidget("HeadCol3"):SetText("STATE")
+	SquadsUpdateHeaders("Squad")
 	local rows = {}
 	if SquadsInSquad() then
+		local members = {}
 		for _, m in ipairs(SquadsState.Members) do
+			members[#members + 1] = m
+		end
+		SquadsSortSquadMembers(members)
+		for _, m in ipairs(members) do
 			local row = {
 				name = m.name,
 				battleframe = m.battleframe,
@@ -2920,10 +3962,9 @@ end
 
 -- Nearby tab: players near you, nearest first, with Invite buttons
 function SquadsDrawNearbyTab()
-	Component.GetWidget("HeadCol1"):SetText("NAME")
-	Component.GetWidget("HeadCol2"):SetText("LEVEL")
-	Component.GetWidget("HeadCol3"):SetText("DISTANCE")
+	SquadsUpdateHeaders("Nearby")
 	local players = SquadsGetNearbyPlayers()
+	SquadsSortNearbyPlayers(players)
 	local full = #SquadsState.Members >= (Squad.GetMaxSquadSize() or 5)
 	local rows = {}
 	for i = 1, math.min(#players, MENU_ROWS) do
@@ -2932,17 +3973,31 @@ function SquadsDrawNearbyTab()
 			name = p.name,
 			battleframe = p.battleframe,
 			nameColor = p.inSquad and COLORS.STOCK_BLUE or COLORS.WHITE,
-			col2 = p.level or "-",
+			-- FRAME: real battleframe name (bunker = Engineer, etc.)
+			col2 = (p.battleframe ~= nil and p.battleframe ~= "") and SquadsFrameName(p.battleframe) or "-",
+			-- DISTANCE: live distance in white
 			col3 = p.distance and SquadsFormatDistance(p.distance) or "-",
-			col3Color = COLORS.GREY,
+			col3Color = COLORS.WHITE,
+			-- LAST SEEN: "Now" while live
+			col4 = "Now",
+			col4Color = COLORS.WHITE,
 		}
 		if p.stale then
-			-- lost or no position: greyed out, last known distance with "~", and how long ago
-			row.nameColor = COLORS.DIM
-			row.col2Color = COLORS.DIM
-			row.col3 = "~" .. row.col3
+			-- lost: greyed out but still readable, last known distance with "~",
+			-- and seconds since last seen in LAST SEEN
+			row.nameColor = COLORS.GREY
+			row.col2Color = COLORS.GREY
+			row.col3Color = COLORS.GREY
+			if p.distance ~= nil then
+				row.col3 = "~" .. row.col3
+			else
+				row.col3 = "-"
+			end
+			row.col4Color = COLORS.GREY
 			if p.seenAgo ~= nil then
-				row.col3 = row.col3 .. " " .. math.floor(p.seenAgo) .. "s"
+				row.col4 = math.floor(p.seenAgo) .. "s"
+			else
+				row.col4 = "-"
 			end
 		end
 		if p.inSquad then
@@ -2951,7 +4006,7 @@ function SquadsDrawNearbyTab()
 		elseif full then
 			row.invite = false
 			row.inviteLabel = "Squad full"
-		elseif SquadsState.SentInvites[string.lower(p.name)] then
+		elseif SquadsInviteStillSent(p.name) then
 			row.invite = false
 			row.inviteLabel = "Sent"
 		else
@@ -2986,68 +4041,52 @@ function SquadsSquadAction(action, name)
 end
 
 -- ##########################################################################
--- Auto Accept / Auto Decline squad invites
+-- Squad invite rules: "Friends: ..." and "Others: ..." cycling buttons
 -- ##########################################################################
 
--- Colours for the toggle buttons: green when on, dark grey when off
+local SQUADS_INVITE_NEXT = { ask = "accept", accept = "decline", decline = "ask" }
+local SQUADS_INVITE_LABEL = { ask = "Ask", accept = "Accept", decline = "Decline" }
+-- grey for Ask, green for Accept, red for Decline
+local SQUADS_INVITE_TINT = { ask = "#3A3A3A", accept = "#2E8B3A", decline = "#8B2E2E" }
+
+function SquadsCleanInviteRule(value)
+	if value == "accept" or value == "decline" then
+		return value
+	end
+	return "ask"
+end
+
+-- Shows both buttons with the current rule and its colour
 function SquadsUpdateAutoButtons()
-	local fb = Component.GetWidget("BtnAllowFriendsBg")
-	local ft = Component.GetWidget("BtnAllowFriendsText")
-	if SquadsSettings.AllowFriends then
-		fb:SetParam("tint", "#2E8B3A")
-		ft:SetText("Allow friends: On")
-		ft:SetTextColor(COLORS.WHITE:toRGB())
-	else
-		fb:SetParam("tint", "#3A3A3A")
-		ft:SetText("Allow friends: Off")
-		ft:SetTextColor(COLORS.GREY:toRGB())
-	end
-	local list = { { "AutoAccept", "Auto Accept", SquadsSettings.AutoAccept }, { "AutoDecline", "Auto Decline", SquadsSettings.AutoDecline } }
+	local list = { { "BtnInviteFriends", "Friends", SquadsSettings.InviteFriends }, { "BtnInviteOthers", "Others", SquadsSettings.InviteOthers } }
 	for _, b in ipairs(list) do
-		local bg = Component.GetWidget("Btn" .. b[1] .. "Bg")
-		local text = Component.GetWidget("Btn" .. b[1] .. "Text")
-		if b[3] then
-			bg:SetParam("tint", "#2E8B3A")
-			text:SetText(b[2] .. ": On")
-			text:SetTextColor(COLORS.WHITE:toRGB())
-		else
-			bg:SetParam("tint", "#3A3A3A")
-			text:SetText(b[2] .. ": Off")
+		local rule = SquadsCleanInviteRule(b[3])
+		Component.GetWidget(b[1] .. "Bg"):SetParam("tint", SQUADS_INVITE_TINT[rule])
+		local text = Component.GetWidget(b[1] .. "Text")
+		text:SetText(b[2] .. ": " .. SQUADS_INVITE_LABEL[rule])
+		if rule == "ask" then
 			text:SetTextColor(COLORS.GREY:toRGB())
+		else
+			text:SetTextColor(COLORS.WHITE:toRGB())
 		end
 	end
 end
 
--- Saves a setting the same way the options screen does, so it is remembered
-function SquadsSaveOption(id, value)
-	Component.SaveSetting("Option-checkbox:" .. id, value)
+-- Changes an option through our own options Liaison, so the options screen
+-- shows the same value and it is saved (same way the General tick boxes work).
+function SquadsSetOption(id, value)
+	Component.PostMessage(Component.GetInfo() .. ":_Liaison", "SetOption",
+		'{"id":"' .. id .. '","value":"' .. tostring(value) .. '"}')
 end
 
-function SquadsSetAuto(which)
-	if which == "AutoAccept" then
-		SquadsSettings.AutoAccept = not SquadsSettings.AutoAccept
-		if SquadsSettings.AutoAccept then
-			SquadsSettings.AutoDecline = false
-		end
-	elseif which == "AutoDecline" then
-		SquadsSettings.AutoDecline = not SquadsSettings.AutoDecline
-		if SquadsSettings.AutoDecline then
-			SquadsSettings.AutoAccept = false
-		end
+-- A click moves to the next choice: Ask -> Accept -> Decline -> Ask
+function SquadsOnInviteRuleButton(args)
+	local tag = args.widget:GetTag()
+	if tag == "InviteFriends" then
+		SquadsSetOption("SquadsInviteFriends", SQUADS_INVITE_NEXT[SquadsCleanInviteRule(SquadsSettings.InviteFriends)])
+	elseif tag == "InviteOthers" then
+		SquadsSetOption("SquadsInviteOthers", SQUADS_INVITE_NEXT[SquadsCleanInviteRule(SquadsSettings.InviteOthers)])
 	end
-	SquadsSaveOption("SquadsAutoAccept", SquadsSettings.AutoAccept)
-	SquadsSaveOption("SquadsAutoDecline", SquadsSettings.AutoDecline)
-	SquadsUpdateAutoButtons()
-end
-
-function SquadsOnAutoButton(args)
-	SquadsSetAuto(args.widget:GetTag())
-end
-
-function SquadsOnAllowFriendsButton(args)
-	SquadsSettings.AllowFriends = not SquadsSettings.AllowFriends
-	SquadsSaveOption("SquadsAllowFriends", SquadsSettings.AllowFriends)
-	SquadsUpdateAutoButtons()
 end
 
 function SquadsTellUser(text)
@@ -3080,27 +4119,56 @@ function SquadsIsFriend(name)
 	return false
 end
 
+-- True if we are in a squad with someone else (the game has no Squad.IsInSquad)
+function SquadsInSquadNow()
+	if Squad == nil or Squad.GetRoster == nil then
+		return false
+	end
+	local roster = Squad.GetRoster()
+	if roster == nil or roster.members == nil then
+		return false
+	end
+	local count = 0
+	for _ in pairs(roster.members) do
+		count = count + 1
+	end
+	return count > 1
+end
+
 function OnSquadsInviteReceived(args)
+	log("[InfoBucket Squads] invite received from " .. tostring(args and args.leader)
+		.. " (Friends: " .. tostring(SquadsSettings.InviteFriends) .. ", Others: " .. tostring(SquadsSettings.InviteOthers)
+		.. ", Show squad " .. tostring(SquadsSettings.Show) .. ")")
 	if args == nil or args.leader == nil or not SquadsSettings.Show then
 		return
 	end
+	local friend = SquadsIsFriend(args.leader)
+	local rule, which
+	if friend == true then
+		rule = SquadsCleanInviteRule(SquadsSettings.InviteFriends)
+		which = "Friends"
+	else
+		-- not a friend, or the friends list can't be read: use the Others rule
+		rule = SquadsCleanInviteRule(SquadsSettings.InviteOthers)
+		which = "Others"
+	end
+	log("[InfoBucket Squads] invite from " .. tostring(args.leader) .. ": isFriend = " .. tostring(friend)
+		.. ", rule " .. which .. " = " .. rule)
 	local action = nil
-	if SquadsSettings.AutoAccept and not Squad.IsInSquad() then
-		action = "accept"
-	elseif SquadsSettings.AutoDecline then
-		-- never auto-decline a friend; if the friends list can't be read, play it safe
-		if not SquadsSettings.AllowFriends then
-			action = "decline"      -- decline everyone
+	if rule == "accept" then
+		if SquadsInSquadNow() then
+			log("[InfoBucket Squads] auto accept skipped: already in a squad")
 		else
-			local friend = SquadsIsFriend(args.leader)
-			if friend == false then
-				action = "decline"
-			end
+			action = "accept"
 		end
+	elseif rule == "decline" then
+		action = "decline"
 	end
 	if action == nil then
+		log("[InfoBucket Squads] invite left for the stock popup")
 		return      -- let the stock popup show
 	end
+	log("[InfoBucket Squads] invite: will " .. action)
 	SquadsAutoInvite.Leader = args.leader
 	SquadsAutoInvite.Action = action
 	if SquadsAutoInvite.Timer == nil then
@@ -3118,13 +4186,19 @@ function SquadsAnswerInvite()
 	end
 	SquadsAutoInvite.Leader = nil
 	if SquadsAutoInvite.Action == "accept" then
-		if Squad.IsInSquad() then
+		if SquadsInSquadNow() then
+			log("[InfoBucket Squads] auto accept skipped: already in a squad")
 			return
 		end
-		Component.GenerateEvent("MY_SQUAD_HANDLER", { action = "accept", text = name })
+		-- Let the stock SquadManager accept: it accepts the last invite it showed
+		-- (Squad.AcceptInvite) AND removes its "Squad Invitation" notification.
+		Component.GenerateEvent("MY_SQUAD_HANDLER", { action = "accept" })
+		log("[InfoBucket Squads] auto accept " .. tostring(name) .. " (via stock SquadManager)")
 		SquadsTellUser("Auto-accepted squad invite from " .. tostring(name))
 	else
-		Component.GenerateEvent("MY_SQUAD_HANDLER", { action = "decline", text = name })
+		-- Let the stock SquadManager decline, so it also removes its notification
+		Component.GenerateEvent("MY_SQUAD_HANDLER", { action = "decline" })
+		log("[InfoBucket Squads] auto decline " .. tostring(name) .. " (via stock SquadManager)")
 		SquadsTellUser("Auto-declined squad invite from " .. tostring(name))
 	end
 end
@@ -3161,20 +4235,93 @@ function SquadsOnMenuRowClick(args)
 	SquadsDrawMenu()
 end
 
+-- "Sent" stays on the Invite button for 3 seconds, then it goes back to "Invite".
+-- The time is measured with the game clock System.GetClientTime (milliseconds).
+-- (The old check used System.GetLocalUnixTime, which can stay still, so
+-- "Sent" never ended.)
+local SENT_COOLDOWN = 3
+local SENT_TICKS = SENT_COOLDOWN * 2      -- 6 redraws of 0.5 s
+
+-- Seconds from the game clock (milliseconds), used only as an extra check
+local function SquadsClientSeconds()
+	if System ~= nil and System.GetClientTime ~= nil then
+		local v = tonumber(System.GetClientTime())
+		if v ~= nil then
+			return v / 1000
+		end
+	end
+	return nil
+end
+
+local SquadsSentTimer = nil
+
+-- 3 seconds after an invite, redraw the menu so "Sent" turns back into "Invite"
+-- even if nothing else changed.
+function SquadsSentTimerTick()
+	if SquadsState.MenuOpen then
+		SquadsDrawMenu()
+	end
+end
+
+local function SquadsScheduleSentReset()
+	if SquadsSentTimer == nil then
+		SquadsSentTimer = Callback2.Create()
+		SquadsSentTimer:Bind(SquadsSentTimerTick)
+	end
+	SquadsSentTimer:Cancel()
+	SquadsSentTimer:Schedule(SENT_COOLDOWN + 0.05)
+end
+
+function SquadsInviteStillSent(name)
+	if name == nil then
+		return false
+	end
+	local key = string.lower(name)
+	local sent = SquadsState.SentInvites[key]
+	if sent == nil then
+		return false
+	end
+	if type(sent) ~= "table" or sent.tick == nil then
+		-- old value from before: let it be clicked again
+		SquadsState.SentInvites[key] = nil
+		return false
+	end
+	-- game clock (seconds): the normal check
+	local now = SquadsClientSeconds()
+	if now ~= nil and sent.client ~= nil then
+		if now - sent.client >= SENT_COOLDOWN or now < sent.client then
+			SquadsState.SentInvites[key] = nil
+			return false
+		end
+		return true
+	end
+	-- no game clock: count redraws instead (about 0.5 s each)
+	local ticks = SquadsMenuTicks - sent.tick
+	if ticks >= SENT_TICKS or ticks < 0 then
+		SquadsState.SentInvites[key] = nil
+		return false
+	end
+	return true
+end
+
 function SquadsOnInviteClick(args)
 	local i = tonumber(args.widget:GetTag())
 	local row = SquadsState.MenuRows[i]
+	if row ~= nil and row.invite ~= true and row.inviteLabel == "Sent" and not SquadsInviteStillSent(row.name) then
+		row.invite = true      -- the 3 seconds are over
+	end
 	if row == nil or row.invite ~= true then
 		return
 	end
 	SquadsSquadAction("invite", row.name)
 	-- show it was sent, so it is not clicked twice
 	if row.name ~= nil then
-		SquadsState.SentInvites[string.lower(row.name)] = true
+		SquadsState.SentInvites[string.lower(row.name)] = { tick = SquadsMenuTicks, client = SquadsClientSeconds() }
 	end
 	row.invite = false
 	row.inviteLabel = "Sent"
 	SquadsSetMenuRow(i, row)
+	SquadsScheduleSentReset()
 end
 
 function SquadsOnInviteEnter(args)
@@ -3317,9 +4464,14 @@ InterfaceOptions.AddCheckBox({ id = "SquadsHideStock", label = "Hide stock squad
 	-- Reset button (made from a tick box, because this client has no option buttons)
 	InterfaceOptions.AddCheckBox({id="ResetSquadsPos", label="Reset position and scale", default=false, subtab = {"Squads"}, tooltip = "Tick this box to put this frame back where it started, at 100% size. Click it again to untick it; every click resets."})
 InterfaceOptions.StopGroup({subtab = {"Squads"}})
-InterfaceOptions.AddCheckBox({ id = "SquadsAutoAccept", label = "Auto Accept squad invites (only while not in a squad)", default = false, subtab = {"Squads"}})
-InterfaceOptions.AddCheckBox({ id = "SquadsAutoDecline", label = "Auto Decline squad invites", default = false, subtab = {"Squads"}})
-InterfaceOptions.AddCheckBox({ id = "SquadsAllowFriends", label = "Allow friends' invites (Auto Decline never declines friends)", default = true, subtab = {"Squads"}})
+InterfaceOptions.AddChoiceMenu({ id = "SquadsInviteFriends", label = "Squad invites from friends", default = "ask", subtab = {"Squads"}})
+InterfaceOptions.AddChoiceEntry({ menuId = "SquadsInviteFriends", label = "Ask me (show the invite)", val = "ask" })
+InterfaceOptions.AddChoiceEntry({ menuId = "SquadsInviteFriends", label = "Accept automatically", val = "accept" })
+InterfaceOptions.AddChoiceEntry({ menuId = "SquadsInviteFriends", label = "Decline automatically", val = "decline" })
+InterfaceOptions.AddChoiceMenu({ id = "SquadsInviteOthers", label = "Squad invites from others", default = "ask", subtab = {"Squads"}})
+InterfaceOptions.AddChoiceEntry({ menuId = "SquadsInviteOthers", label = "Ask me (show the invite)", val = "ask" })
+InterfaceOptions.AddChoiceEntry({ menuId = "SquadsInviteOthers", label = "Accept automatically", val = "accept" })
+InterfaceOptions.AddChoiceEntry({ menuId = "SquadsInviteOthers", label = "Decline automatically", val = "decline" })
 InterfaceOptions.AddCheckBox({ id = "SquadsDebug", label = "Squads debug log (temporary)", default = false, subtab = {"Squads"}})
 InterfaceOptions.AddTextInput({ id = "SquadsMenuKey", label = "Squad Menu key (letter, number or F1-F12)", default = "P", maxlen = 3, whitespace = false, subtab = {"Squads"}})
 
@@ -3362,30 +4514,12 @@ OnMessageOption.SquadsHideStock = function(value)
 	SquadsSettings.HideStock = (value == true)
 	SquadsApplyStockFrame()
 end
-OnMessageOption.SquadsAutoAccept = function(value)
-	SquadsSettings.AutoAccept = (value == true)
-	if SquadsSettings.AutoAccept and SquadsSettings.AutoDecline then
-		SquadsSettings.AutoDecline = false
-		SquadsSaveOption("SquadsAutoDecline", false)
-	end
+OnMessageOption.SquadsInviteFriends = function(value)
+	SquadsSettings.InviteFriends = SquadsCleanInviteRule(value)
 	SquadsUpdateAutoButtons()
 end
--- if both were saved on somehow, keep Auto Accept and switch Auto Decline off
-function SquadsFixAutoConflict()
-	if SquadsSettings.AutoAccept and SquadsSettings.AutoDecline then
-		SquadsSettings.AutoDecline = false
-	end
-end
-OnMessageOption.SquadsAutoDecline = function(value)
-	SquadsSettings.AutoDecline = (value == true)
-	if SquadsSettings.AutoDecline and SquadsSettings.AutoAccept then
-		SquadsSettings.AutoAccept = false
-		SquadsSaveOption("SquadsAutoAccept", false)
-	end
-	SquadsUpdateAutoButtons()
-end
-OnMessageOption.SquadsAllowFriends = function(value)
-	SquadsSettings.AllowFriends = (value == true)
+OnMessageOption.SquadsInviteOthers = function(value)
+	SquadsSettings.InviteOthers = SquadsCleanInviteRule(value)
 	SquadsUpdateAutoButtons()
 end
 OnMessageOption.SquadsShowBackground = function(value)
@@ -3414,7 +4548,6 @@ end
 local SquadsOldLoaded = OnMessageOption.__LOADED
 OnMessageOption.__LOADED = function(value)
 	SquadsOldLoaded(value)
-	SquadsFixAutoConflict()
 	SquadsUpdateAutoButtons()
 	SquadsRefreshAll()
 end
@@ -3433,6 +4566,7 @@ function SquadsInit()
 	Component.GetWidget("BtnFriendsText"):SetText("Friends")
 	SquadsBindMenuKey(SquadsSettings.MenuKey)
 	SquadsRefreshAll()
+	SquadsStartTrackTimer()
 end
 
 function SquadsOnPlayerReady()
@@ -3458,6 +4592,7 @@ function SquadsOnEntityAvailable(args)
 		SquadsState.Nearby[tostring(args.entityId)] = args.entityId
 		-- Same as the stock nameplates: read the info right when the entity becomes available
 		SquadsCheckEntity(tostring(args.entityId), args.entityId)
+		SquadsMarkSeen(SquadsState.Known[tostring(args.entityId)])
 		SquadsDebug("available: " .. tostring(args.entityId) .. " eventType=" .. tostring(args.type) .. " " .. SquadsDescribe(Game.GetTargetInfo(args.entityId)))
 	end
 end
@@ -3490,6 +4625,11 @@ function SquadsOnEntityLost(args)
 		SquadsState.Nearby[key] = nil
 		-- a known player is not forgotten right away: the draw keeps them while
 		-- their position can still be read (see SquadsGetNearbyPlayers)
+		-- lost = last seen now, so the 60 s countdown starts right away (menu open or not)
+		local k = SquadsState.Known[key]
+		if k ~= nil and SquadsGetMemberPosition(args.entityId) == nil and SquadsState.LookedKey ~= key then
+			SquadsMarkSeen(k)
+		end
 	end
 end
 
@@ -3894,6 +5034,7 @@ local Settings = {
 	ChargeDisplay = "both",  -- slot 4 charge: "ring", "percent" or "both"
 	ChargeRingColor = {tint = "5AE332", alpha = 1},  -- slot 4 charge ring color (alpha = Color Picker Alpha slider)
 	ChargeRingBrightness = 100,  -- slot 4 charge ring brightness, 25..200%
+	ChargesMultiDeployTurret = 0,   -- Skill Charges: 0 = Auto, 1 = Off, 2-6 = custom max charges
 }
 
 local KEY_LABELS = {[187] = "=", [189] = "-", [220] = "\\"}
@@ -4000,6 +5141,12 @@ InterfaceOptions.AddCheckBox({id = "ResetActionBarPos", label = "Reset position 
 	tooltip = "Tick this box to put all 5 skill slots back where they started, at 100% size. Click it again to untick it; every click resets."})
 InterfaceOptions.StopGroup({subtab = {"Skill Slots"}})
 
+-- Skill Charges: max charges for each skill (all tiers of the skill together)
+InterfaceOptions.StartGroup({label = "Skill Charges", subtab = {"Skill Slots"}})
+InterfaceOptions.AddSlider({id = "ActionBarChargesMultiDeployTurret", label = "Multi Deploy Turret", default = 0, min = 0, max = 6, inc = 1, subtab = {"Skill Slots"},
+	tooltip = "How many charges Multi Deploy Turret has (all tiers: base, I, II, III...). 0 = Auto (3 for base/I/II, 4 for III+), 1 = Off, 2-6 = Custom max charges."})
+InterfaceOptions.StopGroup({subtab = {"Skill Slots"}})
+
 -- Option ids in InfoBucket -> the names the InfoActionBar code uses
 local OPTION_NAMES = {
 	ActionBarEnabled = "Enabled",
@@ -4008,6 +5155,7 @@ local OPTION_NAMES = {
 	ActionBarChargeDisplay = "ChargeDisplay",
 	ActionBarChargeRingColor = "ChargeRingColor",
 	ActionBarChargeRingBrightness = "ChargeRingBrightness",
+	ActionBarChargesMultiDeployTurret = "ChargesMultiDeployTurret",
 }
 
 -- ----------------------------------------------------------------------------
@@ -4219,9 +5367,240 @@ local MULTI_CHARGE_NAMES = {
 	["Multi Deploy Turret"] = 3, -- same ability, matched by name
 }
 
-local function maxCharges(abilityId, name)
+-- Skill name without its tier: "Multi Deploy Turret III" -> "Multi Deploy Turret"
+-- (removes a trailing roman numeral I, II, III, IV, V ... after a space)
+local ROMAN = { I = 1, II = 2, III = 3, IV = 4, V = 5, VI = 6 }
+local function skillBaseName(name)
+	if name == nil then return nil end
+	local s = tostring(name):gsub("%s+$", "")
+	local head, tier = string.match(s, "^(.-)%s+(%a+)$")
+	if head ~= nil and ROMAN[string.upper(tier)] ~= nil and head ~= "" then
+		return head
+	end
+	return s
+end
+
+-- Tier number from the name: no numeral = 0, I = 1, II = 2, III = 3 ...
+local function skillTier(name)
+	if name == nil then return 0 end
+	local tier = string.match(tostring(name):gsub("%s+$", ""), "%s+(%a+)$")
+	return (tier and ROMAN[string.upper(tier)]) or 0
+end
+
+-- Auto max charges for known multi-charge skills (by base name and tier)
+local function autoCharges(name)
+	if name == nil then return nil end
+	if string.lower(skillBaseName(name)) == "multi deploy turret" then
+		if skillTier(name) >= 3 then return 4 end   -- III, IV ...
+		return 3                                   -- base, I, II
+	end
+	return nil
+end
+
+-- If the game ever reports a max charge count, use it (ARES-35 does not seem to)
+local function apiMaxCharges(abilityId)
+	local info = Player.GetAbilityInfo(abilityId)
+	if type(info) == "table" then
+		for _, k in ipairs({ "maxCharges", "max_charges", "charges" }) do
+			local v = tonumber(info[k])
+			if v and v > 1 then return v end
+		end
+	end
+	local state = Player.GetAbilityState(abilityId)
+	local req = type(state) == "table" and state.requirements or nil
+	if type(req) == "table" then
+		local v = tonumber(req.maxCharges or req.maxChargeCount)
+		if v and v > 1 then return v end
+	end
+	return nil
+end
+
+
+-- Skill Charges: read the equipped item too (Game.GetItemInfoByType), like the
+-- Battleframe Garage does. The Garage shows item names such as "Multi Turret II",
+-- while the ability name can be "Multi Deploy Turret" without the tier.
+local function slottedInfoForAbility(abilityId, slot)
+	local abilities = Player.GetAbilities()
+	local slotted = type(abilities) == "table" and abilities.slotted or nil
+	if type(slotted) ~= "table" then return nil, nil end
+	slot = tonumber(slot)
+	if slot and slot >= 1 and slot <= 4 then
+		local s = slotted[slot]
+		if type(s) == "table" then return s, slot end
+	end
+	local want = tonumber(abilityId) or abilityId
+	for i = 1, 4 do
+		local s = slotted[i]
+		if type(s) == "table" and s.abilityId and (tonumber(s.abilityId) or s.abilityId) == want then
+			return s, i
+		end
+	end
+	return nil, nil
+end
+
+local function itemInfoForSlotInfo(slotInfo)
+	if type(slotInfo) ~= "table" or not slotInfo.itemTypeId then return nil end
+	if not Game or not Game.GetItemInfoByType then return nil end
+	local info = Game.GetItemInfoByType(slotInfo.itemTypeId)
+	if type(info) == "table" then return info end
+	return nil
+end
+
+-- Base names (lower case, tier removed) that are the Multi Deploy Turret skill.
+local MULTI_BASE_NAMES = {
+	["multi deploy turret"] = true,
+	["multi turret"] = true,
+}
+
+local function isMultiDeployName(name)
+	if name == nil then return false end
+	local base = skillBaseName(name)
+	return base ~= nil and MULTI_BASE_NAMES[string.lower(base)] == true
+end
+
+-- Only exact, safe attribute labels are read as a charge/turret cap.
+-- Duration, damage, cooldown, range and the like are never used.
+local SAFE_CAP_LABELS = {
+	["max charges"] = true,
+	["charges"] = true,
+	["max turrets"] = true,
+	["max deployables"] = true,
+	["turret limit"] = true,
+	["deployable limit"] = true,
+}
+
+local function attributeCap(itemInfo)
+	if type(itemInfo) ~= "table" or type(itemInfo.attributes) ~= "table" then return nil end
+	for _, attr in pairs(itemInfo.attributes) do
+		if type(attr) == "table" then
+			local label = attr.display_name or attr.name
+			if type(label) == "string" and SAFE_CAP_LABELS[string.lower(label)] then
+				local v = tonumber(attr.value)
+				if v and v >= 2 and v <= 6 and v == math.floor(v) then return v end
+			end
+		end
+	end
+	return nil
+end
+
+local function attributeText(itemInfo)
+	if type(itemInfo) ~= "table" or type(itemInfo.attributes) ~= "table" then return "(none)" end
+	local parts = {}
+	for k, attr in pairs(itemInfo.attributes) do
+		if type(attr) == "table" then
+			local label = attr.display_name or attr.name or k
+			parts[#parts + 1] = tostring(label) .. "=" .. tostring(attr.value)
+		else
+			parts[#parts + 1] = tostring(k) .. "=" .. tostring(attr)
+		end
+	end
+	if #parts == 0 then return "(none)" end
+	table.sort(parts)
+	return table.concat(parts, ", ")
+end
+
+local function tierLevelText(itemInfo)
+	if type(itemInfo) == "table" and type(itemInfo.tier) == "table" and itemInfo.tier.level ~= nil then
+		return tostring(itemInfo.tier.level)
+	end
+	return "nil"
+end
+
+-- Debug: log the slotted skills and their equipped items once per loadout change.
+local lastSkillDumpSig = nil
+local BACKPACK_SLOT_TO_ABILITY = { [7] = 1, [8] = 2, [9] = 3, [6] = 4 }
+local function dumpSlottedItems()
+	if not Settings.Debug then return end
+	local abilities = Player.GetAbilities()
+	local slotted = type(abilities) == "table" and abilities.slotted or nil
+	if type(slotted) ~= "table" then return end
+	local sigParts = {}
+	for i = 1, 4 do
+		local s = slotted[i]
+		if type(s) == "table" then
+			sigParts[#sigParts + 1] = tostring(s.abilityId) .. "/" .. tostring(s.itemTypeId)
+		else
+			sigParts[#sigParts + 1] = "-"
+		end
+	end
+	local loadout = Player.GetCurrentLoadout and Player.GetCurrentLoadout() or nil
+	local backpack = type(loadout) == "table" and type(loadout.modules) == "table" and loadout.modules.backpack or nil
+	local byAbility = {}
+	if type(backpack) == "table" then
+		for _, gear in pairs(backpack) do
+			if type(gear) == "table" then
+				local ab = BACKPACK_SLOT_TO_ABILITY[tonumber(gear.slot_type_id) or -1]
+				if ab then
+					byAbility[ab] = gear
+					sigParts[#sigParts + 1] = "b" .. ab .. "=" .. tostring(gear.item_guid)
+				end
+			end
+		end
+	end
+	local sig = table.concat(sigParts, "|")
+	if sig == lastSkillDumpSig then return end
+	lastSkillDumpSig = sig
+
+	debugLog("skill items dump: loadout " .. tostring(type(loadout) == "table" and loadout.name or nil))
+	for i = 1, 4 do
+		local s = slotted[i]
+		if type(s) == "table" and s.abilityId then
+			local abInfo = Player.GetAbilityInfo(s.abilityId)
+			local itemInfo = itemInfoForSlotInfo(s)
+			debugLog("skill items slot " .. i
+				.. ": abilityId=" .. tostring(s.abilityId)
+				.. " itemTypeId=" .. tostring(s.itemTypeId)
+				.. " abilityName=" .. tostring(type(abInfo) == "table" and abInfo.name or nil)
+				.. " itemName=" .. tostring(type(itemInfo) == "table" and itemInfo.name or nil)
+				.. " tier.level=" .. tierLevelText(itemInfo)
+				.. " attributes: " .. attributeText(itemInfo))
+		else
+			debugLog("skill items slot " .. i .. ": empty")
+		end
+		local gear = byAbility[i]
+		if gear and gear.item_guid and Player.GetItemInfo then
+			local owned = Player.GetItemInfo(gear.item_guid)
+			debugLog("skill items slot " .. i .. " backpack slot_type_id=" .. tostring(gear.slot_type_id)
+				.. " item_guid=" .. tostring(gear.item_guid)
+				.. " name=" .. tostring(type(owned) == "table" and owned.name or nil)
+				.. " tier.level=" .. tierLevelText(owned)
+				.. " attributes: " .. attributeText(owned))
+		end
+	end
+end
+-- Max charges for an ability, by the skill name (all tiers share one setting).
+-- Setting: 0 = Auto (game value if reported, else tier default), 1 = Off, 2-6 = custom.
+local function maxCharges(abilityId, name, slot)
 	if not abilityId then return nil end
-	return MULTI_CHARGE_IDS[abilityId] or (name and MULTI_CHARGE_NAMES[name]) or nil
+	local abInfo = Player.GetAbilityInfo(abilityId)
+	local abilityName = type(abInfo) == "table" and abInfo.name or nil
+	if name == nil then name = abilityName end
+	-- Equipped item, same source the Battleframe Garage uses for its gear names.
+	local slotInfo = slottedInfoForAbility(abilityId, slot)
+	local itemInfo = itemInfoForSlotInfo(slotInfo)
+	local itemName = type(itemInfo) == "table" and itemInfo.name or nil
+
+	local isMulti = isMultiDeployName(itemName) or isMultiDeployName(abilityName) or isMultiDeployName(name)
+		or MULTI_CHARGE_IDS[tonumber(abilityId) or abilityId] ~= nil
+	local setting = 0
+	if isMulti then
+		setting = tonumber(Settings.ChargesMultiDeployTurret) or 0
+	end
+	if setting == 1 then
+		return nil
+	elseif setting >= 2 then
+		return math.min(6, math.floor(setting))
+	end
+	if not isMulti then return nil end
+	local api = apiMaxCharges(abilityId)
+	if api then return api end
+	local cap = attributeCap(itemInfo)
+	if cap then return cap end
+	-- Auto tier: Roman numeral on the item name first, then the ability name.
+	local tier = skillTier(itemName)
+	if tier == 0 then tier = skillTier(abilityName or name) end
+	if tier >= 3 then return 4 end   -- III, IV ...
+	return 3                         -- base, I, II
 end
 
 -- Seconds. System.GetClientTime() is the game clock in milliseconds and keeps moving.
@@ -4288,11 +5667,6 @@ end
 local function countAbilityUse(abilityId, cooldown, source)
 	abilityId = tonumber(abilityId) or abilityId
 	local max = maxCharges(abilityId, nil)
-	if not max then
-		local info = Player.GetAbilityInfo(abilityId)
-		max = type(info) == "table" and maxCharges(abilityId, info.name) or nil
-		if max then MULTI_CHARGE_IDS[abilityId] = max end
-	end
 	if not max then return end
 	local d = getChargeData(abilityId)
 	local t = now()
@@ -4329,14 +5703,18 @@ end
 
 local function multiTurretAbilityId()
 	local abilities = Player.GetAbilities() or {}
+	local slotted = type(abilities.slotted) == "table" and abilities.slotted or abilities
 	for i = 1, 4 do
-		local a = abilities[i]
+		local a = slotted[i]
 		local id = type(a) == "table" and a.abilityId or a
 		id = tonumber(id)
 		if id and id > 0 then
 			if MULTI_CHARGE_IDS[id] then return id end
 			local info = Player.GetAbilityInfo(id)
-			if type(info) == "table" and MULTI_CHARGE_NAMES[info.name] then return id end
+			if type(info) == "table" and isMultiDeployName(info.name) then return id end
+			local slotInfo = slotted[i]
+			local itemInfo = itemInfoForSlotInfo(slotInfo)
+			if type(itemInfo) == "table" and isMultiDeployName(itemInfo.name) then return id end
 		end
 	end
 	return 34629
@@ -4405,7 +5783,7 @@ end
 -- Returns true if the charge number is shown (above the slot)
 local function drawChargeNumber(SLOT, abilityId)
 	logChargeState(SLOT, abilityId)
-	local max = maxCharges(abilityId, SLOT.name)
+	local max = maxCharges(abilityId, SLOT.name, SLOT.index <= 4 and SLOT.index or nil)
 	if not max then
 		showChargeNumber(SLOT, false)
 		SLOT.chargeTimers = nil
@@ -4422,8 +5800,13 @@ local function drawChargeNumber(SLOT, abilityId)
 	local state = Player.GetAbilityState(abilityId)
 	local isReady = type(state) == "table" and state.isReady == true
 
-	-- Where the game shows its own long cooldown, sync the running recharge to it.
-	if gameRecharge and d.missing > 0 then
+	-- Where the game shows its own long cooldown, the skill has 0 charges.
+	-- Set the tracker itself to 0 (all charges missing), so after /reloadui
+	-- (when earlier uses were not counted) it does not think charges are left.
+	-- The first charge comes back when the game cooldown ends; the next
+	-- recharges follow one duration apart.
+	if gameRecharge then
+		d.missing = max
 		d.endTime = t + remaining
 		d.duration = total
 	end
@@ -4431,15 +5814,17 @@ local function drawChargeNumber(SLOT, abilityId)
 	local left = max - d.missing
 
 	-- Safety net only. The timers themselves are never changed here.
-	-- A long cooldown while not ready means no charges are left.
-	if gameRecharge and not isReady then
+	-- While the game shows its cooldown countdown for this skill, no charges are left,
+	-- even if the game still says the ability is ready.
+	if gameRecharge then
 		d.forceZero = true
-	elseif isReady then
+	elseif isReady or not SLOT.inCooldown then
+		-- countdown finished: show the counted charges again
 		d.forceZero = false
 	end
 	if d.forceZero and left > 0 then left = 0 end
-	-- If the ability is ready, at least one charge is left.
-	if isReady and left == 0 then left = 1 end
+	-- If the ability is ready (and no cooldown countdown is running), at least one charge is left.
+	if isReady and not gameRecharge and not d.forceZero and left == 0 then left = 1 end
 
 	if left ~= d.lastShown then
 		d.lastShown = left
@@ -4499,9 +5884,11 @@ end
 local function drawAbilities()
 	local abilities = Player.GetAbilities() or {}
 	local slotted = abilities.slotted or {}
+	dumpSlottedItems()
 	for i = 1, 4 do
 		local SLOT = slots[i]
 		local slotInfo = slotted[i]
+
 		SLOT.KEY:SetText(abilityKeyLabel(i))
 		if slotInfo and slotInfo.abilityId then
 			if SLOT.abilityId ~= slotInfo.abilityId then
@@ -4976,6 +6363,26 @@ local function onOption(id, value)
 		Settings.ChargeRingBrightness = tonumber(value) or 100
 		if ready and slots[4] then drawChargeRing() end   -- apply brightness right away
 	end
+	if id == "ChargesMultiDeployTurret" then
+		Settings[id] = math.max(0, math.min(6, math.floor(tonumber(value) or 0)))
+		-- keep the counted charges within the new maximum, and redraw right away
+		for i = 1, 4 do
+			local SLOT = slots[i]
+			if SLOT and SLOT.abilityId then
+				local d = chargeData[tonumber(SLOT.abilityId) or SLOT.abilityId]
+				local max = maxCharges(SLOT.abilityId, SLOT.name, i)
+				if d then
+					if not max then
+						d.missing, d.endTime, d.forceZero = 0, nil, false
+					elseif d.missing > max then
+						d.missing = max
+					end
+					d.lastShown = nil
+				end
+			end
+		end
+		if ready then drawBar() end
+	end
 end
 
 function ActionBarOnComponentLoad()
@@ -5277,4 +6684,238 @@ do
 			setOptionValue(item.general, sectionState[item.section])
 		end
 	end
+end
+
+
+-- ##########################################################################
+-- Target preview while the HUD Editor (Interface options) is open
+-- ##########################################################################
+local TargetPreviewShown = false
+
+local function TargetShowPreview()
+	if not (UI.General.Enabled and UI.Target.Enabled) then
+		return
+	end
+	CancelTargetFade()
+	TargetPreviewShown = true
+	UI.Target.Frame:SetParam("alpha", 1)
+	UI.Target.Name:SetText("Sample Target")
+	UI.Target.Name:SetTextColor(COLORS.WHITE)
+	-- sample extra info, so the enabled boxes can be seen while positioning
+	local sample = ""
+	if TargetExtra.Title then sample = "Thunderstruck" end
+	local extras = {}
+	if TargetExtra.Battleframe then extras[#extras + 1] = "Engineer" end
+	if TargetExtra.Distance then extras[#extras + 1] = "24m" end
+	for i = 1, #extras do
+		if sample ~= "" then sample = sample .. "  -  " end
+		sample = sample .. extras[i]
+	end
+	UI.Target.Title:SetText(FitText(sample, "UbuntuBold_13", TARGET_TITLE_WIDTH))
+	UI.Target.Level:SetText("")
+	ShowTargetHealth({ Health = 750, MaxHealth = 1000 })
+end
+
+TargetExtraRefreshPreview = function()
+	if TargetPreviewShown then
+		TargetShowPreview()
+	end
+end
+
+local function TargetHidePreview()
+	if not TargetPreviewShown then
+		return
+	end
+	TargetPreviewShown = false
+	CancelTargetFade()
+	if TargetFrameShown and TentityId ~= nil then
+		-- a real target is showing: draw it again
+		TargetMain({entityId = TentityId})
+		return
+	end
+	if TargetFrameShown or TargetHolding then
+		return   -- a held target stays as it is
+	end
+	ClearAndHideTargetFrame()
+end
+
+-- while the sample is showing, real target updates must not replace it
+local TargetPreviewOldMain = TargetMain
+TargetMain = function(args)
+	TargetPreviewOldMain(args)
+	if TargetPreviewShown then
+		TargetShowPreview()
+	end
+end
+
+local TargetPreviewOldDisplay = OnMessageOption.__DISPLAY
+OnMessageOption.__DISPLAY = function(message)
+	if TargetPreviewOldDisplay ~= nil then
+		TargetPreviewOldDisplay(message)
+	end
+	if message == true then
+		TargetShowPreview()
+	else
+		TargetHidePreview()
+	end
+end
+-- ##########################################################################
+-- Health, Ammo and Energy examples while the HUD Editor (Interface options) is open
+-- ##########################################################################
+local HudPreviewShown = false
+
+local function ShowHealthPreview()
+	if not (UI.General.Enabled and UI.Health.Enabled) then return end
+	local ratio = 1200 / 1600
+	UI.Health.HP:SetText(ShortNumber(1200))
+	UI.Health.HP:SetTextColor(HealthTextColor(ratio):toRGB())
+	UI.Health.HPmax:SetText(ShortNumber(1600))
+	UI.Health.HPmax:SetTextColor(COLORS.STOCK_BLUE)
+	UI.Health.Frame:ParamTo("alpha", 1, 0.01, 0)
+end
+
+local function ShowAmmoPreview()
+	if not (UI.General.Enabled and UI.Ammo.Enabled) then return end
+	local clipRatio = 24 / 30
+	local ammoRatio = 90 / 150
+	UI.Ammo.Clip:SetText(ShortNumber(24))
+	UI.Ammo.Clip:SetTextColor(AmmoTextColor(clipRatio, COLORS.WHITE):toRGB())
+	UI.Ammo.Ammo:SetText(ShortNumber(90))
+	UI.Ammo.Ammo:SetTextColor(AmmoTextColor(ammoRatio, COLORS.STOCK_BLUE):toRGB())
+	UI.Ammo.ClipBar:MaskMoveTo("bottom:_; height:" .. math.floor(clipRatio * 76) .. "%", 0, 0, "ease-in")
+	UI.Ammo.ClipBar:ParamTo("tint", AmmoTextColor(clipRatio, COLORS.WHITE):toRGB(), 0.01, 0)
+	UI.Ammo.AmmoBar:MaskMoveTo("bottom:_; height:" .. math.floor(ammoRatio * 76) .. "%", 0, 0, "ease-in")
+	UI.Ammo.AmmoBar:ParamTo("tint", AmmoTextColor(ammoRatio, COLORS.STOCK_BLUE):toRGB(), 0.01, 0)
+	UI.Ammo.Frame:ParamTo("alpha", 1, 0.01, 0)
+end
+
+local function ShowEnergyPreview()
+	if not (UI.General.Enabled and UI.Energy.Enabled) then return end
+	UI.Energy.Text:SetText("65%")
+	UI.Energy.Text:SetTextColor(COLORS.WHITE)
+	UI.Energy.Frame:ParamTo("alpha", 1, 0.01, 0)
+end
+
+local function ShowHudPreviews()
+	HudPreviewShown = true
+	ShowHealthPreview()
+	ShowAmmoPreview()
+	ShowEnergyPreview()
+end
+
+local function HideHudPreviews()
+	if not HudPreviewShown then return end
+	HudPreviewShown = false
+	-- back to the real values (auto-hide when full is applied again)
+	OnHealthChange()
+	OnWeaponChange()
+	OnEnergyChange()
+end
+
+-- live updates while the HUD Editor is open must not replace the examples
+local HudPreviewOldHealth = OnHealthChange
+OnHealthChange = function(args)
+	HudPreviewOldHealth(args)
+	if HudPreviewShown then ShowHealthPreview() end
+end
+local HudPreviewOldWeaponState = OnWeaponStateChange
+OnWeaponStateChange = function(args)
+	HudPreviewOldWeaponState(args)
+	if HudPreviewShown then ShowAmmoPreview() end
+end
+local HudPreviewOldWeapon = OnWeaponChange
+OnWeaponChange = function(...)
+	HudPreviewOldWeapon(...)
+	if HudPreviewShown then ShowAmmoPreview() end
+end
+local HudPreviewOldEnergy = OnEnergyChange
+OnEnergyChange = function(args)
+	HudPreviewOldEnergy(args)
+	if HudPreviewShown then ShowEnergyPreview() end
+end
+
+local HudPreviewOldDisplay = OnMessageOption.__DISPLAY
+OnMessageOption.__DISPLAY = function(message)
+	if HudPreviewOldDisplay ~= nil then
+		HudPreviewOldDisplay(message)
+	end
+	if message == true then
+		ShowHudPreviews()
+	else
+		HideHudPreviews()
+	end
+end
+
+
+-- ----------------------------------------------------------------------------
+-- Reload UI button on the ESC / Dashboard menu
+-- The stock EscMenu hides the HUD with MY_HIDE_HUD_REQUEST {reason="dashboard"}.
+-- HudManager then sends MY_HUD_SHOW with show=false and dashboard=true, and
+-- show=true when the HUD comes back (ESC closed, or Options opened from ESC).
+-- ----------------------------------------------------------------------------
+local ReloadUiOpen = false
+local ReloadUiWanted = true
+
+local function ReloadUiToBool(v, default)
+	if v == nil then return default end
+	if v == false or v == "false" or v == 0 or v == "0" then return false end
+	return true
+end
+
+local function ReloadUiUpdate()
+	local frame = Component.GetFrame("ReloadUiButton")
+	if not frame then return end
+	local enabled = not (UI and UI.General and UI.General.Enabled == false)
+	if ReloadUiOpen and ReloadUiWanted and enabled then
+		frame:Show()
+	else
+		frame:Hide()
+	end
+end
+
+function ReloadUiInit()
+	local text = Component.GetWidget("ReloadUiText")
+	if text then text:SetText("Reload UI") end
+	ReloadUiOpen = false
+	ReloadUiUpdate()
+end
+
+function ReloadUiOnClick()
+	if System and System.ReloadUI then
+		System.ReloadUI()
+	end
+end
+
+function ReloadUiOnEnter()
+	local hover = Component.GetWidget("ReloadUiHover")
+	if hover then hover:SetParam("alpha", 0.35) end
+end
+
+function ReloadUiOnLeave()
+	local hover = Component.GetWidget("ReloadUiHover")
+	if hover then hover:SetParam("alpha", 0) end
+end
+
+local ReloadUiOldHudShow = MyHudShow
+function MyHudShow(args)
+	if ReloadUiOldHudShow ~= nil then ReloadUiOldHudShow(args) end
+	if type(args) == "table" then
+		if args.dashboard then
+			ReloadUiOpen = true
+		elseif args.show == true or args.show == false then
+			ReloadUiOpen = false
+		end
+	end
+	ReloadUiUpdate()
+end
+
+OnMessageOption.GeneralReloadUiButton = function(message)
+	ReloadUiWanted = ReloadUiToBool(message, true)
+	ReloadUiUpdate()
+end
+
+local ReloadUiOldEnabled = OnMessageOption.ENABLED
+OnMessageOption.ENABLED = function(message)
+	if ReloadUiOldEnabled ~= nil then ReloadUiOldEnabled(message) end
+	ReloadUiUpdate()
 end
