@@ -1607,15 +1607,17 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 			</Children>
 		</FullscreenFrame>
 		<!-- InfoBucket Chat (Stage 1): our chat window, bottom-left, drawn on top of the stock chat (stock depth is -20) -->
-		<HUDFrame name="IBChat" dimensions="left:0; bottom:100%-2; width:520; height:250" depth="-10">
+		<!-- PanelFrame (like the stock chat), so the text input can take keyboard focus. -->
+		<!-- depth -19 is just in front of the stock chat (-20) but behind menus and panels (0 and up). -->
+		<PanelFrame name="IBChat" dimensions="left:0; bottom:100%-2; width:800; height:250" depth="-19" permanent="true">
 			<Children>
 				<!-- dark semi-transparent panel -->
-				<StillArt id="IBChatBack" dimensions="dock:fill" style="texture:colors; region:black; tint:#05080C; alpha:0.88; eatsmice:false"/>
+				<StillArt id="IBChatBack" dimensions="dock:fill" style="texture:colors; region:black; tint:#05080C; alpha:0.97; eatsmice:false"/>
 				<!-- top tab bar: "All" tab and a "+" placeholder for Stage 2 -->
 				<Group id="IBChatTabs" dimensions="left:0; right:100%; top:0; height:22">
 					<StillArt dimensions="dock:fill" style="texture:colors; region:black; tint:#101820; alpha:0.9; eatsmice:false"/>
 					<StillArt dimensions="left:2; width:60; top:2; height:18" style="texture:colors; region:white; tint:#2D5F86; alpha:0.9; eatsmice:false"/>
-					<Text dimensions="left:2; width:60; top:2; height:18" style="font:Demi_10; halign:center; valign:center; color:#FFFFFF; drop-shadow:true; eatsmice:false">All</Text>
+					<Text id="IBChatTabAll" dimensions="left:2; width:60; top:2; height:18" style="font:Demi_10; halign:center; valign:center; color:#FFFFFF; drop-shadow:true; eatsmice:false">All</Text>
 					<Text id="IBChatPlus" dimensions="left:66; width:22; top:2; height:18" style="font:Demi_12; halign:center; valign:center; color:#B8B8B8; eatsmice:false">+</Text>
 					<FocusBox dimensions="left:66; width:22; top:2; height:18">
 						<Events>
@@ -1664,7 +1666,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 				</Group>
 			</Children>
 			<OnEscape bind="IBChat_OnEscape"/>
-		</HUDFrame>
+		</PanelFrame>
 	</Frames>
 
 </Component>

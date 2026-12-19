@@ -120,7 +120,8 @@ local IBCHAT_WhisperIdx = 1
 local IBCHAT_SlashComs = {}      -- slash commands registered by other addons (MY_SLASH_HANDLER)
 
 local IBCHAT_FocusTimer = nil    -- moves focus to our input after the stock chat opened
-local IBCHAT_GuardTimer = nil    -- keeps focus on our input for a short moment
+local IBCHAT_GuardTimer = nil
+local IBCHAT_RelayoutTimer = nil   -- lays the messages out again after a new one has wrapped
 local IBCHAT_GuardLeft  = 0
 local IBCHAT_GuardTicks = 0
 local IBCHAT_PendingText = nil   -- text to put in our input when it opens
@@ -183,21 +184,43 @@ local IBCHAT_LINE_XML = "<Group dimensions='left:0; right:100%; top:100%; height
 	"style='font:" .. IBCHAT_FONT .. "; halign:left; valign:top; wrap:true; clip:false; drop-shadow:true'/>" ..
 	"</Group>"
 
+-- Height of one text line, measured from the widget itself (falls back to 16).
+local function IBCHAT_LineHeight(L)
+	local lh = L.TEXT:GetLineHeight()
+	if type(lh) ~= "number" or lh <= 0 then lh = IBCHAT_LINE_HEIGHT end
+	return lh
+end
+
+-- How tall is this message, in pixels? Uses the real text size so wrapped
+-- lines are never cut off, and GetNumLines() as a second check.
+local function IBCHAT_Measure(L)
+	local lh = IBCHAT_LineHeight(L)
+	local n = L.TEXT:GetNumLines() or 1
+	if n < 1 then n = 1 end
+	local h = n * lh
+	local dims = L.TEXT:GetTextDims()
+	if type(dims) == "table" and type(dims.height) == "number" and dims.height > h then
+		h = dims.height
+	end
+	L.lines = math.max(n, math.ceil(h / lh - 0.05))
+	L.lh = lh
+	return h + 2   -- 2 px breathing room under each message
+end
+
 -- Lay out all lines from the bottom up, taking wrapped lines into account.
 local function IBCHAT_Layout()
 	local bounds = IBCHAT_LIST:GetBounds()
 	local listH = bounds.height
 	if listH == nil or listH <= 0 then listH = 160 end
-	local y = listH                         -- pixels from the top of the list, starts at the bottom
-	local skip = IBCHAT_Scroll              -- text lines to skip (scrolled up)
+	local y = listH - 2                     -- pixels from the top of the list, starts near the bottom
+	local skipPx = 0
 	for i = 1, #IBCHAT_Lines do
 		local L = IBCHAT_Lines[i]
-		local n = L.TEXT:GetNumLines() or 1
-		if n < 1 then n = 1 end
-		L.lines = n
-		local bottom = y + skip * IBCHAT_LINE_HEIGHT
-		local top = bottom - n * IBCHAT_LINE_HEIGHT
-		L.GROUP:SetDims("left:0; right:100%; top:" .. top .. "; height:" .. (n * IBCHAT_LINE_HEIGHT))
+		local h = IBCHAT_Measure(L)
+		if i == 1 then skipPx = IBCHAT_Scroll * L.lh end
+		local bottom = y + skipPx
+		local top = bottom - h
+		L.GROUP:SetDims("left:0; right:100%; top:" .. top .. "; height:" .. h)
 		L.GROUP:Show(bottom > 0 and top < listH)
 		y = top
 	end
@@ -217,6 +240,7 @@ local function IBCHAT_AddLine(channel, text, color, itemColor, itemName)
 		text = "[" .. stamp .. "] " .. text
 	end
 	L.TEXT:SetText(text)
+	if IBCHAT_RelayoutTimer ~= nil then IBCHAT_RelayoutTimer:Schedule(0.05) end
 	-- loot lines: colour the item name
 	if itemColor ~= nil and itemName ~= nil and itemName ~= "" then
 		local s = string.find(text, itemName, 1, true)
@@ -247,11 +271,14 @@ local function IBCHAT_ScrollBy(amount)
 	IBCHAT_Scroll = IBCHAT_Scroll - amount
 	if IBCHAT_Scroll < 0 then IBCHAT_Scroll = 0 end
 	-- do not scroll past the oldest message
-	local total = 0
-	for i = 1, #IBCHAT_Lines do total = total + (IBCHAT_Lines[i].lines or 1) end
+	local totalPx = 0
+	local lh = IBCHAT_LINE_HEIGHT
+	for i = 1, #IBCHAT_Lines do
+		totalPx = totalPx + IBCHAT_Measure(IBCHAT_Lines[i])
+		lh = IBCHAT_Lines[i].lh or lh
+	end
 	local bounds = IBCHAT_LIST:GetBounds()
-	local visible = math.floor((bounds.height or 160) / IBCHAT_LINE_HEIGHT)
-	local maxScroll = math.max(0, total - visible)
+	local maxScroll = math.max(0, math.ceil((totalPx - ((bounds.height or 160) - 2)) / lh))
 	if IBCHAT_Scroll > maxScroll then IBCHAT_Scroll = maxScroll end
 	IBCHAT_Layout()
 end
@@ -307,6 +334,7 @@ end
 local function IBCHAT_GuardFocus()
 	IBCHAT_GuardTicks = IBCHAT_GuardTicks + 1
 	if not IBCHAT_Typing then return end
+	if IBCHAT_INPUT.HasFocus ~= nil and IBCHAT_INPUT:HasFocus() then return end
 	IBCHAT_TakeFocus()
 	if IBCHAT_GuardTicks < 6 then
 		IBCHAT_GuardTimer:Schedule(0.05)
@@ -316,7 +344,6 @@ end
 local function IBCHAT_OpenNow()
 	if not IBCHAT_ShouldShow() then return end
 	IBCHAT_Typing = true
-	IBCHAT_FRAME:SetInteractable(true)
 	IBCHAT_CLICK:Hide()   -- let clicks reach the text box while typing
 	IBCHAT_INPUTGROUP:Show(true)
 	IBCHAT_HistIdx = 0
@@ -334,11 +361,10 @@ function IBChat_CloseInput()
 	if not IBCHAT_Typing then return end
 	IBCHAT_Typing = false
 	IBCHAT_SetInputText("")
-	IBCHAT_INPUT:ReleaseFocus()
+	if IBCHAT_INPUT.HasFocus == nil or IBCHAT_INPUT:HasFocus() then IBCHAT_INPUT:ReleaseFocus() end
 	Component.SetTextInput(nil)
 	Component.SetInputMode("game")
 	-- the window stays clickable so the input bar and mouse wheel work
-	IBCHAT_FRAME:SetInteractable(true)
 	IBCHAT_CLICK:Show(true)
 end
 
@@ -720,11 +746,17 @@ function IBChat_OnComponentLoad()
 	IBCHAT_FocusTimer:Bind(function() IBCHAT_OpenNow() end)
 	IBCHAT_GuardTimer = Callback2.Create()
 	IBCHAT_GuardTimer:Bind(function() IBCHAT_GuardFocus() end)
+	IBCHAT_RelayoutTimer = Callback2.Create()
+	IBCHAT_RelayoutTimer:Bind(function() IBCHAT_Layout() end)
 
 	InterfaceOptions.AddMovableFrame({ frame = IBCHAT_FRAME, label = "InfoBucket Chat", scalable = true })
-	IBCHAT_FRAME:SetInteractable(true)
 	IBCHAT_INPUTGROUP:Show(true)
 	IBCHAT_JUMP:Show(false)
+	-- make sure the tab labels are set (same text as in the XML)
+	local tabAll = Component.GetWidget("IBChatTabAll")
+	if tabAll ~= nil then tabAll:SetText("All") end
+	local plus = Component.GetWidget("IBChatPlus")
+	if plus ~= nil then plus:SetText("+") end
 	IBCHAT_UpdateChannelTag()
 	IBCHAT_ApplyVisibility()
 	IBCHAT_System("InfoBucket Chat (Stage 1) loaded.")
