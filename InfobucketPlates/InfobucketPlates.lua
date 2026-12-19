@@ -4503,3 +4503,144 @@ PLATE_UpdateVisibility = function(PLATE)
 		PLATE.DEP_FORCED = nil;
 	end
 end
+
+-- ##########################################################################
+-- Restock Station "+" badge
+-- Every friendly Restock Station nearby (yours and other players') gets a
+-- green-ringed badge with a white "+" above its nameplate, so it is easy to spot.
+-- On your own Restock Station the draining timer circle is there too, so the "+"
+-- moves up to sit just above the timer circle and never overlaps it.
+-- ##########################################################################
+local function RS_IsFriendlyRestock(PLATE)
+	if (PLATE == nil or PLATE.entityId == nil) then
+		return false;
+	end
+	local info = PLATE.info or {};
+	if (info.hostile) then
+		return false;
+	end
+	local n = PP_NormName(info.name);
+	local d = PP_NormName(info.deployableType);
+	if (string.find(n, "restock station", 1, true) or string.find(d, "restock station", 1, true)) then
+		return true;
+	end
+	-- the stored info may have been renamed earlier: ask the game directly
+	local fresh = Game.GetTargetInfo(PLATE.entityId);
+	if (fresh and not fresh.hostile) then
+		n = PP_NormName(fresh.name);
+		d = PP_NormName(fresh.deployableType);
+		if (string.find(n, "restock station", 1, true) or string.find(d, "restock station", 1, true)) then
+			return true;
+		end
+	end
+	return false;
+end
+
+local function RS_GetBadge(PLATE)
+	if (PLATE == nil or PLATE.GROUP == nil) then
+		return nil;
+	end
+	if (PLATE.RS_BADGE == nil or PLATE.RS_BADGE_GROUP ~= PLATE.GROUP) then
+		PLATE.RS_BADGE = PLATE.GROUP:GetChild("rs_plus");
+		PLATE.RS_BADGE_GROUP = PLATE.GROUP;
+		PLATE.RS_SHOWN = nil;
+		PLATE.RS_POS = nil;
+	end
+	return PLATE.RS_BADGE;
+end
+
+-- Show or hide the "+" badge on one plate. Returns true if it is shown.
+function RS_UpdateBadge(PLATE)
+	local B = RS_GetBadge(PLATE);
+	if (B == nil) then
+		return false;
+	end
+	local show = io_Enabled and RS_IsFriendlyRestock(PLATE);
+	if (not show) then
+		if (PLATE.RS_SHOWN ~= false) then
+			B:Show(false);
+			PLATE.RS_SHOWN = false;
+		end
+		return false;
+	end
+	-- own station with a timer circle: stack the "+" above the circle
+	local aboveTimer = false;
+	if (PLATE.tag ~= nil and DEP_CirclesOn and DEP_Timers[PLATE.tag] ~= nil) then
+		aboveTimer = true;
+	end
+	local pos = aboveTimer and "above" or "normal";
+	if (PLATE.RS_POS ~= pos) then
+		if (aboveTimer) then
+			-- timer circle: bottom +31, 44 tall (outer ring up to ~+79); badge 32 tall on top of it
+			B:SetDims("center-x:50%; bottom:100%+82; width:32; height:32;");
+		else
+			B:SetDims("center-x:50%; bottom:100%+31; width:32; height:32;");
+		end
+		PLATE.RS_POS = pos;
+	end
+	if (PLATE.RS_SHOWN ~= true) then
+		B:Show(true);
+		PLATE.RS_SHOWN = true;
+	end
+	return true;
+end
+
+-- Keep friendly Restock Station plates visible (even at full health, or if they
+-- were treated as a hidden powerup). The health bar still follows Hide Full Health Bars.
+local RS_OldUpdateVisibility = PLATE_UpdateVisibility;
+PLATE_UpdateVisibility = function(PLATE)
+	RS_OldUpdateVisibility(PLATE);
+	if (PLATE == nil) then return end
+	local shown = RS_UpdateBadge(PLATE);
+	if (shown) then
+		PLATE.FRAME:Show(true);
+		if (PLATE.GROUP ~= nil) then
+			PLATE.GROUP:Show(true);
+		end
+		if (PLATE.entityId) then
+			Component.GenerateEvent("MY_HIDE_ENTITY_PLATE", {entityId=PLATE.entityId, hide=true});
+		end
+	end
+end
+
+-- After a plate's widgets are (re)built, put the badge back if needed.
+local RS_OldCreateElements = PLATE_CreateElements;
+PLATE_CreateElements = function(PLATE)
+	RS_OldCreateElements(PLATE);
+	if (PLATE ~= nil) then
+		PLATE.RS_BADGE = nil;
+		RS_UpdateBadge(PLATE);
+	end
+end
+
+-- A recycled plate must not carry the "+" to its next entity.
+local RS_OldRecycleOut = PLATE_RecycleOut;
+PLATE_RecycleOut = function(PLATE)
+	if (PLATE ~= nil and PLATE.RS_BADGE ~= nil) then
+		PLATE.RS_BADGE:Show(false);
+		PLATE.RS_SHOWN = false;
+		PLATE.RS_POS = nil;
+	end
+	return RS_OldRecycleOut(PLATE);
+end
+
+-- Make sure nearby Restock Stations have a plate, even if no "available" event came.
+local RS_OldRefreshPulse = PP_RefreshPulse;
+PP_RefreshPulse = function(...)
+	RS_OldRefreshPulse(...);
+	if (io_Enabled and Game.GetAvailableTargets) then
+		for _, entityId in ipairs(Game.GetAvailableTargets() or {}) do
+			local tag = tostring(entityId);
+			if (not w_PLATES[tag] and not w_ToRecycle[tag]) then
+				local info = Game.GetTargetInfo(entityId);
+				if (info and not info.hostile and (string.find(PP_NormName(info.name), "restock station", 1, true)
+						or string.find(PP_NormName(info.deployableType), "restock station", 1, true))) then
+					OnEntityAvailable({entityId = entityId});
+				end
+			end
+		end
+	end
+	for _, PLATE in pairs(w_PLATES) do
+		RS_UpdateBadge(PLATE);
+	end
+end
