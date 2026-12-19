@@ -7332,7 +7332,7 @@ DEPLOYABLES = {
 	ShowTimer = true,
 	ShowTimerBar = true,
 	GrowUp = false,
-	Width = 240,
+	Width = 260,
 	MaxRows = 8,
 	List = {},        -- key -> deployable record
 	Pending = {},     -- key -> {id, created} waiting for the game to give info
@@ -7632,7 +7632,8 @@ local function DEP_SetRow(i, top, name, timer, health, timeRatio)
 	local w = DEPLOYABLES.Width
 	local barW = w - 16
 	local nameW = Component.GetWidget("DepName" .. i)
-	nameW:SetDims("left:8; width:" .. (w - 16 - 58) .. "; top:" .. (top + 3) .. "; height:22")
+	-- name ends 12 px before the timer starts (timer box is 58 px, 8 px from the right edge)
+	nameW:SetDims("left:8; width:" .. (w - 16 - 58 - 12) .. "; top:" .. (top + 3) .. "; height:22")
 	nameW:SetText(name or "")
 	nameW:Show(true)
 	local timerW = Component.GetWidget("DepTimer" .. i)
@@ -7878,7 +7879,7 @@ InterfaceOptions.AddCheckBox({id = "DEP_ShowTimerBar", label = "Show Timer Bar",
 InterfaceOptions.AddChoiceMenu({id = "DEP_GrowDirection", label = "Grow Direction", default = "down", subtab = {"Deployables"}})
 InterfaceOptions.AddChoiceEntry({menuId = "DEP_GrowDirection", val = "down", label = "Down", subtab = {"Deployables"}})
 InterfaceOptions.AddChoiceEntry({menuId = "DEP_GrowDirection", val = "up", label = "Up", subtab = {"Deployables"}})
-InterfaceOptions.AddSlider({id = "DEP_Width", label = "Width", default = 240, min = 180, max = 360, inc = 10, subtab = {"Deployables"}})
+InterfaceOptions.AddSlider({id = "DEP_Width", label = "Width", default = 260, min = 180, max = 360, inc = 10, subtab = {"Deployables"}})
 InterfaceOptions.AddSlider({id = "DEP_MaxRows", label = "Max Rows", default = 8, min = 3, max = 12, inc = 1, subtab = {"Deployables"}})
 InterfaceOptions.AddCheckBox({id = "DEP_ResetPos", label = "Reset position and scale", default = false, subtab = {"Deployables"}, tooltip = "Tick this box to put this frame back where it started, at 100% size. Click it again to untick it; every click resets."})
 InterfaceOptions.StopGroup({subtab = {"Deployables"}})
@@ -7901,7 +7902,7 @@ function IB_Deployables_HandleOption(id, val)
 	elseif id == "DEP_GrowDirection" then
 		DEPLOYABLES.GrowUp = (val == "up")
 	elseif id == "DEP_Width" then
-		DEPLOYABLES.Width = math.max(180, math.min(360, tonumber(val) or 240))
+		DEPLOYABLES.Width = math.max(180, math.min(360, tonumber(val) or 260))
 	elseif id == "DEP_MaxRows" then
 		DEPLOYABLES.MaxRows = math.max(3, math.min(12, math.floor(tonumber(val) or 8)))
 	elseif id == "DEP_ResetPos" then
