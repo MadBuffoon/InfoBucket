@@ -328,16 +328,41 @@ local function IBCHAT_TakeFocus()
 	IBCHAT_INPUT:SetFocus()
 end
 
--- The stock chat opens its own input when Enter or / is pressed. We wait a
--- moment, then move the keyboard focus to our input box. For a short time we
--- check again, in case the stock chat grabs the focus back.
+-- Give our input the keyboard again, but ONLY if it lost it.
+-- Never touch an input that already has focus: calling SetFocus / SetTextInput
+-- again resets the text box and stops the player from typing.
+local function IBCHAT_RefocusIfLost()
+	if not IBCHAT_Typing then return end
+	-- "cursor" means a text box is being typed in. Anything else means the
+	-- keyboard was taken away from our input.
+	local mode = Component.GetInputMode()
+	if mode ~= "cursor" then
+		IBCHAT_TakeFocus()
+	end
+end
+
+-- After we take the focus from the stock chat, the stock input loses focus.
+-- Its OnLostFocus calls LeaveChatMode, which does SetTextInput(nil) and
+-- SetInputMode(nil) and so turns our typing off too. We check a few times
+-- during the first second and give the keyboard back only if it was taken.
+-- The typed text is never reset.
 local function IBCHAT_GuardFocus()
 	IBCHAT_GuardTicks = IBCHAT_GuardTicks + 1
 	if not IBCHAT_Typing then return end
-	if IBCHAT_INPUT.HasFocus ~= nil and IBCHAT_INPUT:HasFocus() then return end
-	IBCHAT_TakeFocus()
-	if IBCHAT_GuardTicks < 6 then
-		IBCHAT_GuardTimer:Schedule(0.05)
+	IBCHAT_RefocusIfLost()
+	if IBCHAT_GuardTicks < 10 then
+		IBCHAT_GuardTimer:Schedule(0.1)
+	end
+end
+
+-- The game tells us when the input mode changes (ON_INPUT_MODE_CHANGED).
+-- If the stock chat switched it back to game mode while we are typing,
+-- take the keyboard back right away (only if our input lost it).
+function IBChat_OnInputModeChanged(args)
+	if not IBCHAT_Typing then return end
+	local mode = type(args) == "table" and args.mode or nil
+	if mode ~= "cursor" then
+		IBCHAT_GuardTimer:Schedule(0.01)
 	end
 end
 
@@ -354,7 +379,7 @@ local function IBCHAT_OpenNow()
 	IBCHAT_Scroll = 0
 	IBCHAT_Layout()
 	IBCHAT_GuardTicks = 0
-	IBCHAT_GuardTimer:Schedule(0.05)
+	IBCHAT_GuardTimer:Schedule(0.1)
 end
 
 function IBChat_CloseInput()

@@ -8196,4 +8196,10 @@ do
 	OnMessageOption.GeneralToggleChat = function(message)
 		IBChat_OnOption(message)
 	end
+
+	local ChatOldInputMode = ActionBarOnInputModeChanged
+	function ActionBarOnInputModeChanged(...)
+		if ChatOldInputMode ~= nil then ChatOldInputMode(...) end
+		IBChat_OnInputModeChanged(...)
+	end
 end
