@@ -3514,12 +3514,31 @@ function SquadsIsFriend(name)
 	return false
 end
 
+-- True if we are in a squad with someone else (the game has no Squad.IsInSquad)
+function SquadsInSquadNow()
+	if Squad == nil or Squad.GetRoster == nil then
+		return false
+	end
+	local roster = Squad.GetRoster()
+	if roster == nil or roster.members == nil then
+		return false
+	end
+	local count = 0
+	for _ in pairs(roster.members) do
+		count = count + 1
+	end
+	return count > 1
+end
+
 function OnSquadsInviteReceived(args)
+	log("[InfoBucket Squads] invite received from " .. tostring(args and args.leader)
+		.. " (Auto Accept " .. tostring(SquadsSettings.AutoAccept) .. ", Auto Decline " .. tostring(SquadsSettings.AutoDecline)
+		.. ", Allow friends " .. tostring(SquadsSettings.AllowFriends) .. ", Show squad " .. tostring(SquadsSettings.Show) .. ")")
 	if args == nil or args.leader == nil or not SquadsSettings.Show then
 		return
 	end
 	local action = nil
-	if SquadsSettings.AutoAccept and not Squad.IsInSquad() then
+	if SquadsSettings.AutoAccept and not SquadsInSquadNow() then
 		action = "accept"
 	elseif SquadsSettings.AutoDecline then
 		-- never auto-decline a friend; if the friends list can't be read, play it safe
@@ -3533,8 +3552,10 @@ function OnSquadsInviteReceived(args)
 		end
 	end
 	if action == nil then
+		log("[InfoBucket Squads] invite left for the stock popup")
 		return      -- let the stock popup show
 	end
+	log("[InfoBucket Squads] invite: will " .. action)
 	SquadsAutoInvite.Leader = args.leader
 	SquadsAutoInvite.Action = action
 	if SquadsAutoInvite.Timer == nil then
@@ -3552,14 +3573,17 @@ function SquadsAnswerInvite()
 	end
 	SquadsAutoInvite.Leader = nil
 	if SquadsAutoInvite.Action == "accept" then
-		if Squad.IsInSquad() then
+		if SquadsInSquadNow() then
+			log("[InfoBucket Squads] auto accept skipped: already in a squad")
 			return
 		end
 		-- same call the stock SquadManager uses (MY_SQUAD_HANDLER ignores the name)
-		Squad.AcceptInvite(name)
+		local ok = Squad.AcceptInvite(name)
+		log("[InfoBucket Squads] auto accept " .. tostring(name) .. ": " .. tostring(ok))
 		SquadsTellUser("Auto-accepted squad invite from " .. tostring(name))
 	else
 		Squad.DeclineInvite(name, "SQUAD_DECLINE_AUTO")
+		log("[InfoBucket Squads] auto decline " .. tostring(name))
 		SquadsTellUser("Auto-declined squad invite from " .. tostring(name))
 	end
 end
