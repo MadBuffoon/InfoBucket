@@ -1745,12 +1745,15 @@ end
 
 -- Current place and size of a frame in screen pixels.
 local function IBCHAT_FrameRect(frame)
-	local b = frame:GetBounds()
-	if type(b) ~= "table" then return nil end
-	local x = b.left or 0
-	local y = b.top or 0
-	local w = b.width or 0
-	local h = b.height or 0
+	local a, b, c, d = frame:GetBounds()
+	local x, y, w, h
+	if type(a) == "table" then
+		x, y, w, h = a.left, a.top, a.width, a.height
+	else
+		x, y, w, h = a, b, c, d
+	end
+	x, y, w, h = tonumber(x), tonumber(y), tonumber(w), tonumber(h)
+	if x == nil or y == nil or w == nil or h == nil then return nil end
 	return x, y, w, h
 end
 

@@ -2143,7 +2143,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 		<!-- InfoBucket Chat resize wedge: its own small frame so it always draws on top
 		     of the chat window (the base game chat inside the input strip can cover
 		     widgets inside the window). Placed by Lua at the window's lower-right corner. -->
-		<PanelFrame name="IBChatWedgeMain" dimensions="left:-500; top:-500; width:18; height:18" depth="-30" permanent="true" visible="false">
+		<PanelFrame name="IBChatWedgeMain" dimensions="left:-500; top:-500; width:18; height:18" depth="-35" topmost="true" permanent="true" visible="false">
 			<Children>
 				<StillArt id="IBChatWedgeMainArt" dimensions="dock:fill" style="texture:IBChatWedge; eatsmice:false"/>
 				<FocusBox tag="main" dimensions="dock:fill">
@@ -2159,7 +2159,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 		<!-- InfoBucket Chat resize wedge: its own small frame so it always draws on top
 		     of the chat window (the base game chat inside the input strip can cover
 		     widgets inside the window). Placed by Lua at the window's lower-right corner. -->
-		<PanelFrame name="IBChatWedgeFloat1" dimensions="left:-500; top:-500; width:18; height:18" depth="-30" permanent="true" visible="false">
+		<PanelFrame name="IBChatWedgeFloat1" dimensions="left:-500; top:-500; width:18; height:18" depth="-35" topmost="true" permanent="true" visible="false">
 			<Children>
 				<StillArt id="IBChatWedgeFloat1Art" dimensions="dock:fill" style="texture:IBChatWedge; eatsmice:false"/>
 				<FocusBox tag="float1" dimensions="dock:fill">
@@ -2175,7 +2175,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 		<!-- InfoBucket Chat resize wedge: its own small frame so it always draws on top
 		     of the chat window (the base game chat inside the input strip can cover
 		     widgets inside the window). Placed by Lua at the window's lower-right corner. -->
-		<PanelFrame name="IBChatWedgeFloat2" dimensions="left:-500; top:-500; width:18; height:18" depth="-30" permanent="true" visible="false">
+		<PanelFrame name="IBChatWedgeFloat2" dimensions="left:-500; top:-500; width:18; height:18" depth="-35" topmost="true" permanent="true" visible="false">
 			<Children>
 				<StillArt id="IBChatWedgeFloat2Art" dimensions="dock:fill" style="texture:IBChatWedge; eatsmice:false"/>
 				<FocusBox tag="float2" dimensions="dock:fill">
@@ -2191,7 +2191,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 		<!-- InfoBucket Chat resize wedge: its own small frame so it always draws on top
 		     of the chat window (the base game chat inside the input strip can cover
 		     widgets inside the window). Placed by Lua at the window's lower-right corner. -->
-		<PanelFrame name="IBChatWedgeFloat3" dimensions="left:-500; top:-500; width:18; height:18" depth="-30" permanent="true" visible="false">
+		<PanelFrame name="IBChatWedgeFloat3" dimensions="left:-500; top:-500; width:18; height:18" depth="-35" topmost="true" permanent="true" visible="false">
 			<Children>
 				<StillArt id="IBChatWedgeFloat3Art" dimensions="dock:fill" style="texture:IBChatWedge; eatsmice:false"/>
 				<FocusBox tag="float3" dimensions="dock:fill">
@@ -2207,7 +2207,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 		<!-- InfoBucket Chat resize wedge: its own small frame so it always draws on top
 		     of the chat window (the base game chat inside the input strip can cover
 		     widgets inside the window). Placed by Lua at the window's lower-right corner. -->
-		<PanelFrame name="IBChatWedgeFloat4" dimensions="left:-500; top:-500; width:18; height:18" depth="-30" permanent="true" visible="false">
+		<PanelFrame name="IBChatWedgeFloat4" dimensions="left:-500; top:-500; width:18; height:18" depth="-35" topmost="true" permanent="true" visible="false">
 			<Children>
 				<StillArt id="IBChatWedgeFloat4Art" dimensions="dock:fill" style="texture:IBChatWedge; eatsmice:false"/>
 				<FocusBox tag="float4" dimensions="dock:fill">
