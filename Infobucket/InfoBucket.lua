@@ -3554,6 +3554,7 @@ function SquadsSetMenuRow(i, row)
 		Component.GetWidget("MenuRowName" .. i):SetText("")
 		Component.GetWidget("MenuRowCol2" .. i):SetText("")
 		Component.GetWidget("MenuRowCol3" .. i):SetText("")
+		Component.GetWidget("MenuRowCol4" .. i):SetText("")
 		btn:Show(false)
 		return
 	end
@@ -3577,6 +3578,9 @@ function SquadsSetMenuRow(i, row)
 	local c3 = Component.GetWidget("MenuRowCol3" .. i)
 	c3:SetText(row.col3 or "")
 	c3:SetTextColor((row.col3Color or COLORS.WHITE):toRGB())
+	local c4 = Component.GetWidget("MenuRowCol4" .. i)
+	c4:SetText(row.col4 or "")
+	c4:SetTextColor((row.col4Color or COLORS.WHITE):toRGB())
 	-- Invite button (Nearby tab only)
 	if row.invite ~= nil then
 		btn:Show(true)
@@ -3620,8 +3624,60 @@ local SquadsSort = {
 -- first direction for each column: Health (Squad col 2) starts highest first
 local SQUADS_SORT_FIRST_ASC = {
 	Squad = { [1] = true, [2] = false, [3] = true },
-	Nearby = { [1] = true, [2] = true, [3] = true },
+	Nearby = { [1] = true, [2] = true, [3] = true, [4] = true },
 }
+-- Column layout of the Squad Menu list. Squad keeps its 3 columns;
+-- Nearby has 4: NAME | FRAME | DISTANCE | LAST SEEN.
+local SQUADS_MENU_LAYOUT = {
+	Squad = {
+		div = { 248, 420 },
+		head = { { 58, 186 }, { 256, 160 }, { 428, 108 } },
+		col2 = { 256, 160 }, col3 = { 428, 108 },
+	},
+	Nearby = {
+		div = { 236, 346, 454 },
+		head = { { 58, 174 }, { 244, 98 }, { 354, 96 }, { 462, 90 } },
+		col2 = { 244, 98 }, col3 = { 354, 96 }, col4 = { 462, 90 },
+	},
+}
+function SquadsApplyMenuLayout(tab)
+	local L = SQUADS_MENU_LAYOUT[tab]
+	local nearby = (tab == "Nearby")
+	for d = 1, 3 do
+		local div = Component.GetWidget("HeadDiv" .. d)
+		if L.div[d] ~= nil then
+			div:SetDims("left:" .. L.div[d] .. "; bottom:100%; width:5; height:33")
+			div:Show(true)
+		else
+			div:Show(false)
+		end
+	end
+	for c = 1, 4 do
+		local h = L.head[c]
+		if h ~= nil then
+			Component.GetWidget("HeadCol" .. c):SetDims("left:" .. h[1] .. "; width:" .. h[2] .. "; top:0; height:100%")
+		end
+	end
+	Component.GetWidget("HeadCol4"):Show(nearby)
+	-- click areas between the dividers
+	Component.GetWidget("HeadHit1"):SetDims("left:0; width:" .. L.div[1] .. "; top:0; height:100%")
+	Component.GetWidget("HeadHit2"):SetDims("left:" .. L.div[1] .. "; width:" .. (L.div[2] - L.div[1]) .. "; top:0; height:100%")
+	if nearby then
+		Component.GetWidget("HeadHit3"):SetDims("left:" .. L.div[2] .. "; width:" .. (L.div[3] - L.div[2]) .. "; top:0; height:100%")
+	else
+		Component.GetWidget("HeadHit3"):SetDims("left:" .. L.div[2] .. "; right:100%; top:0; height:100%")
+	end
+	Component.GetWidget("HeadHit4"):Show(nearby)
+	for i = 1, MENU_ROWS do
+		Component.GetWidget("MenuRowCol2" .. i):SetDims("left:" .. L.col2[1] .. "; width:" .. L.col2[2] .. "; top:0; height:100%")
+		Component.GetWidget("MenuRowCol3" .. i):SetDims("left:" .. L.col3[1] .. "; width:" .. L.col3[2] .. "; top:0; height:100%")
+		local c4 = Component.GetWidget("MenuRowCol4" .. i)
+		if nearby then
+			c4:SetDims("left:" .. L.col4[1] .. "; width:" .. L.col4[2] .. "; top:0; height:100%")
+		end
+		c4:Show(nearby)
+	end
+end
 
 -- Stable insertion sort (does not use the global table library)
 local function SquadsSortList(list, before)
@@ -3731,7 +3787,7 @@ function SquadsSortNearbyPlayers(list)
 			if fb == "" or fb == "-" then fb = nil else fb = string.lower(fb) end
 			r = SquadsCompareKnown(fa, fb, s.asc)
 			if r ~= nil then return r end
-		else
+		elseif s.col == 3 then
 			-- distance: live players with a known distance; cached or unknown at the bottom
 			local da = (not a.stale) and a.distance or nil
 			local db = (not b.stale) and b.distance or nil
@@ -3745,6 +3801,14 @@ function SquadsSortNearbyPlayers(list)
 					return aa < ab
 				end
 			end
+		else
+			-- last seen: seconds since last seen (live players = 0)
+			local aa = a.stale and (a.seenAgo or 999999) or 0
+			local ab = b.stale and (b.seenAgo or 999999) or 0
+			if aa ~= ab then
+				if s.asc then return aa < ab end
+				return aa > ab
+			end
 		end
 		return SquadsNameBefore(a, b)
 	end)
@@ -3753,11 +3817,13 @@ end
 -- Header text: arrow on the active column, brighter colour
 local SQUADS_HEAD_TEXT = {
 	Squad = { "NAME", "HEALTH", "STATE" },
-	Nearby = { "NAME", "FRAME", "DISTANCE" },
+	Nearby = { "NAME", "FRAME", "DISTANCE", "LAST SEEN" },
 }
 function SquadsUpdateHeaders(tab)
 	local s = SquadsSort[tab]
-	for i = 1, 3 do
+	SquadsApplyMenuLayout(tab)
+	for i = 1, 4 do
+	  if SQUADS_HEAD_TEXT[tab][i] ~= nil then
 		local text = SQUADS_HEAD_TEXT[tab][i]
 		local w = Component.GetWidget("HeadCol" .. i)
 		if s.col == i then
@@ -3767,6 +3833,7 @@ function SquadsUpdateHeaders(tab)
 			w:SetText(text)
 			w:SetTextColor("#B8B8B8")
 		end
+	  end
 	end
 end
 
@@ -3900,29 +3967,29 @@ function SquadsDrawNearbyTab()
 			battleframe = p.battleframe,
 			nameColor = p.inSquad and COLORS.STOCK_BLUE or COLORS.WHITE,
 			col2 = p.level or "-",
+			-- DISTANCE: live distance in white
 			col3 = p.distance and SquadsFormatDistance(p.distance) or "-",
-			col3Color = COLORS.GREY,
+			col3Color = COLORS.WHITE,
+			-- LAST SEEN: "Now" while live
+			col4 = "Now",
+			col4Color = COLORS.WHITE,
 		}
 		if p.stale then
-			-- lost: greyed out but still readable, last known distance with "~", and how long ago
+			-- lost: greyed out but still readable, last known distance with "~",
+			-- and seconds since last seen in LAST SEEN
 			row.nameColor = COLORS.GREY
 			row.col2Color = COLORS.GREY
+			row.col3Color = COLORS.GREY
 			if p.distance ~= nil then
 				row.col3 = "~" .. row.col3
 			else
-				row.col3 = ""
-			end
-			if p.seenAgo ~= nil then
-				local ago = math.floor(p.seenAgo) .. "s ago"
-				if row.col3 ~= "" then
-					-- shorter, so it does not run into the Invite / In squad button
-					ago = math.floor(p.seenAgo) .. "s"
-					row.col3 = row.col3 .. " " .. ago
-				else
-					row.col3 = ago
-				end
-			elseif row.col3 == "" then
 				row.col3 = "-"
+			end
+			row.col4Color = COLORS.GREY
+			if p.seenAgo ~= nil then
+				row.col4 = math.floor(p.seenAgo) .. "s"
+			else
+				row.col4 = "-"
 			end
 		end
 		if p.inSquad then

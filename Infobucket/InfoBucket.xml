@@ -557,20 +557,28 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 							<Text id="HeadCol1" dimensions="left:58; width:186; top:0; height:100%" class="SquadMenuHeaderText"/>
 							<Text id="HeadCol2" dimensions="left:256; width:160; top:0; height:100%" class="SquadMenuHeaderText"/>
 							<Text id="HeadCol3" dimensions="left:428; width:108; top:0; height:100%" class="SquadMenuHeaderText"/>
-							<StillArt dimensions="left:248; bottom:100%; width:5; height:33" style="texture:Symbols; region:column_header_divider; eatsmice:false"/>
-							<StillArt dimensions="left:420; bottom:100%; width:5; height:33" style="texture:Symbols; region:column_header_divider; eatsmice:false"/>
+							<StillArt id="HeadDiv1" dimensions="left:248; bottom:100%; width:5; height:33" style="texture:Symbols; region:column_header_divider; eatsmice:false"/>
+							<StillArt id="HeadDiv2" dimensions="left:420; bottom:100%; width:5; height:33" style="texture:Symbols; region:column_header_divider; eatsmice:false"/>
+							<!-- Nearby tab only: LAST SEEN column -->
+							<StillArt id="HeadDiv3" dimensions="left:454; bottom:100%; width:5; height:33" style="texture:Symbols; region:column_header_divider; visible:false; eatsmice:false"/>
+							<Text id="HeadCol4" dimensions="left:462; width:90; top:0; height:100%" class="SquadMenuHeaderText" style="visible:false"/>
 							<!-- click a column header to sort (Squad and Nearby tabs) -->
-							<FocusBox tag="1" dimensions="left:0; width:248; top:0; height:100%" style="cursor:sys_hand">
+							<FocusBox id="HeadHit1" tag="1" dimensions="left:0; width:248; top:0; height:100%" style="cursor:sys_hand">
 								<Events>
 									<OnMouseUp bind="SquadsOnHeaderClick"/>
 								</Events>
 							</FocusBox>
-							<FocusBox tag="2" dimensions="left:248; width:172; top:0; height:100%" style="cursor:sys_hand">
+							<FocusBox id="HeadHit2" tag="2" dimensions="left:248; width:172; top:0; height:100%" style="cursor:sys_hand">
 								<Events>
 									<OnMouseUp bind="SquadsOnHeaderClick"/>
 								</Events>
 							</FocusBox>
-							<FocusBox tag="3" dimensions="left:420; right:100%; top:0; height:100%" style="cursor:sys_hand">
+							<FocusBox id="HeadHit3" tag="3" dimensions="left:420; right:100%; top:0; height:100%" style="cursor:sys_hand">
+								<Events>
+									<OnMouseUp bind="SquadsOnHeaderClick"/>
+								</Events>
+							</FocusBox>
+							<FocusBox id="HeadHit4" tag="4" dimensions="left:454; right:100%; top:0; height:100%" style="cursor:sys_hand; visible:false">
 								<Events>
 									<OnMouseUp bind="SquadsOnHeaderClick"/>
 								</Events>
@@ -586,6 +594,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 							<Text id="MenuRowName1" dimensions="left:68; width:230; top:0; height:100%" class="SquadMenuRowText"/>
 							<Text id="MenuRowCol21" dimensions="left:256; width:160; top:0; height:100%" class="SquadMenuRowText"/>
 							<Text id="MenuRowCol31" dimensions="left:428; width:108; top:0; height:100%" class="SquadMenuRowText"/>
+							<Text id="MenuRowCol41" dimensions="left:462; width:90; top:0; height:100%" class="SquadMenuRowText" style="visible:false"/>
 							<FocusBox id="MenuRowHit1" tag="1" dimensions="left:0; right:100%-110; top:0; height:100%">
 								<Events>
 									<OnMouseUp bind="SquadsOnMenuRowClick"/>
@@ -611,6 +620,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 							<Text id="MenuRowName2" dimensions="left:68; width:230; top:0; height:100%" class="SquadMenuRowText"/>
 							<Text id="MenuRowCol22" dimensions="left:256; width:160; top:0; height:100%" class="SquadMenuRowText"/>
 							<Text id="MenuRowCol32" dimensions="left:428; width:108; top:0; height:100%" class="SquadMenuRowText"/>
+							<Text id="MenuRowCol42" dimensions="left:462; width:90; top:0; height:100%" class="SquadMenuRowText" style="visible:false"/>
 							<FocusBox id="MenuRowHit2" tag="2" dimensions="left:0; right:100%-110; top:0; height:100%">
 								<Events>
 									<OnMouseUp bind="SquadsOnMenuRowClick"/>
@@ -637,6 +647,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 							<Text id="MenuRowName3" dimensions="left:68; width:230; top:0; height:100%" class="SquadMenuRowText"/>
 							<Text id="MenuRowCol23" dimensions="left:256; width:160; top:0; height:100%" class="SquadMenuRowText"/>
 							<Text id="MenuRowCol33" dimensions="left:428; width:108; top:0; height:100%" class="SquadMenuRowText"/>
+							<Text id="MenuRowCol43" dimensions="left:462; width:90; top:0; height:100%" class="SquadMenuRowText" style="visible:false"/>
 							<FocusBox id="MenuRowHit3" tag="3" dimensions="left:0; right:100%-110; top:0; height:100%">
 								<Events>
 									<OnMouseUp bind="SquadsOnMenuRowClick"/>
@@ -662,6 +673,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 							<Text id="MenuRowName4" dimensions="left:68; width:230; top:0; height:100%" class="SquadMenuRowText"/>
 							<Text id="MenuRowCol24" dimensions="left:256; width:160; top:0; height:100%" class="SquadMenuRowText"/>
 							<Text id="MenuRowCol34" dimensions="left:428; width:108; top:0; height:100%" class="SquadMenuRowText"/>
+							<Text id="MenuRowCol44" dimensions="left:462; width:90; top:0; height:100%" class="SquadMenuRowText" style="visible:false"/>
 							<FocusBox id="MenuRowHit4" tag="4" dimensions="left:0; right:100%-110; top:0; height:100%">
 								<Events>
 									<OnMouseUp bind="SquadsOnMenuRowClick"/>
@@ -688,6 +700,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 							<Text id="MenuRowName5" dimensions="left:68; width:230; top:0; height:100%" class="SquadMenuRowText"/>
 							<Text id="MenuRowCol25" dimensions="left:256; width:160; top:0; height:100%" class="SquadMenuRowText"/>
 							<Text id="MenuRowCol35" dimensions="left:428; width:108; top:0; height:100%" class="SquadMenuRowText"/>
+							<Text id="MenuRowCol45" dimensions="left:462; width:90; top:0; height:100%" class="SquadMenuRowText" style="visible:false"/>
 							<FocusBox id="MenuRowHit5" tag="5" dimensions="left:0; right:100%-110; top:0; height:100%">
 								<Events>
 									<OnMouseUp bind="SquadsOnMenuRowClick"/>
@@ -713,6 +726,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 							<Text id="MenuRowName6" dimensions="left:68; width:230; top:0; height:100%" class="SquadMenuRowText"/>
 							<Text id="MenuRowCol26" dimensions="left:256; width:160; top:0; height:100%" class="SquadMenuRowText"/>
 							<Text id="MenuRowCol36" dimensions="left:428; width:108; top:0; height:100%" class="SquadMenuRowText"/>
+							<Text id="MenuRowCol46" dimensions="left:462; width:90; top:0; height:100%" class="SquadMenuRowText" style="visible:false"/>
 							<FocusBox id="MenuRowHit6" tag="6" dimensions="left:0; right:100%-110; top:0; height:100%">
 								<Events>
 									<OnMouseUp bind="SquadsOnMenuRowClick"/>
@@ -739,6 +753,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 							<Text id="MenuRowName7" dimensions="left:68; width:230; top:0; height:100%" class="SquadMenuRowText"/>
 							<Text id="MenuRowCol27" dimensions="left:256; width:160; top:0; height:100%" class="SquadMenuRowText"/>
 							<Text id="MenuRowCol37" dimensions="left:428; width:108; top:0; height:100%" class="SquadMenuRowText"/>
+							<Text id="MenuRowCol47" dimensions="left:462; width:90; top:0; height:100%" class="SquadMenuRowText" style="visible:false"/>
 							<FocusBox id="MenuRowHit7" tag="7" dimensions="left:0; right:100%-110; top:0; height:100%">
 								<Events>
 									<OnMouseUp bind="SquadsOnMenuRowClick"/>
@@ -764,6 +779,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 							<Text id="MenuRowName8" dimensions="left:68; width:230; top:0; height:100%" class="SquadMenuRowText"/>
 							<Text id="MenuRowCol28" dimensions="left:256; width:160; top:0; height:100%" class="SquadMenuRowText"/>
 							<Text id="MenuRowCol38" dimensions="left:428; width:108; top:0; height:100%" class="SquadMenuRowText"/>
+							<Text id="MenuRowCol48" dimensions="left:462; width:90; top:0; height:100%" class="SquadMenuRowText" style="visible:false"/>
 							<FocusBox id="MenuRowHit8" tag="8" dimensions="left:0; right:100%-110; top:0; height:100%">
 								<Events>
 									<OnMouseUp bind="SquadsOnMenuRowClick"/>
@@ -790,6 +806,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 							<Text id="MenuRowName9" dimensions="left:68; width:230; top:0; height:100%" class="SquadMenuRowText"/>
 							<Text id="MenuRowCol29" dimensions="left:256; width:160; top:0; height:100%" class="SquadMenuRowText"/>
 							<Text id="MenuRowCol39" dimensions="left:428; width:108; top:0; height:100%" class="SquadMenuRowText"/>
+							<Text id="MenuRowCol49" dimensions="left:462; width:90; top:0; height:100%" class="SquadMenuRowText" style="visible:false"/>
 							<FocusBox id="MenuRowHit9" tag="9" dimensions="left:0; right:100%-110; top:0; height:100%">
 								<Events>
 									<OnMouseUp bind="SquadsOnMenuRowClick"/>
@@ -815,6 +832,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 							<Text id="MenuRowName10" dimensions="left:68; width:230; top:0; height:100%" class="SquadMenuRowText"/>
 							<Text id="MenuRowCol210" dimensions="left:256; width:160; top:0; height:100%" class="SquadMenuRowText"/>
 							<Text id="MenuRowCol310" dimensions="left:428; width:108; top:0; height:100%" class="SquadMenuRowText"/>
+							<Text id="MenuRowCol410" dimensions="left:462; width:90; top:0; height:100%" class="SquadMenuRowText" style="visible:false"/>
 							<FocusBox id="MenuRowHit10" tag="10" dimensions="left:0; right:100%-110; top:0; height:100%">
 								<Events>
 									<OnMouseUp bind="SquadsOnMenuRowClick"/>
