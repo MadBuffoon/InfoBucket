@@ -12,6 +12,7 @@ require "lib/lib_MultiArt";
 require "lib/lib_Callback2";
 require "lib/lib_math";
 require "lib/lib_PopupWindow";   -- Squads (1.4): the Squad Menu window
+require "lib/lib_MapMarker";    -- Thumper map markers
 require "lib/lib_UserKeybinds";  -- Squads (1.4): the Squad Menu key
 end
 
@@ -375,6 +376,7 @@ InterfaceOptions.AddCheckBox({id="ThumperDistance", label="Show distance", defau
 InterfaceOptions.AddCheckBox({id="ThumperOthers", label="Show other players' thumpers", default=true, subtab = {"Thumper"}})
 InterfaceOptions.AddCheckBox({id="ThumperVehicle", label="Show while in a vehicle", default=true, subtab = {"Thumper"}})
 InterfaceOptions.AddSlider({id="ThumperMax", label="Most thumpers to show", default=3, min = 1, max = 3, inc = 1, subtab = {"Thumper"}})
+InterfaceOptions.AddCheckBox({id="ThumperMapMarkers", label="Show Map Markers", default=true, subtab = {"Thumper"}, tooltip = "Puts a thumper icon on the world map and radar for each thumper the Thumper Monitor shows, coloured like its row. This is a plain map marker, not a waypoint."})
 	-- Reset button (made from a tick box, because this client has no option buttons)
 	InterfaceOptions.AddCheckBox({id="ResetThumperPos", label="Reset position and scale", default=false, subtab = {"Thumper"}, tooltip = "Tick this box to put this frame back where it started, at 100% size. Click it again to untick it; every click resets."})
 InterfaceOptions.StopGroup({subtab = {"Thumper"}})
@@ -893,6 +895,12 @@ OnMessageOption.ThumperVehicle =
 OnMessageOption.ThumperMax =
 	function (message)
 		UI.Thumper.MaxShown = math.max(1, math.min(3, tonumber(message) or 3))
+		UI.Thumper.Refresh()
+	end
+
+OnMessageOption.ThumperMapMarkers =
+	function (message)
+		UI.Thumper.ShowMapMarkers = (message == true)
 		UI.Thumper.Refresh()
 	end
 
@@ -1715,6 +1723,9 @@ UI.Thumper =
 	ShowDistance = true,     -- show how far away each thumper is
 	ShowOthers = true,       -- also show other players' thumpers (not just yours and your squad's)
 	MaxShown = 3,
+	ShowMapMarkers = true,   -- plain map markers (world map + radar) for the thumpers shown
+	Markers = {},            -- tostring(thumper id) -> map marker
+	MarkerSerial = 0,        -- makes every marker id unique, even after /reloadui
 	FrameHeight = 198,       -- full height of the ThumperInfo frame in the XML
 	RowHeight = 64,          -- height of one thumper row in the XML
 	BarWidth = 148,          -- width of the health and capacity bars in pixels
@@ -2104,6 +2115,104 @@ function UI.Thumper.Refresh()
 	UI.Thumper.UpdateMaskScale()
 
 	UI.Thumper.UpdateVisibility()
+
+	-- map markers for the thumpers actually shown (not the HUD Editor sample rows)
+	local shownRows = {}
+	if not (UI.Thumper.LayoutShown and #rows > 0 and rows[1].id == nil) then
+		for n = 1, count do
+			table.insert(shownRows, rows[n])
+		end
+	end
+	UI.Thumper.UpdateMarkers(shownRows)
+end
+
+--------------------------------------------------------------------------------
+-- Thumper map markers: a plain marker on the world map and radar for each
+-- thumper the Thumper Monitor shows. Not a nav waypoint: never shown on the
+-- HUD, no trail, never selected on the map.
+--------------------------------------------------------------------------------
+
+UI.Thumper.MarkerColour = {
+	mine = "#5AE332",     -- same green as your thumper row
+	squad = "#70A6D0",    -- same blue as a squad thumper row
+	other = "#FFFFFF",    -- other players' thumpers: white
+	hostile = "#FFFFFF",
+}
+
+function UI.Thumper.DestroyMarker(key)
+	local mk = UI.Thumper.Markers[key]
+	if mk ~= nil then
+		UI.Thumper.Markers[key] = nil
+		mk:Destroy()
+	end
+end
+
+function UI.Thumper.DestroyAllMarkers()
+	for key, mk in pairs(UI.Thumper.Markers) do
+		UI.Thumper.Markers[key] = nil
+		mk:Destroy()
+	end
+end
+
+-- Creates or updates the marker for one shown thumper row
+function UI.Thumper.UpdateMarker(d)
+	local key = tostring(d.id)
+	local mk = UI.Thumper.Markers[key]
+	if mk == nil then
+		UI.Thumper.MarkerSerial = UI.Thumper.MarkerSerial + 1
+		-- unique id: thumper id + a counter + the game clock, so a marker left
+		-- over from before /reloadui can never cause a duplicate id
+		local stamp = ""
+		if System ~= nil and System.GetClientTime ~= nil then
+			stamp = "_" .. tostring(System.GetClientTime())
+		end
+		mk = MapMarker.Create("InfoBucket_thumper_" .. key .. "_" .. UI.Thumper.MarkerSerial .. stamp)
+		mk:BindToEntity(d.id)
+		mk:GetIcon():SetTexture("icons", "thumper")
+		mk:GetIcon():SetDims("width:98%; height:98%")
+		mk:ShowOnWorldMap(true)
+		mk:ShowOnRadar(true)
+		mk:ShowOnHud(false)
+		UI.Thumper.Markers[key] = mk
+	end
+	mk:GetIcon():SetParam("tint", UI.Thumper.MarkerColour[d.kind] or "#FFFFFF")
+	mk:SetTitle(d.name or "Thumper")
+	local sub = ""
+	if d.state == "incoming" then
+		sub = "Landing"
+	elseif d.state == "closing" then
+		sub = "Packing"
+	elseif d.state == "leaving" then
+		sub = "Leaving"
+	elseif d.capacity ~= nil then
+		sub = math.floor(math.max(0, math.min(1, d.capacity)) * 100 + 0.5) .. "%"
+	end
+	mk:SetSubtitle(sub)
+end
+
+-- shown = the thumper rows the panel is showing right now ({ id, name, kind, ... })
+function UI.Thumper.UpdateMarkers(shown)
+	local want = {}
+	if UI.Thumper.ShowMapMarkers and UI.Thumper.Info.Enabled then
+		for _, d in ipairs(shown) do
+			if d.id ~= nil then
+				want[tostring(d.id)] = d
+			end
+		end
+	end
+	for key in pairs(UI.Thumper.Markers) do
+		if want[key] == nil then
+			UI.Thumper.DestroyMarker(key)
+		end
+	end
+	for key, d in pairs(want) do
+		UI.Thumper.UpdateMarker(d)
+	end
+end
+
+-- Before /reloadui: remove all markers so none are left behind
+function OnPreReloadUI(args)
+	UI.Thumper.DestroyAllMarkers()
 end
 
 -- Changes the panel height without moving its top edge.
@@ -2256,6 +2365,7 @@ end
 function OnThumperLost(args)
 	if args ~= nil and args.type == "resourcenode" then
 		UI.Thumper.List[tostring(args.entityId)] = nil
+		UI.Thumper.DestroyMarker(tostring(args.entityId))
 		UI.Thumper.Refresh()
 	end
 	SquadsOnEntityLost(args)   -- Squads (1.4)
