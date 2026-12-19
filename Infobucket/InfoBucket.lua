@@ -1242,7 +1242,7 @@ local TargetFadeToken = 0
 local TargetFadeTimer = nil
 local TargetFading = false
 
-local function CancelTargetFade()
+function CancelTargetFade()   -- global: the HUD Editor preview (later in the file) calls it
 	TargetFadeToken = TargetFadeToken + 1
 	TargetFading = false
 	if TargetFadeTimer ~= nil then
@@ -1251,7 +1251,7 @@ local function CancelTargetFade()
 end
 
 -- Clears all Target text and the bar fill, then hides the whole frame.
-local function ClearAndHideTargetFrame()
+function ClearAndHideTargetFrame()   -- global: the HUD Editor preview (later in the file) calls it
 	LastTargetName = ""
 	LastTargetTitle = ""
 	UI.Target.Name:SetText("")
@@ -1724,7 +1724,7 @@ UI.Thumper =
 	ShowOthers = true,       -- also show other players' thumpers (not just yours and your squad's)
 	MaxShown = 3,
 	ShowMapMarkers = true,   -- plain map markers (world map + radar) for the thumpers shown
-	Markers = {},            -- tostring(thumper id) -> map marker
+	Markers = {},            -- tostring(thumper id) -> { mk = map marker, bound = "pos"/"entity", x, y }
 	MarkerSerial = 0,        -- makes every marker id unique, even after /reloadui
 	FrameHeight = 198,       -- full height of the ThumperInfo frame in the XML
 	RowHeight = 64,          -- height of one thumper row in the XML
@@ -2140,24 +2140,46 @@ UI.Thumper.MarkerColour = {
 }
 
 function UI.Thumper.DestroyMarker(key)
-	local mk = UI.Thumper.Markers[key]
-	if mk ~= nil then
+	local m = UI.Thumper.Markers[key]
+	if m ~= nil then
 		UI.Thumper.Markers[key] = nil
-		mk:Destroy()
+		m.mk:Destroy()
 	end
 end
 
 function UI.Thumper.DestroyAllMarkers()
-	for key, mk in pairs(UI.Thumper.Markers) do
+	for key, m in pairs(UI.Thumper.Markers) do
 		UI.Thumper.Markers[key] = nil
-		mk:Destroy()
+		m.mk:Destroy()
+	end
+end
+
+-- Puts the marker on the thumper. Like Surveyor, it is placed at the
+-- thumper's position (Game.GetTargetBounds). Only if the game gives no
+-- position is it bound to the entity itself.
+function UI.Thumper.PlaceMarker(m, id)
+	local at = nil
+	if Game.GetTargetBounds ~= nil then
+		at = Game.GetTargetBounds(id)
+	end
+	if at ~= nil and at.x ~= nil and at.y ~= nil then
+		if m.bound ~= "pos" or m.x ~= at.x or m.y ~= at.y then
+			m.mk:BindToPosition({ x = at.x, y = at.y, z = at.z or 0 })
+			m.bound = "pos"
+			m.x = at.x
+			m.y = at.y
+		end
+	elseif m.bound == nil then
+		m.mk:BindToEntity(id)
+		m.bound = "entity"
 	end
 end
 
 -- Creates or updates the marker for one shown thumper row
 function UI.Thumper.UpdateMarker(d)
 	local key = tostring(d.id)
-	local mk = UI.Thumper.Markers[key]
+	local m = UI.Thumper.Markers[key]
+	local mk = (m ~= nil) and m.mk or nil
 	if mk == nil then
 		UI.Thumper.MarkerSerial = UI.Thumper.MarkerSerial + 1
 		-- unique id: thumper id + a counter + the game clock, so a marker left
@@ -2167,14 +2189,15 @@ function UI.Thumper.UpdateMarker(d)
 			stamp = "_" .. tostring(System.GetClientTime())
 		end
 		mk = MapMarker.Create("InfoBucket_thumper_" .. key .. "_" .. UI.Thumper.MarkerSerial .. stamp)
-		mk:BindToEntity(d.id)
 		mk:GetIcon():SetTexture("icons", "thumper")
 		mk:GetIcon():SetDims("width:98%; height:98%")
 		mk:ShowOnWorldMap(true)
 		mk:ShowOnRadar(true)
 		mk:ShowOnHud(false)
-		UI.Thumper.Markers[key] = mk
+		m = { mk = mk }
+		UI.Thumper.Markers[key] = m
 	end
+	UI.Thumper.PlaceMarker(m, d.id)
 	mk:GetIcon():SetParam("tint", UI.Thumper.MarkerColour[d.kind] or "#FFFFFF")
 	mk:SetTitle(d.name or "Thumper")
 	local sub = ""
