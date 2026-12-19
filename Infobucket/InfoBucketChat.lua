@@ -40,7 +40,7 @@ local IBCHAT_INPUTGROUP = Component.GetWidget("IBChatInputGroup")
 local IBCHAT_CHANNEL    = Component.GetWidget("IBChatChannel")
 local IBCHAT_INPUT      = Component.GetWidget("IBChatInput")
 local IBCHAT_JUMP       = Component.GetWidget("IBChatJump")
-local IBCHAT_CLICK      = Component.GetWidget("IBChatInputClick")
+local IBCHAT_HOLDER     = Component.GetWidget("IBChatStockHolder")
 
 -- ------------------------------------------
 -- Settings / constants
@@ -126,6 +126,15 @@ local IBCHAT_GuardLeft  = 0
 local IBCHAT_GuardTicks = 0
 local IBCHAT_PendingText = nil   -- text to put in our input when it opens
 local IBCHAT_SettingText = false -- true while we change the input text ourselves
+
+-- TEMPORARY Stage 1 diagnostics: writes "[IBChat] ..." lines to console.log.
+-- Remove before Stage 2 / release.
+local IBCHAT_DEBUG = true
+local function IBCHAT_Log(msg)
+	if IBCHAT_DEBUG then
+		log("[IBChat] " .. tostring(msg) .. " mode=" .. tostring(Component.GetInputMode()))
+	end
+end
 
 -- ------------------------------------------
 -- Small helpers
@@ -300,6 +309,37 @@ function IBChat_OnListScroll(args)
 end
 
 -- ------------------------------------------
+-- Stock chat: move it off the screen (MadBuffoon's suggestion)
+-- ------------------------------------------
+-- The stock chat (R5Chat) can lend its whole chat group to another panel.
+-- The Lobby, Garage, New You and Crafting screens do this with the
+-- MY_FOSTER_CHAT_TAB event. We use the same event to put the stock chat into
+-- our hidden holder far off the screen. The stock chat keeps running (the 99%
+-- loading auto-reload, the ignore list, slash commands), and its own input box
+-- can no longer sit on top of ours or take the typing.
+-- The holder path is "Infobucket:IBChatStockHolder".
+local IBCHAT_HOLDER_PATH = nil
+local IBCHAT_StockHidden = false     -- true while we asked for the stock chat to be in our holder
+local IBCHAT_ExternalFoster = false  -- true while Lobby / Garage / etc. borrowed the stock chat
+
+local function IBCHAT_HideStockChat()
+	if not IBCHAT_Enabled or IBCHAT_ExternalFoster then return end
+	if IBCHAT_HOLDER_PATH == nil then
+		IBCHAT_HOLDER_PATH = Component.GetInfo() .. ":IBChatStockHolder"
+	end
+	IBCHAT_StockHidden = true
+	IBCHAT_Log("hide stock chat -> " .. tostring(IBCHAT_HOLDER_PATH))
+	Component.GenerateEvent("MY_FOSTER_CHAT_TAB", { foster = IBCHAT_HOLDER_PATH, fosterheight = 200 })
+end
+
+local function IBCHAT_ShowStockChat()
+	if not IBCHAT_StockHidden then return end
+	IBCHAT_StockHidden = false
+	IBCHAT_Log("give stock chat back")
+	Component.GenerateEvent("MY_FOSTER_CHAT_TAB", { foster = nil })
+end
+
+-- ------------------------------------------
 -- Show / hide
 -- ------------------------------------------
 local function IBCHAT_ApplyVisibility()
@@ -359,6 +399,7 @@ end
 -- If the stock chat switched it back to game mode while we are typing,
 -- take the keyboard back right away (only if our input lost it).
 function IBChat_OnInputModeChanged(args)
+	IBCHAT_Log("input mode changed to " .. tostring(type(args) == "table" and args.mode) .. " typing=" .. tostring(IBCHAT_Typing))
 	if not IBCHAT_Typing then return end
 	local mode = type(args) == "table" and args.mode or nil
 	if mode ~= "cursor" then
@@ -367,9 +408,9 @@ function IBChat_OnInputModeChanged(args)
 end
 
 local function IBCHAT_OpenNow()
+	IBCHAT_Log("open input, text=" .. tostring(IBCHAT_PendingText))
 	if not IBCHAT_ShouldShow() then return end
 	IBCHAT_Typing = true
-	IBCHAT_CLICK:Hide()   -- let clicks reach the text box while typing
 	IBCHAT_INPUTGROUP:Show(true)
 	IBCHAT_HistIdx = 0
 	IBCHAT_UpdateChannelTag()
@@ -383,6 +424,7 @@ local function IBCHAT_OpenNow()
 end
 
 function IBChat_CloseInput()
+	IBCHAT_Log("close input, typing=" .. tostring(IBCHAT_Typing))
 	if not IBCHAT_Typing then return end
 	IBCHAT_Typing = false
 	IBCHAT_SetInputText("")
@@ -390,11 +432,11 @@ function IBChat_CloseInput()
 	Component.SetTextInput(nil)
 	Component.SetInputMode("game")
 	-- the window stays clickable so the input bar and mouse wheel work
-	IBCHAT_CLICK:Show(true)
 end
 
 -- args = {command = true} for "/", {reply = true}, {text = "..."} or {}
 function IBChat_OnBeginChat(args)
+	IBCHAT_Log("OnBeginChat command=" .. tostring(args and args.command) .. " reply=" .. tostring(args and args.reply))
 	if not IBCHAT_Loaded or not IBCHAT_Enabled then return end
 	if not IBCHAT_HudShown or IBCHAT_Fostered then return end
 	args = args or {}
@@ -417,6 +459,7 @@ end
 
 -- Clicking the input bar opens chat
 function IBChat_OnInputBarClick()
+	IBCHAT_Log("input bar click")
 	if not IBCHAT_ShouldShow() then return end
 	if IBCHAT_Typing then
 		IBCHAT_TakeFocus()
@@ -446,6 +489,7 @@ end
 -- Typing: channel commands like "/z " switch the channel
 -- ------------------------------------------
 function IBChat_OnTextChange(args)
+	IBCHAT_Log("text change: " .. tostring(IBCHAT_INPUT:GetText()))
 	if IBCHAT_SettingText or not IBCHAT_Typing then return end
 	local text = IBCHAT_INPUT:GetText()
 	if string.len(text) < 3 or string.sub(text, 1, 1) ~= "/" then return end
@@ -509,11 +553,25 @@ function IBChat_OnDownArrow()
 end
 
 function IBChat_OnEscape()
+	IBCHAT_Log("escape")
 	IBChat_CloseInput()
 end
 
+function IBChat_OnGotFocus()
+	IBCHAT_Log("input got focus, typing=" .. tostring(IBCHAT_Typing))
+	-- clicked straight into our input box
+	if not IBCHAT_Typing and IBCHAT_ShouldShow() then
+		IBCHAT_Typing = true
+		IBCHAT_HistIdx = 0
+		Component.SetInputMode("cursor")
+		Component.SetTextInput(IBCHAT_INPUT)
+		IBCHAT_GuardTicks = 0
+		IBCHAT_GuardTimer:Schedule(0.1)
+	end
+end
+
 function IBChat_OnLostFocus()
-	-- nothing: focus can briefly move while we take it from the stock chat
+	IBCHAT_Log("input lost focus, typing=" .. tostring(IBCHAT_Typing))
 end
 
 -- ------------------------------------------
@@ -571,6 +629,7 @@ local function IBCHAT_FindAddonSlash(cmd)
 end
 
 function IBChat_OnSubmit(args)
+	IBCHAT_Log("submit: " .. tostring(IBCHAT_INPUT:GetText()))
 	local text = IBCHAT_INPUT:GetText() or ""
 	IBCHAT_LogSent(text)
 	if IBCHAT_Trim(text) ~= "" then
@@ -743,7 +802,23 @@ end
 -- While they do, we hide our chat so the stock chat works there as usual.
 function IBChat_OnFosterRequest(args)
 	if type(args) ~= "table" then return end
-	IBCHAT_Fostered = args.foster ~= nil and args.foster ~= false
+	local target = args.foster
+	IBCHAT_Log("foster request target=" .. tostring(target))
+	if target ~= nil and target ~= false and IBCHAT_HOLDER_PATH ~= nil and target == IBCHAT_HOLDER_PATH then
+		-- our own request: the stock chat is off the screen, our chat stays visible
+		return
+	end
+	if target ~= nil and target ~= false then
+		-- Lobby / Garage / New You / Crafting borrowed the stock chat
+		IBCHAT_ExternalFoster = true
+		IBCHAT_StockHidden = false
+		IBCHAT_Fostered = true
+	else
+		IBCHAT_ExternalFoster = false
+		IBCHAT_Fostered = false
+		-- the stock chat went back to its own frame: move it off the screen again
+		IBCHAT_HideStockChat()
+	end
 	IBCHAT_ApplyVisibility()
 end
 
@@ -759,6 +834,7 @@ function IBChat_OnOption(value)
 	if IBCHAT_Loaded then
 		IBCHAT_ApplyVisibility()
 		InterfaceOptions.DisableFrameMobility(IBCHAT_FRAME, not IBCHAT_Enabled)
+		if IBCHAT_Enabled then IBCHAT_HideStockChat() else IBCHAT_ShowStockChat() end
 	end
 end
 
@@ -784,6 +860,10 @@ function IBChat_OnComponentLoad()
 	if plus ~= nil then plus:SetText("+") end
 	IBCHAT_UpdateChannelTag()
 	IBCHAT_ApplyVisibility()
+	IBCHAT_HideStockChat()
+	-- try again a moment later, in case the stock chat was not ready yet
+	callback(IBCHAT_HideStockChat, nil, 1.0)
+	IBCHAT_Log("component loaded")
 	IBCHAT_System("InfoBucket Chat (Stage 1) loaded.")
 end
 

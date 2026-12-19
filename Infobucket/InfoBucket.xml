@@ -1647,8 +1647,9 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 				<Group id="IBChatInputGroup" dimensions="left:2; right:100%-2; bottom:100%-2; height:22">
 					<StillArt dimensions="dock:fill" style="texture:colors; region:black; tint:#18222C; alpha:0.95; eatsmice:false"/>
 					<Text id="IBChatChannel" dimensions="width:220; left:6; height:100%" style="font:Demi_11; halign:left; valign:center; clip:false; wrap:false; eatsmice:false"/>
-					<TextInput id="IBChatInput" dimensions="dock:fill" style="font:Demi_11; valign:center; wrap:false; maxlen:256; texture:colors; region:transparent;">
+					<TextInput id="IBChatInput" dimensions="dock:fill" class="#TextInput" style="font:Demi_11; valign:center; wrap:false; maxlen:256; texture:colors; region:transparent;">
 						<Events>
+							<OnGotFocus bind="IBChat_OnGotFocus"/>
 							<OnLostFocus bind="IBChat_OnLostFocus"/>
 							<OnSubmit bind="IBChat_OnSubmit"/>
 							<OnTextChange bind="IBChat_OnTextChange"/>
@@ -1657,14 +1658,11 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 							<OnNext bind="IBChat_OnDownArrow"/>
 						</Events>
 					</TextInput>
-					<!-- click catcher: opens chat when the input bar is clicked while not typing -->
-					<FocusBox id="IBChatInputClick" dimensions="dock:fill">
-						<Events>
-							<OnMouseUp bind="IBChat_OnInputBarClick"/>
-						</Events>
-					</FocusBox>
 				</Group>
 			</Children>
+			<!-- Stock chat is moved ("fostered") into this hidden group, far off the screen,
+			     so its input box and messages cannot cover ours. The stock chat keeps working. -->
+			<Group id="IBChatStockHolder" dimensions="left:-4000; top:-4000; width:400; height:200"/>
 			<OnEscape bind="IBChat_OnEscape"/>
 		</PanelFrame>
 	</Frames>
