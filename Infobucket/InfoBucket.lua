@@ -113,13 +113,10 @@ local COLORS = {
 	YELLOW = Colors.Create("ffff00");
 	WHITE = Colors.Create("ffffff");
 	HOSTILE = Colors.Create("ff0000");
-	NONHOSTILE = Colors.Create("F5FF54");
-	HMISSIONGIVER = Colors.Create("ff0000");
 	SQUADMEMBER = Colors.Create("00FFFF");
 	SQUADLEADER = Colors.Create("01A9DB");
 	PLAYER = Colors.Create("A9FDFF");
 	NPC = Colors.Create("FFFFFF");
-	FMISSIONGIVER = Colors.Create("9EFFBB");
 	ELITELEVEL = Colors.Create("8000FF");
 };
 
@@ -357,14 +354,11 @@ InterfaceOptions.AddCheckBox({id="TargetHide", label="Fade out when there is no 
 InterfaceOptions.AddSlider({id="TargetDelay", label="Wait before fading", default=1, min = 0, max = 10, inc = 0.5, suffix = "s", subtab = {"Target"}})
 InterfaceOptions.AddSlider({id="TargetHold", label="Keep last target (seconds)", default=3, min = 0, max = 10, inc = 0.5, suffix = "s", subtab = {"Target"}})
 InterfaceOptions.AddCheckBox({id="TargetVehicle", label="Show while in a vehicle", default=false, subtab = {"Target"}})
-InterfaceOptions.AddCheckBox({id="TargetHostile", label="Show hostile targets", default=true, subtab = {"Target"}})
-InterfaceOptions.AddCheckBox({id="TargetNonHostile", label="Show hostile targets you can't damage", default=true, subtab = {"Target"}})
-InterfaceOptions.AddCheckBox({id="TargetMissionGiver", label="Show hostile mission givers", default=true, subtab = {"Target"}})
-InterfaceOptions.AddCheckBox({id="TargetSquad", label="Show squad members", default=true, subtab = {"Target"}})
-InterfaceOptions.AddCheckBox({id="TargetPLAYER", label="Show other players", default=true, subtab = {"Target"}})
-InterfaceOptions.AddCheckBox({id="TargetFriendlyNPC", label="Show friendly NPCs", default=true, subtab = {"Target"}})
-InterfaceOptions.AddCheckBox({id="TargetFriendlyMissionGiver", label="Show friendly mission givers", default=true, subtab = {"Target"}})
-InterfaceOptions.AddCheckBox({id="TargetOther", label="Show other targets", default=true, subtab = {"Target"}})
+InterfaceOptions.AddCheckBox({id="TargetHostile", label="Show hostile targets", default=true, subtab = {"Target"}, tooltip = "Enemies: hostile creatures, hostile NPCs and hostile deployables."})
+InterfaceOptions.AddCheckBox({id="TargetSquad", label="Show squad members", default=true, subtab = {"Target"}, tooltip = "Players in your squad."})
+InterfaceOptions.AddCheckBox({id="TargetPLAYER", label="Show other players", default=true, subtab = {"Target"}, tooltip = "Friendly players who are not in your squad."})
+InterfaceOptions.AddCheckBox({id="TargetFriendlyNPC", label="Show friendly NPCs", default=true, subtab = {"Target"}, tooltip = "Town NPCs, vendors and mission givers."})
+InterfaceOptions.AddCheckBox({id="TargetOther", label="Show deployables and other targets", default=true, subtab = {"Target"}, tooltip = "Everything else: friendly deployables, thumpers, vehicles, turrets and neutral wildlife."})
 	-- Reset button (made from a tick box, because this client has no option buttons)
 	InterfaceOptions.AddCheckBox({id="TargetDebug", label="Debug mode (write target info to console.log)", default=false, subtab = {"Target"}, tooltip = "When on, every new target writes all the info the game gives about it to console.log, marked [IB-TARGET-DEBUG]."})
 InterfaceOptions.AddCheckBox({id="ResetTargetPos", label="Reset position and scale", default=false, subtab = {"Target"}, tooltip = "Tick this box to put this frame back where it started, at 100% size. Click it again to untick it; every click resets."})
@@ -708,39 +702,37 @@ OnMessageOption.TargetBackGround =
 		UI.Target.UpdateVisibility()
 	end
 
-OnMessageOption.TargetHostile =
-	function (message)
-		TargetHostile = message
+-- Target filters: one setting per target kind (see TargetMain)
+local TargetShow = { hostile = true, squad = true, player = true, npc = true, other = true }
+
+local function TargetFilterChanged()
+	-- re-check the current target so the change shows right away
+	if TentityId ~= nil then
+		TargetMain({entityId = TentityId})
 	end
-OnMessageOption.TargetNonHostile =
-	function (message)
-		TargetNonHostile = message
-	end
-OnMessageOption.TargetMissionGiver =
-	function (message)
-		UI.Target.TargetMissionGiver = message  
-	end
-OnMessageOption.TargetSquad =
-	function (message)
-		TargetSquad = message  
-	end
-OnMessageOption.TargetPLAYER =
-	function (message)
-		TargetPLAYER = message
-	end
-OnMessageOption.TargetFriendlyNPC =
-	function (message)
-		TargetFriendlyNPC = message
-	end
-OnMessageOption.TargetFriendlyMissionGiver =
-	function (message)
-		TargetFriendlyMissionGiver = message
-	end
-OnMessageOption.TargetOther =
-	function (message)
-		TargetOther = message
-	end
-	
+end
+
+OnMessageOption.TargetHostile = function (message)
+	TargetShow.hostile = (message ~= false)
+	TargetFilterChanged()
+end
+OnMessageOption.TargetSquad = function (message)
+	TargetShow.squad = (message ~= false)
+	TargetFilterChanged()
+end
+OnMessageOption.TargetPLAYER = function (message)
+	TargetShow.player = (message ~= false)
+	TargetFilterChanged()
+end
+OnMessageOption.TargetFriendlyNPC = function (message)
+	TargetShow.npc = (message ~= false)
+	TargetFilterChanged()
+end
+OnMessageOption.TargetOther = function (message)
+	TargetShow.other = (message ~= false)
+	TargetFilterChanged()
+end
+
 --## Other
 OnMessageOption.__DISPLAY =
 	function (message)
@@ -1305,6 +1297,12 @@ end
 
 local TargetKnownColour = nil     -- last name colour we worked out
 local TargetKnownColourId = nil   -- ...and the target id it belongs to
+local TargetKnownFiltered = false -- ...and whether that target was filtered out
+
+-- Name, name colour and colour name for each target kind
+local TARGET_KIND_NAME = { hostile = "hostile", squad = "squad member", player = "other player", npc = "friendly NPC", other = "deployable / other" }
+local TARGET_KIND_COLOUR = { hostile = COLORS.HOSTILE, squad = COLORS.SQUADMEMBER, player = COLORS.PLAYER, npc = COLORS.NPC, other = COLORS.WHITE }
+local TARGET_KIND_COLOUR_NAME = { hostile = "HOSTILE", squad = "SQUADMEMBER", player = "PLAYER", npc = "NPC", other = "WHITE" }
 
 function TargetMain(args)
 	if not (UI.General.Enabled and UI.Target.Enabled) then
@@ -1336,92 +1334,59 @@ function TargetMain(args)
 	local target = Temp_Target
 	local Vitals = Game.GetTargetVitals(Temp_TentityId)
 
-	-- Work out the name colour and whether this kind of target is filtered out.
+	-- Sort the target into one of the five kinds (rules checked in console.log):
+	--   hostile : info.hostile == true
+	--   squad   : not hostile, info.squad_member or info.squad_leader
+	--   npc     : not hostile, info.isNpc == true
+	--   player  : not hostile, not squad, not NPC, and has a battleframe
+	--             (or type "character" with no characterTypeId)
+	--   other   : everything else (deployables, thumpers, vehicles, neutral wildlife)
+	local kind = nil
+	if target.hostile == true then
+		kind = "hostile"
+	elseif target.hostile == false then
+		if target.squad_member == true or target.squad_leader == true then
+			kind = "squad"
+		elseif target.isNpc == true then
+			kind = "npc"
+		elseif target.battleframe ~= nil or (target.type == "character" and target.characterTypeId == nil) then
+			kind = "player"
+		else
+			kind = "other"
+		end
+	end
+
 	local filtered = false
 	local colourKnown = true
-	local nameColour = nil
-	local category = nil
-	local chosenColour = nil
-	if (target.damageable == true and target.hostile == true) then --Hostile Damageable Target
-		UI.Target.Name:SetTextColor(COLORS.HOSTILE)
-		TargetKnownColour = COLORS.HOSTILE
-		category = "hostile damageable"
-		chosenColour = "HOSTILE"
-		TargetKnownColourId = Temp_TentityId
-		filtered = (TargetHostile == false)
-	elseif (target.damageable == false and target.hostile == true) then --Hostile Non-Damageable Target
-		UI.Target.Name:SetTextColor(COLORS.NONHOSTILE)
-		TargetKnownColour = COLORS.NONHOSTILE
-		category = "hostile not damageable"
-		chosenColour = "NONHOSTILE"
-		TargetKnownColourId = Temp_TentityId
-		filtered = (TargetNonHostile == false)
-	elseif (target.hostile == true and target.missionGiver == true) then --Hostile MissionGiver
-		UI.Target.Name:SetTextColor(COLORS.HMISSIONGIVER)
-		TargetKnownColour = COLORS.HMISSIONGIVER
-		category = "hostile mission giver"
-		chosenColour = "HMISSIONGIVER"
-		TargetKnownColourId = Temp_TentityId
-		filtered = (UI.Target.TargetMissionGiver == false)
-	elseif (target.hostile == false and target.squad_member == true) then --Squad Member
-		UI.Target.Name:SetTextColor(COLORS.SQUADMEMBER)
-		TargetKnownColour = COLORS.SQUADMEMBER
-		category = "squad member"
-		chosenColour = "SQUADMEMBER"
-		TargetKnownColourId = Temp_TentityId
-		filtered = (TargetSquad == false)
-	elseif (target.hostile == false and target.squad_leader == true) then --Squad Leader
-		UI.Target.Name:SetTextColor(COLORS.SQUADLEADER)
-		TargetKnownColour = COLORS.SQUADLEADER
-		category = "squad leader"
-		chosenColour = "SQUADLEADER"
-		TargetKnownColourId = Temp_TentityId
-		filtered = (TargetSquad == false)
-	elseif (target.hostile == false and target.squad_member == false and target.squad_leader == false and target.isNpc == false) then --Friendly Non-Squad Member/Leader Non-NPC
-		UI.Target.Name:SetTextColor(COLORS.PLAYER)
-		TargetKnownColour = COLORS.PLAYER
-		category = "other player"
-		chosenColour = "PLAYER"
-		TargetKnownColourId = Temp_TentityId
-		filtered = (TargetPLAYER == false)
-	elseif (target.hostile == false and target.isNpc == true) then --Friendly NPC
-		UI.Target.Name:SetTextColor(COLORS.NPC)
-		TargetKnownColour = COLORS.NPC
-		category = "friendly NPC"
-		chosenColour = "NPC"
-		TargetKnownColourId = Temp_TentityId
-		filtered = (TargetFriendlyNPC == false)
-	elseif (target.hostile == false and target.missionGiver == true) then --Friendly MissionGiver
-		UI.Target.Name:SetTextColor(COLORS.FMISSIONGIVER)
-		TargetKnownColour = COLORS.FMISSIONGIVER
-		category = "friendly mission giver"
-		chosenColour = "FMISSIONGIVER"
-		TargetKnownColourId = Temp_TentityId
-		filtered = (TargetFriendlyMissionGiver == false)
-	else --Everything Else Not Included Above
-		category = "other"
-		chosenColour = "WHITE"
-		nameColour = COLORS.WHITE
-		filtered = (TargetOther == false)
-		-- If the game left out the hostility / type info for a moment, this is not a
-		-- real "other" target: keep the colour this target already had.
-		if target.hostile == nil then
-			colourKnown = false
+	local nameColour = COLORS.WHITE
+	local chosenColour = "WHITE"
+	local category = "other"
+	if kind == nil then
+		-- The game left out the hostility info for a moment: not a real kind.
+		-- Keep the colour and filter result this target already had.
+		colourKnown = false
+		category = "unknown (info incomplete)"
+		if TargetKnownColourId ~= nil and tostring(TargetKnownColourId) == tostring(Temp_TentityId) then
+			filtered = (TargetKnownFiltered == true)
+			if TargetKnownColour ~= nil then
+				nameColour = TargetKnownColour
+				chosenColour = "kept earlier colour"
+			end
 		end
-	end
-	if nameColour ~= nil then
-		if not colourKnown and TargetKnownColour ~= nil and TargetKnownColourId ~= nil
-			and tostring(TargetKnownColourId) == tostring(Temp_TentityId) then
-			nameColour = TargetKnownColour
-		else
-			TargetKnownColour = nameColour
-			TargetKnownColourId = Temp_TentityId
+	else
+		category = TARGET_KIND_NAME[kind]
+		nameColour = TARGET_KIND_COLOUR[kind]
+		chosenColour = TARGET_KIND_COLOUR_NAME[kind]
+		if kind == "squad" and target.squad_leader == true then
+			nameColour = COLORS.SQUADLEADER
+			chosenColour = "SQUADLEADER"
 		end
-		UI.Target.Name:SetTextColor(nameColour)
+		filtered = (TargetShow[kind] == false)
+		TargetKnownColour = nameColour
+		TargetKnownColourId = Temp_TentityId
+		TargetKnownFiltered = filtered
 	end
-	if not colourKnown and chosenColour == "WHITE" and nameColour ~= nil and nameColour ~= COLORS.WHITE then
-		chosenColour = "WHITE (kept earlier colour: info incomplete)"
-	end
+	UI.Target.Name:SetTextColor(nameColour)
 	TargetDebugLog(Temp_TentityId, target, category, chosenColour, filtered)
 	if filtered then
 		-- Filtered-out target types hide as before (no hold).
