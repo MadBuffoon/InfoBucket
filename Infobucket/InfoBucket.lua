@@ -362,6 +362,7 @@ InterfaceOptions.AddCheckBox({id="TargetOther", label="Show deployables and othe
 InterfaceOptions.AddCheckBox({id="TargetShowBattleframe", label="Show target battleframe", default=false, subtab = {"Target"}, tooltip = "Shows a player's battleframe type, for example Engineer or Biotech."})
 InterfaceOptions.AddCheckBox({id="TargetShowTitle", label="Show target title", default=true, subtab = {"Target"}, tooltip = "Shows the target's title, for example Master Chef or Classified Tech Vendor. Titles were always shown before, so this starts on."})
 InterfaceOptions.AddCheckBox({id="TargetShowDistance", label="Show target distance", default=false, subtab = {"Target"}, tooltip = "Shows how far away the target is, for example 33m."})
+InterfaceOptions.AddSlider({id="TargetMaxDistance", label="Max target distance", default=100, min = 0, max = 300, inc = 5, suffix = "m", subtab = {"Target"}, tooltip = "Hides targets farther away than this distance. Set it to 0 for no limit."})
 	-- Reset button (made from a tick box, because this client has no option buttons)
 	InterfaceOptions.AddCheckBox({id="TargetDebug", label="Debug mode (write target info to console.log)", default=false, subtab = {"Target"}, tooltip = "When on, every new target writes all the info the game gives about it to console.log, marked [IB-TARGET-DEBUG]."})
 InterfaceOptions.AddCheckBox({id="ResetTargetPos", label="Reset position and scale", default=false, subtab = {"Target"}, tooltip = "Tick this box to put this frame back where it started, at 100% size. Click it again to untick it; every click resets."})
@@ -733,9 +734,12 @@ local function TargetFrameName(frame)
 	return string.upper(string.sub(key, 1, 1)) .. string.sub(key, 2)
 end
 
--- Distance from you to the target, as text like "33m" ("" if unknown).
+-- Max target distance in metres (0 = no limit)
+local TargetMaxDistance = 100
+
+-- Distance from you to the target, in metres (nil if unknown).
 -- Same calculation as the Squad frames: Game.GetTargetBounds vs Player.GetPosition.
-local function TargetDistanceText(id)
+local function TargetDistanceMetres(id)
 	if id == nil or Game.GetTargetBounds == nil or Player == nil or Player.GetPosition == nil then
 		return ""
 	end
@@ -747,7 +751,15 @@ local function TargetDistanceText(id)
 	local dx = at.x - me.x
 	local dy = at.y - me.y
 	local dz = (at.z or 0) - (me.z or 0)
-	local d = math.sqrt(dx * dx + dy * dy + dz * dz)
+	return math.sqrt(dx * dx + dy * dy + dz * dz)
+end
+
+-- Distance from you to the target, as text like "33m" ("" if unknown).
+local function TargetDistanceText(id)
+	local d = TargetDistanceMetres(id)
+	if d == nil then
+		return ""
+	end
 	if d >= 999.95 then
 		return string.format("%.1fkm", d / 1000)
 	end
@@ -807,6 +819,13 @@ end
 OnMessageOption.TargetShowDistance = function (message)
 	TargetExtra.Distance = (message == true)
 	TargetExtraChanged()
+end
+OnMessageOption.TargetMaxDistance = function (message)
+	TargetMaxDistance = tonumber(message) or 100
+	-- re-check the current target so the change shows right away
+	if TentityId ~= nil then
+		TargetMain({entityId = TentityId})
+	end
 end
 
 OnMessageOption.TargetHostile = function (message)
@@ -1335,7 +1354,7 @@ local function TargetDebugCall(fn, id)
 	return fn(id)
 end
 
-local function TargetDebugLog(id, target, category, colour, filtered)
+local function TargetDebugLog(id, target, category, colour, filtered, distance, reason)
 	if not TargetDebugOn or id == nil then
 		return
 	end
@@ -1378,6 +1397,9 @@ local function TargetDebugLog(id, target, category, colour, filtered)
 		.. ", hostile = " .. tostring(target and target.hostile)
 		.. ", colour = " .. tostring(colour)
 		.. ", filtered out = " .. tostring(filtered == true)
+		.. ", distance = " .. (distance ~= nil and (math.floor(distance) .. "m") or "unknown")
+		.. ", max distance = " .. (TargetMaxDistance > 0 and (tostring(TargetMaxDistance) .. "m") or "no limit")
+		.. ", reason = " .. tostring(reason or "shown")
 	lines[#lines + 1] = "===== end target ====="
 	for i = 1, #lines do
 		log("[IB-TARGET-DEBUG] " .. lines[i])
@@ -1484,7 +1506,18 @@ function TargetMain(args)
 		TargetKnownFiltered = filtered
 	end
 	UI.Target.Name:SetTextColor(nameColour)
-	TargetDebugLog(Temp_TentityId, target, category, chosenColour, filtered)
+
+	-- Max target distance: hide targets farther away than the slider.
+	-- If the distance can't be worked out, keep showing the target.
+	local distance = TargetDistanceMetres(Temp_TentityId)
+	local reason = nil
+	if filtered then
+		reason = "hidden by the " .. tostring(category) .. " filter"
+	elseif TargetMaxDistance > 0 and distance ~= nil and distance > TargetMaxDistance then
+		filtered = true
+		reason = "farther than max distance"
+	end
+	TargetDebugLog(Temp_TentityId, target, category, chosenColour, filtered, distance, reason)
 	if filtered then
 		-- Filtered-out target types hide as before (no hold).
 		HideTargetFrame()
