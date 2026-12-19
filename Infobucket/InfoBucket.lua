@@ -7379,9 +7379,9 @@ local DEP_ABILITIES = {
 }
 
 -- Fallback lifetimes in seconds, matched by part of the name (lower case).
--- Heavy Turret is not listed: its lifetime is unclear, so it counts up (+MM:SS)
--- unless the game gives a live duration.
+-- Heavy Turret lasts 10 minutes. If the game gives a live duration for it, that is used instead.
 local DEP_DURATIONS = {
+	{ "heavy turret", 600 },
 	{ "multi turret", 180 },
 	{ "multi deploy turret", 180 },
 	{ "restock station", 45 },
@@ -7689,7 +7689,7 @@ local function DEP_SetRow(i, top, name, timer, health, timeRatio)
 end
 
 local DEP_PREVIEW = {
-	{ name = "Heavy Turret - Rank I", timer = "+00:06", health = 1.0 },
+	{ name = "Heavy Turret - Rank I", timer = "09:42", health = 1.0, time = 0.97 },
 	{ name = "Multi Turret", timer = "02:51", health = 0.8, time = 0.95 },
 	{ name = "Multi Turret", timer = "02:51", health = 0.55, time = 0.95 },
 	{ name = "Multi Turret", timer = "02:52", health = 1.0, time = 0.96 },
