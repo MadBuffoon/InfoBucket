@@ -1478,6 +1478,27 @@ local TARGET_KIND_NAME = { hostile = "hostile", squad = "squad member", player =
 local TARGET_KIND_COLOUR = { hostile = COLORS.HOSTILE, squad = COLORS.SQUADMEMBER, player = COLORS.PLAYER, npc = COLORS.NPC, other = COLORS.WHITE }
 local TARGET_KIND_COLOUR_NAME = { hostile = "HOSTILE", squad = "SQUADMEMBER", player = "PLAYER", npc = "NPC", other = "WHITE" }
 
+-- Returns "leader" or "squad" if this target is another member of my squad
+-- (checked by entity id, then by name), otherwise nil. Uses the squad roster the
+-- Squads module keeps, which stays correct when the target info leaves out the
+-- squad_member / squad_leader flags.
+function TargetRosterSquad(id, name)
+	if SquadsState == nil or SquadsState.Members == nil then
+		return nil
+	end
+	for _, mem in ipairs(SquadsState.Members) do
+		if not mem.isMe then
+			local sameId = (id ~= nil and mem.entityId ~= nil and tostring(mem.entityId) == tostring(id))
+			if sameId or SquadsSameName(mem.name, name) then
+				if mem.isLeader then
+					return "leader"
+				end
+				return "squad"
+			end
+		end
+	end
+	return nil
+end
 function TargetMain(args)
 	if not (UI.General.Enabled and UI.Target.Enabled) then
 		return
@@ -1524,6 +1545,10 @@ function TargetMain(args)
 	elseif target.hostile == false then
 		if target.squad_member == true or target.squad_leader == true then
 			kind = "squad"
+		elseif TargetRosterSquad(Temp_TentityId, target.name) then
+			-- Squad roster says this is a squad mate, even if the target info
+			-- stopped saying squad_member (that made the name turn white/other colour).
+			kind = "squad"
 		elseif target.isNpc == true then
 			kind = "npc"
 		elseif target.battleframe ~= nil or (target.type == "character" and target.characterTypeId == nil) then
@@ -1554,15 +1579,15 @@ function TargetMain(args)
 		category = TARGET_KIND_NAME[kind]
 		nameColour = TARGET_KIND_COLOUR[kind]
 		chosenColour = TARGET_KIND_COLOUR_NAME[kind]
-		if kind == "squad" and target.squad_leader == true then
+		if kind == "squad" and (target.squad_leader == true or TargetRosterSquad(Temp_TentityId, target.name) == "leader") then
 			nameColour = COLORS.SQUADLEADER
 			chosenColour = "SQUADLEADER"
 		end
 		filtered = (TargetShow[kind] == false)
-		-- Same target that already had a colour, but now looks like a plain
-		-- "other" target (white): its info is incomplete (for example while it
-		-- dies or is lost). Keep the colour and filter result it had.
-		if kind == "other" and TargetKnownColour ~= nil and TargetKnownColour ~= COLORS.WHITE
+		-- Same target that already had a colour: if it now looks like a plain player,
+		-- NPC or "other" target, its info is incomplete (the 0.25 s refresh can get
+		-- target info without the squad flags). Keep the colour and filter result it had.
+			if (kind == "other" or kind == "player" or kind == "npc") and TargetKnownColour ~= nil and TargetKnownColour ~= COLORS.WHITE
 			and TargetKnownColourId ~= nil and tostring(TargetKnownColourId) == tostring(Temp_TentityId) then
 			nameColour = TargetKnownColour
 			chosenColour = "kept earlier colour (looked like other)"
