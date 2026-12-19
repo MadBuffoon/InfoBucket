@@ -4728,54 +4728,51 @@ end
 -- Inner Health ring (Both mode): drains with the deployable's health.
 -- health_pct is 0..1 on the plate; if unknown, ask the game; if still unknown, assume full.
 function WF_HealthPct(M)
-	-- Ask the game first: PLATE.vitals is only refreshed on some updates, so it can be stale.
-	-- Prefer Health / MaxHealth, then health_pct (0..1). Unknown = full.
-	local pct = nil;
-	local v = nil;
-	if (M.entityId ~= nil and Game.GetTargetVitals ~= nil) then
-		v = Game.GetTargetVitals(M.entityId);
+	-- Game.GetTargetVitals returns health_pct (0..1), Health and MaxHealth (the working
+	-- Deployables panel in InfoBucket reads health_pct first). Use health_pct when it is
+	-- above 0; otherwise Health / MaxHealth; otherwise, if nothing says 0, assume full.
+	local PLATE = w_PLATES[M.tag];
+	local id = M.entityId;
+	if (PLATE ~= nil and PLATE.entityId ~= nil) then
+		id = PLATE.entityId;   -- the same id the rest of the nameplates use
 	end
-	if (v == nil) then
-		local PLATE = w_PLATES[M.tag];
-		if (PLATE ~= nil) then
-			v = PLATE.vitals;
-		end
+	local sources = {};
+	if (id ~= nil and Game.GetTargetVitals ~= nil) then
+		sources[#sources + 1] = Game.GetTargetVitals(id);
 	end
-	if (v ~= nil) then
-		local h = tonumber(v.Health);
-		local mx = tonumber(v.MaxHealth);
-		local hp = tonumber(v.health_pct);
-		if (hp ~= nil and hp > 1) then hp = hp / 100; end
-		if (h ~= nil and mx ~= nil and mx > 0 and h > 0) then
-			pct = h / mx;
-		elseif (hp ~= nil and hp > 0) then
-			pct = hp;
-		elseif (h ~= nil and mx ~= nil and mx > 0) or hp ~= nil then
-			pct = 0;
-		end
+	if (PLATE ~= nil) then
+		sources[#sources + 1] = PLATE.vitals;
 	end
-	if (pct == nil) then
-		local PLATE = w_PLATES[M.tag];
-		if (PLATE ~= nil and PLATE.vitals ~= nil) then
-			local h = tonumber(PLATE.vitals.Health);
-			local mx = tonumber(PLATE.vitals.MaxHealth);
-			local hp = tonumber(PLATE.vitals.health_pct);
+	local sawZero = false;
+	for _, v in ipairs(sources) do
+		if (v ~= nil) then
+			local hp = tonumber(v.health_pct);
 			if (hp ~= nil and hp > 1) then hp = hp / 100; end
-			if (h ~= nil and mx ~= nil and mx > 0 and h > 0) then
-				pct = h / mx;
-			elseif (hp ~= nil and hp > 0) then
+			local h = tonumber(v.Health);
+			local mx = tonumber(v.MaxHealth);
+			local ratio = nil;
+			if (h ~= nil and mx ~= nil and mx > 0) then
+				ratio = h / mx;
+			end
+			local pct = nil;
+			if (hp ~= nil and hp > 0) then
 				pct = hp;
-			elseif (h ~= nil and mx ~= nil and mx > 0) or hp ~= nil then
-				pct = 0;
+			elseif (ratio ~= nil and ratio > 0) then
+				pct = ratio;
+			end
+			if (pct ~= nil) then
+				if (pct > 1) then pct = 1; end
+				return pct;
+			end
+			if (hp ~= nil or ratio ~= nil) then
+				sawZero = true;
 			end
 		end
 	end
-	if (pct == nil) then
-		pct = 1;
+	if (sawZero) then
+		return 0;
 	end
-	if (pct < 0) then pct = 0; end
-	if (pct > 1) then pct = 1; end
-	return pct;
+	return 1;
 end
 
 function WF_DrawHealth(M)
