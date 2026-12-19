@@ -1662,9 +1662,11 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 			</Children>
 			<!-- Stock chat is moved ("fostered") into this hidden group, far off the screen,
 			     so its input box and messages cannot cover ours. The stock chat keeps working. -->
-			<Group id="IBChatStockHolder" dimensions="left:-4000; top:-4000; width:400; height:200"/>
 			<OnEscape bind="IBChat_OnEscape"/>
 		</PanelFrame>
+		<!-- Hidden off-screen frame that holds the stock chat while InfoBucket Chat is on.
+		     A frame can be found by other components as "infobucket:IBChatStockHolder". -->
+		<PanelFrame name="IBChatStockHolder" dimensions="left:-4000; top:-4000; width:400; height:200" depth="-19" permanent="true" noclick="true"/>
 	</Frames>
 
 </Component>

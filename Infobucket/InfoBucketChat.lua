@@ -40,7 +40,7 @@ local IBCHAT_INPUTGROUP = Component.GetWidget("IBChatInputGroup")
 local IBCHAT_CHANNEL    = Component.GetWidget("IBChatChannel")
 local IBCHAT_INPUT      = Component.GetWidget("IBChatInput")
 local IBCHAT_JUMP       = Component.GetWidget("IBChatJump")
-local IBCHAT_HOLDER     = Component.GetWidget("IBChatStockHolder")
+local IBCHAT_HOLDER     = Component.GetFrame("IBChatStockHolder")
 
 -- ------------------------------------------
 -- Settings / constants
@@ -125,6 +125,8 @@ local IBCHAT_RelayoutTimer = nil   -- lays the messages out again after a new on
 local IBCHAT_GuardLeft  = 0
 local IBCHAT_GuardTicks = 0
 local IBCHAT_PendingText = nil   -- text to put in our input when it opens
+local IBCHAT_OpenSerial = 0      -- counts how often the input was opened
+local IBCHAT_SubmitArmed = true  -- false right after opening, until the opening key is released
 local IBCHAT_SettingText = false -- true while we change the input text ourselves
 
 -- TEMPORARY Stage 1 diagnostics: writes "[IBChat] ..." lines to console.log.
@@ -317,7 +319,8 @@ end
 -- our hidden holder far off the screen. The stock chat keeps running (the 99%
 -- loading auto-reload, the ignore list, slash commands), and its own input box
 -- can no longer sit on top of ours or take the typing.
--- The holder path is "Infobucket:IBChatStockHolder".
+-- The holder is its own frame, so its path is "infobucket:IBChatStockHolder".
+-- (A group inside our chat frame could not be found by the stock chat.)
 local IBCHAT_HOLDER_PATH = nil
 local IBCHAT_StockHidden = false     -- true while we asked for the stock chat to be in our holder
 local IBCHAT_ExternalFoster = false  -- true while Lobby / Garage / etc. borrowed the stock chat
@@ -411,6 +414,13 @@ local function IBCHAT_OpenNow()
 	IBCHAT_Log("open input, text=" .. tostring(IBCHAT_PendingText))
 	if not IBCHAT_ShouldShow() then return end
 	IBCHAT_Typing = true
+	-- Ignore a submit that comes from the same Enter press that opened chat.
+	IBCHAT_OpenSerial = IBCHAT_OpenSerial + 1
+	IBCHAT_SubmitArmed = false
+	local serial = IBCHAT_OpenSerial
+	callback(function()
+		if serial == IBCHAT_OpenSerial then IBCHAT_SubmitArmed = true end
+	end, nil, 0.3)
 	IBCHAT_INPUTGROUP:Show(true)
 	IBCHAT_HistIdx = 0
 	IBCHAT_UpdateChannelTag()
@@ -562,6 +572,7 @@ function IBChat_OnGotFocus()
 	-- clicked straight into our input box
 	if not IBCHAT_Typing and IBCHAT_ShouldShow() then
 		IBCHAT_Typing = true
+		IBCHAT_SubmitArmed = true
 		IBCHAT_HistIdx = 0
 		Component.SetInputMode("cursor")
 		Component.SetTextInput(IBCHAT_INPUT)
@@ -629,7 +640,14 @@ local function IBCHAT_FindAddonSlash(cmd)
 end
 
 function IBChat_OnSubmit(args)
-	IBCHAT_Log("submit: " .. tostring(IBCHAT_INPUT:GetText()))
+	IBCHAT_Log("submit: " .. tostring(IBCHAT_INPUT:GetText()) .. " armed=" .. tostring(IBCHAT_SubmitArmed))
+	if not IBCHAT_SubmitArmed then
+		-- this is the Enter key that opened the chat, not a real send
+		IBCHAT_Log("ignored submit right after opening")
+		-- keep the keyboard on our input
+		IBCHAT_TakeFocus()
+		return
+	end
 	local text = IBCHAT_INPUT:GetText() or ""
 	IBCHAT_LogSent(text)
 	if IBCHAT_Trim(text) ~= "" then
