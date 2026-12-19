@@ -4818,10 +4818,8 @@ function WF_DrawHealth(M)
 		M.HP_FRAME = frame;
 	end
 	H:Show(true);
-	if (M.HP_COLOR ~= color) then
-		H:SetParam("tint", color);
-		M.HP_COLOR = color;
-	end
+	H:SetParam("tint", color);
+	M.HP_COLOR = color;
 end
 
 local function WF_DrawCircle(M, t)
@@ -4892,7 +4890,9 @@ local function WF_DrawCircle(M, t)
 	end
 	if (M.COLOR ~= color) then
 		C.RING:SetParam("tint", color);
-		if (C.SOLID ~= nil) then
+		-- Both + Show Health Circle: the inner ring's colour comes from health (WF_DrawHealth),
+		-- not from the timer.
+		if (C.SOLID ~= nil and not (DEP_CircleStyle == "both" and DEP_ShowHealth)) then
 			C.SOLID:SetParam("tint", color);
 		end
 		M.COLOR = color;
