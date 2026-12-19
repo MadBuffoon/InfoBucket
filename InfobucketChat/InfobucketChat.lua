@@ -411,6 +411,29 @@ local function IBCHAT_TakeFocus()
 	IBCHAT_INPUT:SetFocus()
 end
 
+-- Stock R5Chat.lua OnBeginChat: when it is fostered with inputLock=true it does
+-- NOT open, but it still runs  Component.SetTextInput(INPUT_TEXT)  on its own
+-- (off-screen) input. Whichever component handles Enter last wins, so the keys
+-- can end up going to the hidden stock input, and our text box then loses focus.
+-- Point the keys back at our text box shortly after Enter, BEFORE the player
+-- types anything (only while our box is still empty, and never SetFocus again
+-- while it already has focus, which would reset the box).
+local IBCHAT_ReclaimSerial = 0
+local function IBCHAT_ReclaimTextInput(serial, label)
+	if serial ~= IBCHAT_ReclaimSerial or not IBCHAT_Typing then return end
+	if IBCHAT_DbgLen() > 0 then return end   -- player already typed: do not touch the box
+	Component.SetTextInput(IBCHAT_INPUT)
+	local had = IBCHAT_INPUT.HasFocus ~= nil and IBCHAT_INPUT:HasFocus()
+	if not had then IBCHAT_INPUT:SetFocus() end
+	IBCHAT_DBG("reclaim text input " .. label .. " hadFocus=" .. tostring(had))
+end
+function IBCHAT_ScheduleReclaim()
+	IBCHAT_ReclaimSerial = IBCHAT_ReclaimSerial + 1
+	local serial = IBCHAT_ReclaimSerial
+	callback(function() IBCHAT_ReclaimTextInput(serial, "0.05s") end, nil, 0.05)
+	callback(function() IBCHAT_ReclaimTextInput(serial, "0.25s") end, nil, 0.25)
+end
+
 -- Give our input the keyboard again, but ONLY if it lost it.
 -- Never touch an input that already has focus: calling SetFocus / SetTextInput
 -- again resets the text box and stops the player from typing.
@@ -508,6 +531,7 @@ local function IBCHAT_OpenNow()
 	-- otherwise they stay hidden for the whole time the input is open.
 	if IBCHAT_ShowWedgesForTyping ~= nil then IBCHAT_ShowWedgesForTyping() end
 	IBCHAT_TakeFocus()
+	IBCHAT_ScheduleReclaim()
 	IBCHAT_DBG("EnterTyping (open input) showStock=" .. tostring(IBCHAT_ShowStock) .. " textLen=" .. tostring(IBCHAT_DbgLen()))
 	if IBCHAT_MainView ~= nil then IBCHAT_MainView.scroll = 0 end
 	IBCHAT_Layout()
@@ -594,6 +618,7 @@ function IBChat_OnBeginChat(args)
 	if IBCHAT_Typing then
 		if text ~= "" then IBCHAT_SetInputText(text) end
 		IBCHAT_TakeFocus()
+		IBCHAT_ScheduleReclaim()
 		return
 	end
 	IBCHAT_PendingText = text
