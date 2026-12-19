@@ -143,6 +143,8 @@ local IBCHAT_AllViews, IBCHAT_ViewRebuild, IBCHAT_UpdateTabBar
 local IBCHAT_ParkStockChat
 local IBCHAT_CloseRename          -- rename popup (Stage 2), defined later
 local IBCHAT_RenameIsOpen         -- returns true while the rename popup is open
+local IBCHAT_DragOnModeChanged    -- drag / resize (defined at the end)
+local IBCHAT_DragInit
 
 local IBCHAT_DEBUG = false
 local function IBCHAT_Log(msg)
@@ -210,7 +212,7 @@ end
 -- ------------------------------------------
 -- Message list
 -- ------------------------------------------
-local IBCHAT_LINE_XML = "<Group dimensions='left:0; right:100%; top:100%; height:16' style='clip-children:false'>" ..
+local IBCHAT_LINE_XML = "<Group dimensions='left:0; right:100%; top:100%; height:16' style='clip-children:true'>" ..
 	"<Text name='text' dimensions='left:4; right:100%-4; top:0; height:400' " ..
 	"style='font:" .. IBCHAT_FONT .. "; halign:left; valign:top; wrap:true; clip:false; drop-shadow:true'/>" ..
 	"</Group>"
@@ -363,6 +365,7 @@ function IBChat_OnInputModeChanged(args)
 	IBCHAT_Log("input mode changed to " .. tostring(type(args) == "table" and args.mode) .. " typing=" .. tostring(IBCHAT_Typing))
 	local m = type(args) == "table" and args.mode or Component.GetInputMode()
 	if m ~= "cursor" then IBCHAT_ShowWaitingMessages() end
+	if IBCHAT_DragOnModeChanged ~= nil then IBCHAT_DragOnModeChanged() end
 	if not IBCHAT_Typing or not IBCHAT_GuardArmed then return end
 	local mode = type(args) == "table" and args.mode or nil
 	if mode ~= "cursor" then
@@ -937,6 +940,7 @@ function IBChat_OnComponentLoad()
 	-- try again a little later, in case the stock chat was not ready yet
 	callback(IBCHAT_RetryPark, nil, 1.0)
 	callback(IBCHAT_RetryPark, nil, 3.0)
+	IBCHAT_DragInit()
 	IBCHAT_Log("component loaded")
 	IBCHAT_System("InfoBucket Chat (Stage 2) loaded.")
 end
@@ -978,8 +982,12 @@ end
 -- Stage 2: tabs, tab menu, undocked windows
 -- ##########################################################################
 local IBCHAT_MAX_TABS = 6
+local IBCHAT_TAB_PAD = 16        -- left + right padding inside a tab
+local IBCHAT_TAB_MIN_W = 44
+local IBCHAT_TAB_GAP = 2
+local IBCHAT_PLUS_W = 22
+local IBCHAT_DRAG_STRIP = 30     -- free header space kept on the right for dragging
 local IBCHAT_MAX_FLOATS = 4
-local IBCHAT_TAB_WIDTH = 74
 
 -- Channel groups shown in the tab menu. A tab shows a message if the
 -- message's channel belongs to a group that is ticked for that tab.
@@ -1227,39 +1235,69 @@ end
 -- ---------- tab bar ----------
 IBCHAT_UpdateTabBar = function ()
 	if not IBCHAT_Loaded then return end
-	local slot = 0
-	for i, tab in ipairs(IBCHAT_Tabs) do
-		if tab.docked then
-			slot = slot + 1
-			local g = Component.GetWidget("IBChatTabSlot" .. slot)
-			if g ~= nil then
-				g:Show(true)
-				g:SetDims("left:" .. (2 + (slot - 1) * (IBCHAT_TAB_WIDTH + 2)) .. "; width:" .. IBCHAT_TAB_WIDTH .. "; top:2; height:18")
-				local bg = Component.GetWidget("IBChatTabBg" .. slot)
-				local tx = Component.GetWidget("IBChatTabText" .. slot)
-				tx:SetText(tab.name)
-				if i == IBCHAT_ActiveTab then
-					bg:SetParam("tint", "#2D5F86")
-					tx:SetTextColor("#FFFFFF")
-				elseif tab.unread then
-					bg:SetParam("tint", "#8A6A1A")   -- unread messages on this tab
-					tx:SetTextColor("#FFE08A")
-				else
-					bg:SetParam("tint", "#1C2A38")
-					tx:SetTextColor("#B8B8B8")
-				end
-				-- remember which tab this slot shows
-				tab.slot = slot
-			end
-		end
+	-- width of the tab bar
+	local barW = 800
+	local tabsGroup = Component.GetWidget("IBChatTabs")
+	if tabsGroup ~= nil then
+		local b = tabsGroup:GetBounds()
+		if type(b) == "table" and type(b.width) == "number" and b.width > 50 then barW = b.width end
 	end
-	for s = slot + 1, IBCHAT_MAX_TABS do
+	-- natural width of each docked tab = text width + padding
+	local slots = {}
+	for i, tab in ipairs(IBCHAT_Tabs) do
+		if tab.docked then table.insert(slots, { i = i, tab = tab }) end
+	end
+	local widths = {}
+	local total = 0
+	for s, e in ipairs(slots) do
+		local tx = Component.GetWidget("IBChatTabText" .. s)
+		if tx ~= nil then tx:SetText(e.tab.name or "Tab") end
+		local tw = nil
+		if tx ~= nil and tx.GetTextDims ~= nil then
+			local d = tx:GetTextDims()
+			if type(d) == "table" and type(d.width) == "number" and d.width > 0 then tw = d.width end
+		end
+		if tw == nil then tw = string.len(e.tab.name or "Tab") * 6 end   -- fallback estimate
+		local w = math.max(IBCHAT_TAB_MIN_W, math.ceil(tw) + IBCHAT_TAB_PAD)
+		widths[s] = w
+		total = total + w
+	end
+	local n = #slots
+	local avail = barW - 4 - IBCHAT_DRAG_STRIP - IBCHAT_PLUS_W - IBCHAT_TAB_GAP - math.max(0, n - 1) * IBCHAT_TAB_GAP
+	local scale = 1
+	if total > avail and total > 0 then scale = math.max(0.2, avail / total) end
+
+	local x = 2
+	for s, e in ipairs(slots) do
+		local i, tab = e.i, e.tab
+		local g = Component.GetWidget("IBChatTabSlot" .. s)
+		local w = math.floor(widths[s] * scale)
+		if g ~= nil then
+			g:Show(true)
+			g:SetDims("left:" .. x .. "; width:" .. w .. "; top:2; height:18")
+			local bg = Component.GetWidget("IBChatTabBg" .. s)
+			local tx = Component.GetWidget("IBChatTabText" .. s)
+			if i == IBCHAT_ActiveTab then
+				bg:SetParam("tint", "#2D5F86")
+				tx:SetTextColor("#FFFFFF")
+			elseif tab.unread then
+				bg:SetParam("tint", "#8A6A1A")   -- unread messages on this tab
+				tx:SetTextColor("#FFE08A")
+			else
+				bg:SetParam("tint", "#1C2A38")
+				tx:SetTextColor("#B8B8B8")
+			end
+			tab.slot = s
+		end
+		x = x + w + IBCHAT_TAB_GAP
+	end
+	for s = n + 1, IBCHAT_MAX_TABS do
 		local g = Component.GetWidget("IBChatTabSlot" .. s)
 		if g ~= nil then g:Hide() end
 	end
 	local plus = Component.GetWidget("IBChatPlusGroup")
 	if plus ~= nil then
-		plus:SetDims("left:" .. (4 + slot * (IBCHAT_TAB_WIDTH + 2)) .. "; width:22; top:2; height:18")
+		plus:SetDims("left:" .. (x + 2) .. "; width:" .. IBCHAT_PLUS_W .. "; top:2; height:18")
 		plus:Show(#IBCHAT_Tabs < IBCHAT_MAX_TABS)
 	end
 end
@@ -1638,4 +1676,215 @@ IBCHAT_TabsInit = function ()
 	IBCHAT_UpdateTabBar()
 	IBCHAT_RefreshFloats()
 	IBCHAT_ViewRebuild(IBCHAT_MainView)
+end
+
+-- ##########################################################################
+-- Auto-width tabs, click-and-drag moving, corner resize
+-- ##########################################################################
+-- Moving uses the same method as the HUD editor (lib_InterfaceOptions):
+-- on mouse down the frame follows the cursor (SetDims "relative:cursor"),
+-- on mouse up it is put back to "relative:screen" and clamped on screen.
+-- Resizing cannot use that, so while the corner grip is held a small timer
+-- reads Component.GetCursorPos() and changes width / height.
+
+
+local function IBCHAT_ScreenSize()
+	local sw, sh = 1920, 1080
+	if Component.GetScreenSize ~= nil then
+		local w, h = Component.GetScreenSize()
+		if type(w) == "number" and w > 0 then sw = w end
+		if type(h) == "number" and h > 0 then sh = h end
+	end
+	return sw, sh
+end
+
+local function IBCHAT_Cursor()
+	if Component.GetCursorPos == nil then return nil, nil end
+	local x, y = Component.GetCursorPos()
+	if type(x) ~= "number" or type(y) ~= "number" then return nil, nil end
+	return x, y
+end
+
+local function IBCHAT_CursorVisible()
+	return Component.GetInputMode ~= nil and Component.GetInputMode() == "cursor"
+end
+
+-- Current place and size of a frame in screen pixels.
+local function IBCHAT_FrameRect(frame)
+	local b = frame:GetBounds()
+	if type(b) ~= "table" then return nil end
+	local x = b.left or 0
+	local y = b.top or 0
+	local w = b.width or 0
+	local h = b.height or 0
+	return x, y, w, h
+end
+
+local function IBCHAT_PlaceFrame(frame, x, y, w, h)
+	frame:SetDims(string.format("left:%d; top:%d; width:%d; height:%d", math.floor(x + 0.5), math.floor(y + 0.5), math.floor(w + 0.5), math.floor(h + 0.5)))
+end
+
+local function IBCHAT_MinSize(key)
+	if key == "main" then return 260, 120 end
+	return 200, 100
+end
+
+local function IBCHAT_FrameForKey(key)
+	if key == "main" then return IBCHAT_FRAME end
+	local n = tonumber(string.match(key or "", "^float(%d)$"))
+	if n ~= nil then return Component.GetFrame("IBChatFloat" .. n) end
+	return nil
+end
+
+local function IBCHAT_ClampRect(key, x, y, w, h)
+	local sw, sh = IBCHAT_ScreenSize()
+	local minW, minH = IBCHAT_MinSize(key)
+	if w < minW then w = minW end
+	if h < minH then h = minH end
+	if w > sw then w = sw end
+	if h > sh then h = sh end
+	if x + w > sw then x = sw - w end
+	if y + h > sh then y = sh - h end
+	if x < 0 then x = 0 end
+	if y < 0 then y = 0 end
+	return x, y, w, h
+end
+
+-- ---------- saving / restoring place and size ----------
+local function IBCHAT_SaveGeom(key)
+	local frame = IBCHAT_FrameForKey(key)
+	if frame == nil then return end
+	local x, y, w, h = IBCHAT_FrameRect(frame)
+	if x == nil or w <= 0 or h <= 0 then return end
+	Component.SaveSetting("IBChatGeom_" .. key, string.format("%d;%d;%d;%d", math.floor(x + 0.5), math.floor(y + 0.5), math.floor(w + 0.5), math.floor(h + 0.5)))
+end
+
+local function IBCHAT_RestoreGeom(key)
+	local frame = IBCHAT_FrameForKey(key)
+	if frame == nil then return end
+	local saved = Component.GetSetting("IBChatGeom_" .. key)
+	if type(saved) ~= "string" then return end
+	local x, y, w, h = string.match(saved, "^(%-?%d+);(%-?%d+);(%d+);(%d+)$")
+	if x == nil then return end
+	x, y, w, h = IBCHAT_ClampRect(key, tonumber(x), tonumber(y), tonumber(w), tonumber(h))
+	IBCHAT_PlaceFrame(frame, x, y, w, h)
+end
+
+local function IBCHAT_RestoreAllGeom()
+	IBCHAT_RestoreGeom("main")
+	for i = 1, IBCHAT_MAX_FLOATS do IBCHAT_RestoreGeom("float" .. i) end
+	IBCHAT_UpdateTabBar()
+	IBCHAT_Layout()
+end
+
+-- ---------- resize grips ----------
+local function IBCHAT_ShowGrips(show)
+	local g = Component.GetWidget("IBChatResize")
+	if g ~= nil then g:Show(show) end
+	for i = 1, IBCHAT_MAX_FLOATS do
+		g = Component.GetWidget("IBChatFloatResize" .. i)
+		if g ~= nil then g:Show(show) end
+	end
+end
+
+-- ---------- drag state ----------
+local IBCHAT_Drag = nil          -- { kind = "move"/"resize", key, frame, ... }
+local IBCHAT_ResizeTimer = nil
+
+local function IBCHAT_ResizeTick()
+	local d = IBCHAT_Drag
+	if d == nil or d.kind ~= "resize" then return end
+	local cx, cy = IBCHAT_Cursor()
+	if cx ~= nil then
+		local w = d.w + (cx - d.cx)
+		local h = d.h + (cy - d.cy)
+		local x, y
+		x, y, w, h = IBCHAT_ClampRect(d.key, d.x, d.y, w, h)
+		-- keep the top-left corner where it was
+		x, y = d.x, d.y
+		if x + w > select(1, IBCHAT_ScreenSize()) then w = select(1, IBCHAT_ScreenSize()) - x end
+		if y + h > select(2, IBCHAT_ScreenSize()) then h = select(2, IBCHAT_ScreenSize()) - y end
+		IBCHAT_PlaceFrame(d.frame, x, y, w, h)
+		IBCHAT_UpdateTabBar()
+		IBCHAT_Layout()
+	end
+	IBCHAT_ResizeTimer:Schedule(0.03)
+end
+
+local function IBCHAT_FinishDrag()
+	local d = IBCHAT_Drag
+	if d == nil then return end
+	IBCHAT_Drag = nil
+	if IBCHAT_ResizeTimer ~= nil then IBCHAT_ResizeTimer:Cancel() end
+	if d.kind == "move" then
+		d.frame:SetDims("relative:screen")
+	end
+	local x, y, w, h = IBCHAT_FrameRect(d.frame)
+	if x ~= nil then
+		local cx, cy, cw, ch = IBCHAT_ClampRect(d.key, x, y, w, h)
+		if cx ~= x or cy ~= y or cw ~= w or ch ~= h then IBCHAT_PlaceFrame(d.frame, cx, cy, cw, ch) end
+	end
+	IBCHAT_UpdateTabBar()
+	IBCHAT_Layout()
+	IBCHAT_SaveGeom(d.key)
+end
+
+local function IBCHAT_DragKey(args)
+	if type(args) ~= "table" or args.widget == nil then return nil end
+	local tag = tostring(args.widget:GetTag() or "")
+	if tag == "main" or string.match(tag, "^float%d$") then return tag end
+	local n = tonumber(tag)   -- float title bars use the float number as tag
+	if n ~= nil then return "float" .. n end
+	return nil
+end
+
+function IBChat_OnHeaderDown(args)
+	if not IBCHAT_CursorVisible() then return end
+	local key = IBCHAT_DragKey(args)
+	local frame = key and IBCHAT_FrameForKey(key)
+	if frame == nil then return end
+	if IBCHAT_Drag ~= nil then IBCHAT_FinishDrag() end
+	IBCHAT_Drag = { kind = "move", key = key, frame = frame }
+	frame:SetDims("relative:cursor")
+end
+
+function IBChat_OnResizeDown(args)
+	if not IBCHAT_CursorVisible() then return end
+	local key = IBCHAT_DragKey(args)
+	local frame = key and IBCHAT_FrameForKey(key)
+	if frame == nil then return end
+	local cx, cy = IBCHAT_Cursor()
+	local x, y, w, h = IBCHAT_FrameRect(frame)
+	if cx == nil or x == nil then return end
+	if IBCHAT_Drag ~= nil then IBCHAT_FinishDrag() end
+	-- start from a pixel position (a frame may still use % positions)
+	IBCHAT_PlaceFrame(frame, x, y, w, h)
+	IBCHAT_Drag = { kind = "resize", key = key, frame = frame, cx = cx, cy = cy, x = x, y = y, w = w, h = h }
+	if IBCHAT_ResizeTimer == nil then
+		IBCHAT_ResizeTimer = Callback2.Create()
+		IBCHAT_ResizeTimer:Bind(function() IBCHAT_ResizeTick() end)
+	end
+	IBCHAT_ResizeTimer:Schedule(0.03)
+end
+
+function IBChat_OnDragUp(args)
+	IBCHAT_FinishDrag()
+end
+
+-- Called from the input mode handler: grips only while the cursor is visible,
+-- and a drag ends if the cursor disappears.
+function IBCHAT_DragOnModeChanged()
+	local vis = IBCHAT_CursorVisible()
+	IBCHAT_ShowGrips(vis)
+	if not vis and IBCHAT_Drag ~= nil then IBCHAT_FinishDrag() end
+	if IBCHAT_MainView ~= nil then
+		IBCHAT_UpdateTabBar()
+	end
+end
+
+function IBCHAT_DragInit()
+	IBCHAT_RestoreAllGeom()
+	IBCHAT_ShowGrips(IBCHAT_CursorVisible())
+	-- the HUD editor library may restore its own saved place a bit later
+	callback(IBCHAT_RestoreAllGeom, nil, 1.0)
 end
