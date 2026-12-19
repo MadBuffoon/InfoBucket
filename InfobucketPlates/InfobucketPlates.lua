@@ -3807,6 +3807,21 @@ function PLATE_UpdateConfiguration(PLATE, dur)
 		PLATE.FULL_PLATE.TITLE.GROUP:Show(true);
 	end
 	PLATE.iconOnlyHidden = pp_icon_only;
+	-- Icon-only stations: the icon sits at left:87, just left of where the (now hidden) name
+	-- would start, so it looked shifted left. Center it on the plate instead.
+	-- The plate is 240 wide and the icon 18 wide, so left:111 puts it in the middle.
+	if (pp_icon_only) then
+		PLATE.FULL_PLATE.ICON.GROUP:SetDims("left:111; width:_;");
+		PLATE.iconOnlyCentered = true;
+	elseif (PLATE.iconOnlyCentered) then
+		-- Reused for something else: back to the normal spot. Characters get their
+		-- beside-the-name position again from the layout / header code.
+		PLATE.FULL_PLATE.ICON.GROUP:SetDims("left:87; width:_;");
+		if (PLATE.info ~= nil and PLATE.info.type == "character") then
+			PLATE_UpdateLayout(PLATE);
+		end
+		PLATE.iconOnlyCentered = false;
+	end
 	
 	if (show_title) then
 		PLATE.FULL_PLATE.TITLE.GROUP:ParamTo("alpha", 1, dur);
