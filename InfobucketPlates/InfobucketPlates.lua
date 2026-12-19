@@ -4620,9 +4620,13 @@ end
 -- A recycled plate must not carry the "+" to its next entity.
 local RS_OldRecycleOut = PLATE_RecycleOut;
 PLATE_RecycleOut = function(PLATE)
-	if (PLATE ~= nil and PLATE.FS_FIXED and PLATE.FRAME ~= nil) then
-		PLATE.FRAME:SetScaleRamp(0, 0, 1, 1);
-		PLATE.FS_FIXED = nil;
+	if (PLATE ~= nil and PLATE.FS_WORLD and PLATE.ANCHOR ~= nil) then
+		local base = miscoptions.io_scale or 1.5;
+		PLATE.ANCHOR:SetParam("scale", {x=base, y=base, z=base});
+	end
+	if (PLATE ~= nil) then
+		PLATE.FS_WORLD = nil;
+		PLATE.FS_LAST = nil;
 	end
 	if (PLATE ~= nil and PLATE.RS_BADGE ~= nil) then
 		PLATE.RS_BADGE:Show(false);
@@ -4655,24 +4659,89 @@ PP_RefreshPulse = function(...)
 end
 
 -- ##########################################################################
--- Scale for plates that show a deployable timer circle or a Restock "+"
--- TrackingFrames normally shrink with distance. SetScaleRamp(near, far, scaleAtNear, scaleAtFar)
--- makes the scale grow with distance (same ramp the stock objective markers use,
--- commented in stock EntityPlates), which keeps the plate about the same size on
--- screen. Only plates with a timer circle or Restock "+" get it; other plates keep
--- the normal scaling. When the circle/badge goes away (or the plate is recycled)
--- the plate goes back to normal scaling.
+-- World-size scale for plates that show a deployable timer circle or a Restock "+"
+-- Nameplates use LookAt("screen"), so they stay about the same size on screen at
+-- any distance. MadBuffoon wants the timer circle / "+" to behave like a can on
+-- the ground: same real size, so it looks smaller the farther away you are.
+-- So for those plates we set the plate scale to (normal scale) * REF / distance,
+-- refreshed a few times a second. At REF metres it is the normal nameplate size;
+-- closer it gets bigger, farther it gets smaller (never bigger than 2x normal,
+-- never smaller than 15%). Other plates are not touched.
 -- ##########################################################################
+local FS_REF_DISTANCE = 5;    -- metres where the plate is the normal nameplate size
+local FS_MAX = 2.0;           -- biggest, relative to normal (very close)
+local FS_MIN = 0.15;          -- smallest, relative to normal (far away)
+local FS_Cycle = nil;
+
+local function FS_Distance(PLATE)
+	local d = nil;
+	if (PLATE.FRAME ~= nil and PLATE.FRAME.GetDistance ~= nil) then
+		d = tonumber(PLATE.FRAME:GetDistance());
+	end
+	if ((d == nil or d <= 0) and PLATE.entityId ~= nil and Game.GetTargetBounds ~= nil) then
+		local pos = Game.GetTargetBounds(PLATE.entityId);
+		local me = Player.GetPosition();
+		if (pos ~= nil and me ~= nil) then
+			d = Vec3.Distance(me, pos);
+		end
+	end
+	return d;
+end
+
+local function FS_SetScale(PLATE, s)
+	if (PLATE.ANCHOR ~= nil and (PLATE.FS_LAST == nil or math.abs(PLATE.FS_LAST - s) > 0.01)) then
+		PLATE.ANCHOR:SetParam("scale", {x=s, y=s, z=s});
+		PLATE.FS_LAST = s;
+	end
+end
+
+local function FS_AnyWorldPlates()
+	for _, PLATE in pairs(w_PLATES) do
+		if (PLATE.FS_WORLD) then
+			return true;
+		end
+	end
+	return false;
+end
+
 function FS_UpdatePlateScale(PLATE)
 	if (PLATE == nil or PLATE.FRAME == nil) then
 		return;
 	end
 	local want = (PLATE.DEP_SHOWN == true) or (PLATE.RS_SHOWN == true);
-	-- MadBuffoon wants a fixed WORLD size: the plate (and its timer circle / "+")
-	-- gets smaller as you walk away, like every other nameplate. So no ramp is
-	-- applied any more; only undo one if a plate still has it.
-	if (PLATE.FS_FIXED) then
-		PLATE.FRAME:SetScaleRamp(0, 0, 1, 1);   -- no ramp: normal distance scaling again
-		PLATE.FS_FIXED = nil;
+	if (want) then
+		PLATE.FS_WORLD = true;
+		local d = FS_Distance(PLATE);
+		local base = miscoptions.io_scale or 1.5;
+		if (d ~= nil and d > 0) then
+			local f = FS_REF_DISTANCE / d;
+			if (f > FS_MAX) then f = FS_MAX; end
+			if (f < FS_MIN) then f = FS_MIN; end
+			FS_SetScale(PLATE, base * f);
+		end
+		if (FS_Cycle == nil) then
+			FS_Cycle = Callback2.Create();
+			FS_Cycle:Bind(FS_Tick);
+		end
+		FS_Cycle:Cancel();
+		FS_Cycle:Schedule(0.1);
+	elseif (PLATE.FS_WORLD) then
+		PLATE.FS_WORLD = nil;
+		PLATE.FS_LAST = nil;
+		if (PLATE.ANCHOR ~= nil) then
+			local base = miscoptions.io_scale or 1.5;
+			PLATE.ANCHOR:SetParam("scale", {x=base, y=base, z=base});
+		end
+	end
+end
+
+function FS_Tick()
+	for _, PLATE in pairs(w_PLATES) do
+		if (PLATE.FS_WORLD) then
+			FS_UpdatePlateScale(PLATE);
+		end
+	end
+	if (FS_AnyWorldPlates() and FS_Cycle ~= nil) then
+		FS_Cycle:Schedule(0.1);
 	end
 end
