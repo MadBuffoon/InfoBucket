@@ -165,6 +165,37 @@ local IBCHAT_ClosePlayerMenu   -- Stage 3a, defined at the end
 local IBCHAT_GlobalCursor = false
 
 local IBCHAT_DEBUG = false
+
+-- ---------- temporary debug log (ON by default, /ibchat debug turns it off/on) ----------
+IBCHAT_DBG_ON = true
+function IBCHAT_DbgTime()
+	if System ~= nil and System.GetClientTime ~= nil then return tostring(tonumber(System.GetClientTime())) end
+	return "?"
+end
+function IBCHAT_DbgFocus()
+	if IBCHAT_INPUT == nil then return "nil" end
+	if IBCHAT_INPUT.HasFocus == nil then return "noHasFocus" end
+	return tostring(IBCHAT_INPUT:HasFocus())
+end
+function IBCHAT_DbgLen()
+	if IBCHAT_INPUT == nil or IBCHAT_INPUT.GetText == nil then return -1 end
+	local t = IBCHAT_INPUT:GetText()
+	if type(t) ~= "string" then return -1 end
+	return string.len(t)
+end
+function IBCHAT_DBG(msg)
+	if not IBCHAT_DBG_ON then return end
+	log("[IBChatDBG] " .. tostring(msg) .. " | typing=" .. tostring(IBCHAT_Typing)
+		.. " mode=" .. tostring(Component.GetInputMode()) .. " hasFocus=" .. IBCHAT_DbgFocus()
+		.. " t=" .. IBCHAT_DbgTime())
+end
+function IBCHAT_DbgArgs(args)
+	if type(args) ~= "table" then return tostring(args) end
+	local parts = {}
+	for k, v in pairs(args) do table.insert(parts, tostring(k) .. "=" .. tostring(v)) end
+	table.sort(parts)
+	return "{" .. table.concat(parts, ", ") .. "}"
+end
 local function IBCHAT_Log(msg)
 	if IBCHAT_DEBUG then
 		log("[IBChat] " .. tostring(msg) .. " mode=" .. tostring(Component.GetInputMode()))
@@ -358,7 +389,7 @@ local function IBCHAT_ApplyVisibility()
 		IBCHAT_FRAME:Show(true)
 		IBCHAT_Layout()
 	else
-		if IBCHAT_Typing then IBChat_CloseInput() end
+		if IBCHAT_Typing then IBChat_CloseInput(nil, "chat hidden") end
 		IBCHAT_FRAME:Show(false)
 	end
 	-- undocked windows follow the main window
@@ -429,6 +460,7 @@ local function IBCHAT_ShowWaitingMessages()
 end
 
 function IBChat_OnInputModeChanged(args)
+	IBCHAT_DBG("ON_INPUT_MODE_CHANGED args.mode=" .. tostring(type(args) == "table" and args.mode or nil))
 	-- global cursor state (same test Ares35Comfort uses: anything but "game")
 	if type(args) == "table" and args.mode ~= nil then
 		IBCHAT_GlobalCursor = (args.mode ~= "game")
@@ -476,6 +508,7 @@ local function IBCHAT_OpenNow()
 	-- otherwise they stay hidden for the whole time the input is open.
 	if IBCHAT_ShowWedgesForTyping ~= nil then IBCHAT_ShowWedgesForTyping() end
 	IBCHAT_TakeFocus()
+	IBCHAT_DBG("EnterTyping (open input) showStock=" .. tostring(IBCHAT_ShowStock) .. " textLen=" .. tostring(IBCHAT_DbgLen()))
 	if IBCHAT_MainView ~= nil then IBCHAT_MainView.scroll = 0 end
 	IBCHAT_Layout()
 	-- No repeating focus guard any more: the stock chat is parked off screen
@@ -491,9 +524,10 @@ end
 -- fromEscape = true only when the player pressed Esc.
 -- A stray escape event while our input is closed (for example the stock chat
 -- closing itself just after Enter) must NOT cancel a chat that is opening.
-function IBChat_CloseInput(fromEscape)
+function IBChat_CloseInput(fromEscape, reason)
 	IBCHAT_Log("close input, typing=" .. tostring(IBCHAT_Typing))
 	local wasTyping = IBCHAT_Typing
+	IBCHAT_DBG("ExitTyping called reason=" .. tostring(reason or (fromEscape and "escape-or-lostfocus" or "normal")) .. " fromEscape=" .. tostring(fromEscape) .. " wasTyping=" .. tostring(wasTyping))
 	if not wasTyping and not fromEscape then return end
 	IBCHAT_Typing = false
 	IBCHAT_GuardArmed = false
@@ -540,6 +574,7 @@ end
 
 -- args = {command = true} for "/", {reply = true}, {text = "..."} or {}
 function IBChat_OnBeginChat(args)
+	IBCHAT_DBG("BEGIN_CHAT args=" .. IBCHAT_DbgArgs(args) .. " showStock=" .. tostring(IBCHAT_ShowStock))
 	-- Enter / "/" / reply ("r"). While the base game chat window is shown
 	-- (Stock: on) the base game chat opens its own input, so we stay closed and
 	-- never show two input boxes. With Stock: off the base game chat is parked
@@ -580,7 +615,8 @@ IBCHAT_OpenWhisperTo = function (name)
 end
 
 function IBChat_OnInputEscape()
-	IBChat_CloseInput(true)
+	IBCHAT_DBG("OnEscape source=input")
+	IBChat_CloseInput(true, "Esc on text box")
 end
 
 -- Clicking the input bar opens chat
@@ -615,6 +651,7 @@ end
 -- Typing: channel commands like "/z " switch the channel
 -- ------------------------------------------
 function IBChat_OnTextChange(args)
+	IBCHAT_DBG("OnTextChange textLen=" .. tostring(IBCHAT_DbgLen()) .. " settingText=" .. tostring(IBCHAT_SettingText))
 	IBCHAT_Log("text change: " .. tostring(IBCHAT_INPUT:GetText()))
 	if IBCHAT_SettingText or not IBCHAT_Typing then return end
 	local text = IBCHAT_INPUT:GetText()
@@ -679,6 +716,7 @@ function IBChat_OnDownArrow()
 end
 
 function IBChat_OnEscape()
+	IBCHAT_DBG("OnEscape source=frame")
 	IBCHAT_Log("escape")
 	-- If the player menu or the copy-name box is open, Esc closes it.
 	if IBCHAT_ClosePlayerMenu ~= nil and IBCHAT_ClosePlayerMenu(true) then return end
@@ -688,7 +726,7 @@ function IBChat_OnEscape()
 		return
 	end
 	if IBCHAT_Typing then
-		IBChat_CloseInput(true)
+		IBChat_CloseInput(true, "Esc on frame")
 		return
 	end
 	-- The base game chat frame is hidden while it sits in our input strip, so
@@ -728,21 +766,25 @@ end
 
 -- Shortly after the input lost focus while typing (see IBChat_OnLostFocus).
 function IBCHAT_CheckFocusAfterLost(serial)
+	IBCHAT_DBG("lost-focus timer 0.05s fired serial=" .. tostring(serial) .. "/" .. tostring(IBCHAT_LostFocusSerial))
 	if serial ~= nil and serial ~= IBCHAT_LostFocusSerial then return end
 	if not IBCHAT_Typing then return end   -- Esc / Enter already closed it
 	if IBCHAT_INPUT.HasFocus ~= nil and IBCHAT_INPUT:HasFocus() then return end
 	-- check once more a little later, in case the keyboard comes back by itself
 	callback(function()
+		IBCHAT_DBG("lost-focus second check 0.15s fired")
 		if serial ~= nil and serial ~= IBCHAT_LostFocusSerial then return end
 		if not IBCHAT_Typing then return end
 		if IBCHAT_INPUT.HasFocus ~= nil and IBCHAT_INPUT:HasFocus() then return end
+		IBCHAT_DBG("lost-focus second check 0.15s: still no focus")
 		IBCHAT_Log("input still without keyboard after lost focus: close typing")
-		IBChat_CloseInput(true)
+		IBChat_CloseInput(true, "lost focus stayed away")
 	end, nil, 0.15)
 end
 IBCHAT_LostFocusSerial = 0
 
 function IBChat_OnGotFocus()
+	IBCHAT_DBG("OnGotFocus textLen=" .. tostring(IBCHAT_DbgLen()))
 	IBCHAT_Log("input got focus, typing=" .. tostring(IBCHAT_Typing))
 	-- The text box is hidden while idle. If it still gets focus then, it was
 	-- not the player: give the focus and the mouse back.
@@ -769,6 +811,7 @@ function IBChat_OnGotFocus()
 end
 
 function IBChat_OnLostFocus()
+	IBCHAT_DBG("OnLostFocus textLen=" .. tostring(IBCHAT_DbgLen()))
 	IBCHAT_Log("input lost focus, typing=" .. tostring(IBCHAT_Typing))
 	if IBCHAT_Typing then
 		-- one quiet line, only when the input lost focus while typing
@@ -844,6 +887,7 @@ local function IBCHAT_FindAddonSlash(cmd)
 end
 
 function IBChat_OnSubmit(args)
+	IBCHAT_DBG("OnSubmit textLen=" .. tostring(IBCHAT_DbgLen()) .. " armed=" .. tostring(IBCHAT_SubmitArmed))
 	IBCHAT_Log("submit: " .. tostring(IBCHAT_INPUT:GetText()) .. " armed=" .. tostring(IBCHAT_SubmitArmed))
 	if not IBCHAT_Typing then return end   -- a submit while chat is closed: ignore
 	if not IBCHAT_SubmitArmed then
@@ -862,7 +906,7 @@ function IBChat_OnSubmit(args)
 		elseif string.sub(text, 1, 1) == "/" then
 			local cmd = string.match(text, "^/([^%s]+)")
 			if cmd == nil then
-				IBChat_CloseInput()
+				IBChat_CloseInput(nil, "submit unknown command")
 				return
 			end
 			cmd = string.lower(cmd)
@@ -910,7 +954,7 @@ function IBChat_OnSubmit(args)
 			IBCHAT_Send(text)
 		end
 	end
-	IBChat_CloseInput()
+	IBChat_CloseInput(nil, "submit")
 end
 
 -- Other addons register slash commands with MY_SLASH_HANDLER (lib_Slash)
@@ -933,6 +977,7 @@ end
 -- ------------------------------------------
 function IBChat_OnChatMessage(args)
 	if type(args) ~= "table" then return end
+	if IBCHAT_Typing then IBCHAT_DBG("ON_CHAT_MESSAGE while typing channel=" .. tostring(args.channel)) end
 	-- no channel (nil or "") means a whisper, same as the Steam chat code
 	local channel = args.channel
 	if channel == nil or channel == "" then channel = "whisper" end
@@ -1094,6 +1139,7 @@ IBCHAT_ParkStockChat = function ()
 	-- stock chat works out its line spacing from fosterheight - 25
 	local h = 225
 	IBCHAT_StockParked = true
+	IBCHAT_DBG("park stock chat: Component.GetInfo()=" .. tostring(Component.GetInfo()) .. " foster=" .. tostring(IBCHAT_GetHolderPath()) .. " inputLock=true showStock=" .. tostring(IBCHAT_ShowStock))
 	-- No inputLock: the base game chat handles Enter, typing, Esc, Tab,
 	-- Up/Down history and sending by itself. Its input bar sits at the bottom
 	-- of our clipped input strip; its log is clipped away above the strip.
@@ -1119,11 +1165,13 @@ end
 local function IBCHAT_UnparkStockChat()
 	if not IBCHAT_StockParked then return end
 	IBCHAT_StockParked = false
+	IBCHAT_DBG("unpark stock chat: Component.GetInfo()=" .. tostring(Component.GetInfo()) .. " foster=nil showStock=" .. tostring(IBCHAT_ShowStock))
 	-- foster = nil gives the stock chat back to its normal full window (R5Chat OnFosterRequest)
 	Component.GenerateEvent("MY_FOSTER_CHAT_TAB", { foster = nil })
 end
 
 IBCHAT_ApplyStockMode = function ()
+	IBCHAT_DBG("ApplyStockMode Component.GetInfo()=" .. tostring(Component.GetInfo()) .. " showStock=" .. tostring(IBCHAT_ShowStock) .. " holder=" .. tostring(IBCHAT_GetHolderPath()) .. " parked=" .. tostring(IBCHAT_StockParked) .. " enabled=" .. tostring(IBCHAT_Enabled))
 	if not IBCHAT_Loaded or IBCHAT_ExternalFoster then return end
 	if IBCHAT_ShowStock or not IBCHAT_Enabled then
 		IBCHAT_UnparkStockChat()
@@ -1168,6 +1216,7 @@ end
 -- While they do, we hide our chat so the stock chat works there as usual.
 function IBChat_OnFosterRequest(args)
 	if type(args) ~= "table" then return end
+	IBCHAT_DBG("MY_FOSTER_CHAT_TAB seen " .. IBCHAT_DbgArgs(args) .. " ourHolder=" .. tostring(IBCHAT_GetHolderPath()))
 	local target = args.foster
 	IBCHAT_Log("foster request target=" .. tostring(target))
 	if type(target) == "string" and string.lower(target) == string.lower(IBCHAT_GetHolderPath()) then
@@ -1242,8 +1291,12 @@ function IBChat_OnComponentLoad()
 			local a = string.lower(tostring(args and args[1] or ""))
 			if a == "stock" or a == "" then
 				IBCHAT_SetShowStock(not IBCHAT_ShowStock)
+			elseif a == "debug" then
+				IBCHAT_DBG_ON = not IBCHAT_DBG_ON
+				IBCHAT_System("InfoBucket Chat debug log: " .. (IBCHAT_DBG_ON and "ON" or "OFF"))
+				IBCHAT_DBG("debug turned on")
 			else
-				IBCHAT_System("Usage: /ibchat stock")
+				IBCHAT_System("Usage: /ibchat stock  or  /ibchat debug")
 			end
 		end })
 	end
@@ -1252,6 +1305,7 @@ function IBChat_OnComponentLoad()
 	callback(IBCHAT_RetryPark, nil, 3.0)
 	IBCHAT_DragInit()
 	IBCHAT_Log("component loaded")
+	IBCHAT_DBG("loaded Component.GetInfo()=" .. tostring(Component.GetInfo()) .. " holder=" .. tostring(IBCHAT_GetHolderPath()) .. " showStock=" .. tostring(IBCHAT_ShowStock) .. " parked=" .. tostring(IBCHAT_StockParked) .. " debug=on (/ibchat debug toggles)")
 	IBCHAT_System("InfoBucket Chat (Stage 2) loaded.")
 end
 
@@ -1736,7 +1790,7 @@ IBCHAT_CursorHeldForMenu = false
 local function IBCHAT_CloseTypingForMenu()
 	if IBCHAT_Typing then
 		IBCHAT_CursorHeldForMenu = true
-		IBChat_CloseInput(true)
+		IBChat_CloseInput(true, "right-click menu")
 	end
 	if IBCHAT_CursorHeldForMenu then Component.SetInputMode("cursor") end
 end
