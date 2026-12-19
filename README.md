@@ -25,6 +25,8 @@ You can move each part anywhere and scale it, turn parts on or off, make them fa
 
 ![InfoBucket nameplate on a player](screenshots/infobucket-1.8.0-nameplates.png)
 
+![InfoBucket nameplate on M00M, visible through a wall](screenshots/infobucket-1.8.0-nameplates-through-wall.png)
+
 ![InfoBucket 1.2 in game, daytime](screenshots/infobucket-1.2-1.png)
 
 ![InfoBucket 1.2 in game, dusk](screenshots/infobucket-1.2-2.png)
