@@ -1545,9 +1545,20 @@ function TargetMain(args)
 			chosenColour = "SQUADLEADER"
 		end
 		filtered = (TargetShow[kind] == false)
-		TargetKnownColour = nameColour
-		TargetKnownColourId = Temp_TentityId
-		TargetKnownFiltered = filtered
+		-- Same target that already had a colour, but now looks like a plain
+		-- "other" target (white): its info is incomplete (for example while it
+		-- dies or is lost). Keep the colour and filter result it had.
+		if kind == "other" and TargetKnownColour ~= nil and TargetKnownColour ~= COLORS.WHITE
+			and TargetKnownColourId ~= nil and tostring(TargetKnownColourId) == tostring(Temp_TentityId) then
+			nameColour = TargetKnownColour
+			chosenColour = "kept earlier colour (looked like other)"
+			category = "other (kept earlier colour)"
+			filtered = (TargetKnownFiltered == true)
+		else
+			TargetKnownColour = nameColour
+			TargetKnownColourId = Temp_TentityId
+			TargetKnownFiltered = filtered
+		end
 	end
 	UI.Target.Name:SetTextColor(nameColour)
 
