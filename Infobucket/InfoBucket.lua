@@ -2200,6 +2200,8 @@ function UI.Thumper.UpdateMarker(d)
 	UI.Thumper.PlaceMarker(m, d.id)
 	mk:GetIcon():SetParam("tint", UI.Thumper.MarkerColour[d.kind] or "#FFFFFF")
 	mk:SetTitle(d.name or "Thumper")
+	-- subtitle: capacity % (or Landing / Packing / Leaving), plus health %,
+	-- for example "58% | HP 100%" or "Landing | HP 100%"
 	local sub = ""
 	if d.state == "incoming" then
 		sub = "Landing"
@@ -2209,6 +2211,14 @@ function UI.Thumper.UpdateMarker(d)
 		sub = "Leaving"
 	elseif d.capacity ~= nil then
 		sub = math.floor(math.max(0, math.min(1, d.capacity)) * 100 + 0.5) .. "%"
+	end
+	if d.health ~= nil then
+		local hp = "HP " .. math.floor(math.max(0, math.min(1, d.health)) * 100 + 0.5) .. "%"
+		if sub ~= "" then
+			sub = sub .. " | " .. hp
+		else
+			sub = hp
+		end
 	end
 	mk:SetSubtitle(sub)
 end
