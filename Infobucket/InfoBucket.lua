@@ -392,6 +392,8 @@ InterfaceOptions.AddSlider({id="BackGroundOpacity", label="Background darkness",
 	-- Reset button (made from a tick box, because this client has no option buttons)
 	InterfaceOptions.AddCheckBox({id="ResetAllPos", label="Reset all positions and scales", default=false, subtab = {"General"},
 		tooltip = "Tick this box to put every InfoBucket frame back where it started, at 100% size. Click it again to untick it; every click resets."})
+	InterfaceOptions.AddCheckBox({id="GeneralReloadUiButton", label="Show Reload UI button on ESC menu", default=true, subtab = {"General"},
+		tooltip = "Shows a Reload UI button near the bottom center of the screen while the ESC / Dashboard menu is open. Clicking it reloads the UI, same as /reloadui."})
 InterfaceOptions.StopGroup({subtab = {"General"}})
 -- Show / Hide Sections: one bordered box in the General tab with a tick box for
 -- every section. Each tick box follows the section's own "Show ..." tick box, both ways.
@@ -428,6 +430,7 @@ InterfaceOptions.SetCallbackFunc(function(id, val)--These three lines are part o
 		end)
 	SquadsInit()
 	ActionBarOnComponentLoad()   -- Skill slots
+	ReloadUiInit()
 end
 function OnMessage(args)
 	local option, message = args.type, args.data
@@ -6841,4 +6844,78 @@ OnMessageOption.__DISPLAY = function(message)
 	else
 		HideHudPreviews()
 	end
+end
+
+
+-- ----------------------------------------------------------------------------
+-- Reload UI button on the ESC / Dashboard menu
+-- The stock EscMenu hides the HUD with MY_HIDE_HUD_REQUEST {reason="dashboard"}.
+-- HudManager then sends MY_HUD_SHOW with show=false and dashboard=true, and
+-- show=true when the HUD comes back (ESC closed, or Options opened from ESC).
+-- ----------------------------------------------------------------------------
+local ReloadUiOpen = false
+local ReloadUiWanted = true
+
+local function ReloadUiToBool(v, default)
+	if v == nil then return default end
+	if v == false or v == "false" or v == 0 or v == "0" then return false end
+	return true
+end
+
+local function ReloadUiUpdate()
+	local frame = Component.GetFrame("ReloadUiButton")
+	if not frame then return end
+	local enabled = not (UI and UI.General and UI.General.Enabled == false)
+	if ReloadUiOpen and ReloadUiWanted and enabled then
+		frame:Show()
+	else
+		frame:Hide()
+	end
+end
+
+function ReloadUiInit()
+	local text = Component.GetWidget("ReloadUiText")
+	if text then text:SetText("Reload UI") end
+	ReloadUiOpen = false
+	ReloadUiUpdate()
+end
+
+function ReloadUiOnClick()
+	if System and System.ReloadUI then
+		System.ReloadUI()
+	end
+end
+
+function ReloadUiOnEnter()
+	local hover = Component.GetWidget("ReloadUiHover")
+	if hover then hover:SetParam("alpha", 0.35) end
+end
+
+function ReloadUiOnLeave()
+	local hover = Component.GetWidget("ReloadUiHover")
+	if hover then hover:SetParam("alpha", 0) end
+end
+
+local ReloadUiOldHudShow = MyHudShow
+function MyHudShow(args)
+	if ReloadUiOldHudShow ~= nil then ReloadUiOldHudShow(args) end
+	if type(args) == "table" then
+		if args.dashboard then
+			ReloadUiOpen = true
+		elseif args.show == true or args.show == false then
+			ReloadUiOpen = false
+		end
+	end
+	ReloadUiUpdate()
+end
+
+OnMessageOption.GeneralReloadUiButton = function(message)
+	ReloadUiWanted = ReloadUiToBool(message, true)
+	ReloadUiUpdate()
+end
+
+local ReloadUiOldEnabled = OnMessageOption.ENABLED
+OnMessageOption.ENABLED = function(message)
+	if ReloadUiOldEnabled ~= nil then ReloadUiOldEnabled(message) end
+	ReloadUiUpdate()
 end

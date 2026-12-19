@@ -925,6 +925,26 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 		<PanelFrame name="ActionBarSlot3" dimensions="center-x:50%+40; bottom:100%-15; width:84; height:118" visible="false" depth="-6" nofocus="true" permanent="true"/>
 		<PanelFrame name="ActionBarSlot4" dimensions="center-x:50%+120; bottom:100%-15; width:84; height:118" visible="false" depth="-6" nofocus="true" permanent="true"/>
 		<PanelFrame name="ActionBarSlot5" dimensions="center-x:50%+200; bottom:100%-15; width:84; height:92" visible="false" depth="-6" nofocus="true" permanent="true"/>
+		<!-- Reload UI button: shown only while the ESC / Dashboard menu is open.
+		     PanelFrame + permanent so it stays visible and clickable while the HUD is hidden. -->
+		<PanelFrame name="ReloadUiButton" dimensions="center-x:50%; top:79%; width:140; height:32" visible="false" depth="20" permanent="true">
+			<Children>
+				<StillArt dimensions="dock:fill" style="texture:colors; region:white; tint:#000000; alpha:0.7; eatsmice:false"/>
+				<StillArt id="ReloadUiHover" dimensions="dock:fill" style="texture:colors; region:white; tint:#70A6D0; alpha:0.0; eatsmice:false"/>
+				<StillArt dimensions="left:0; right:100%; top:0; height:1" style="texture:colors; region:white; tint:#9FB6C8; alpha:0.8; eatsmice:false"/>
+				<StillArt dimensions="left:0; right:100%; bottom:100%; height:1" style="texture:colors; region:white; tint:#9FB6C8; alpha:0.8; eatsmice:false"/>
+				<StillArt dimensions="left:0; width:1; top:0; bottom:100%" style="texture:colors; region:white; tint:#9FB6C8; alpha:0.8; eatsmice:false"/>
+				<StillArt dimensions="right:100%; width:1; top:0; bottom:100%" style="texture:colors; region:white; tint:#9FB6C8; alpha:0.8; eatsmice:false"/>
+				<Text id="ReloadUiText" dimensions="dock:fill" style="font:Demi_11; halign:center; valign:center; color:#FFFFFF; drop-shadow:true; eatsmice:false"/>
+				<FocusBox dimensions="dock:fill" style="cursor:sys_hand">
+					<Events>
+						<OnMouseUp bind="ReloadUiOnClick"/>
+						<OnMouseEnter bind="ReloadUiOnEnter"/>
+						<OnMouseLeave bind="ReloadUiOnLeave"/>
+					</Events>
+				</FocusBox>
+			</Children>
+		</PanelFrame>
 	</Frames>
 
 </Component>
