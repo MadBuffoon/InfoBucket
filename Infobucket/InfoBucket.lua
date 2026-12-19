@@ -1226,8 +1226,24 @@ function CancelTargetHold()
 end
 
 local TargetDebugLastId = nil   -- declared early so HideTargetFrame can clear it
-function HideTargetFrame()
-	CancelTargetHold()
+
+-- Delayed fade-out of the Target frame ("Wait before fading").
+-- The old code used ParamTo("alpha", 1, ...), which kept the frame at alpha 1,
+-- so after the text was cleared the empty backdrop stayed on screen.
+local TargetFadeToken = 0
+local TargetFadeTimer = nil
+local TargetFading = false
+
+local function CancelTargetFade()
+	TargetFadeToken = TargetFadeToken + 1
+	TargetFading = false
+	if TargetFadeTimer ~= nil then
+		TargetFadeTimer:Cancel()
+	end
+end
+
+-- Clears all Target text and the bar fill, then hides the whole frame.
+local function ClearAndHideTargetFrame()
 	LastTargetName = ""
 	LastTargetTitle = ""
 	UI.Target.Name:SetText("")
@@ -1237,14 +1253,39 @@ function HideTargetFrame()
 	UI.Target.HPmax:SetText("")
 	UI.Target.HPp:SetText("")
 	UI.Target.HPbar:MaskMoveTo("left:_; width:0%", 0, 0, "ease-in")
-	if (UI.Target.Hide == true and TargetFrameShown) then
-		UI.Target.Frame:ParamTo("alpha", 1, 0, tonumber(UI.Target.Delay) or 1)
-	else
-		UI.Target.Frame:SetParam("alpha", 0)
+	UI.Target.Frame:SetParam("alpha", 0)
+end
+
+local function OnTargetFadeDone(token)
+	if token ~= TargetFadeToken or not TargetFading then
+		return   -- a new target showed up, or the fade was cancelled
 	end
+	TargetFading = false
+	ClearAndHideTargetFrame()
+end
+
+function HideTargetFrame()
+	CancelTargetHold()
+	CancelTargetFade()
 	TargetFrameShown = false
 	TentityId = nil
 	TargetDebugLastId = nil   -- aiming at the same target again logs it again
+	local delay = tonumber(UI.Target.Delay) or 1
+	if UI.Target.Hide == true and delay > 0 and UI.Target.Name ~= nil then
+		-- keep showing the last target during the wait, then hide everything together
+		local shown = LastTargetName ~= nil and LastTargetName ~= ""
+		if shown then
+			TargetFading = true
+			if TargetFadeTimer == nil then
+				TargetFadeTimer = Callback2.Create()
+			end
+			local token = TargetFadeToken
+			TargetFadeTimer:Bind(function () OnTargetFadeDone(token) end)
+			TargetFadeTimer:Schedule(delay)
+			return
+		end
+	end
+	ClearAndHideTargetFrame()
 end
 
 -- Called when the hold time is over.
@@ -1435,6 +1476,9 @@ function TargetMain(args)
 		if TargetHolding then
 			return -- keep showing the held last target
 		end
+		if TargetFading then
+			return -- the last target is waiting to fade out
+		end
 		Temp_TentityId = TentityId
 	else
 		Temp_TentityId = args.entityId
@@ -1539,6 +1583,7 @@ function TargetMain(args)
 
 	-- Valid target with vitals -- show and update
 	CancelTargetHold()
+	CancelTargetFade()
 	TentityId = Temp_TentityId
 	TargetFrameShown = true
 	UI.Target.Frame:SetParam("alpha", 1)
@@ -6053,6 +6098,7 @@ local function TargetShowPreview()
 	if TargetFrameShown or TargetHolding then
 		return   -- a real target is showing
 	end
+	CancelTargetFade()
 	TargetPreviewShown = true
 	UI.Target.Frame:SetParam("alpha", 1)
 	UI.Target.Name:SetText("Sample Target")
@@ -6086,7 +6132,8 @@ local function TargetHidePreview()
 	if TargetFrameShown or TargetHolding then
 		return   -- a real target took over
 	end
-	HideTargetFrame()
+	CancelTargetFade()
+	ClearAndHideTargetFrame()
 end
 
 local TargetPreviewOldDisplay = OnMessageOption.__DISPLAY
