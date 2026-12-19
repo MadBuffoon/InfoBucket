@@ -1706,8 +1706,8 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 				<!-- input bar -->
 				<Group id="IBChatInputGroup" dimensions="left:2; right:100%-2; bottom:100%-2; height:22">
 					<StillArt dimensions="dock:fill" style="texture:colors; region:black; tint:#18222C; alpha:0.95; eatsmice:false"/>
-					<Text id="IBChatChannel" dimensions="width:220; left:6; height:100%" style="font:Demi_11; halign:left; valign:center; clip:false; wrap:false; eatsmice:false"/>
-					<TextInput id="IBChatInput" dimensions="dock:fill" class="#TextInput" style="font:Demi_11; valign:center; wrap:false; maxlen:256; texture:colors; region:transparent;">
+					<Text id="IBChatChannel" dimensions="width:220; left:6; height:100%" style="font:Demi_11; halign:left; valign:center; clip:false; wrap:false; eatsmice:false; visible:false"/>
+					<TextInput id="IBChatInput" dimensions="dock:fill" class="#TextInput" style="font:Demi_11; valign:center; wrap:false; maxlen:256; texture:colors; region:transparent; visible:false;">
 						<Events>
 							<OnGotFocus bind="IBChat_OnGotFocus"/>
 							<OnLostFocus bind="IBChat_OnLostFocus"/>
@@ -1718,6 +1718,10 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 							<OnNext bind="IBChat_OnDownArrow"/>
 						</Events>
 					</TextInput>
+					<!-- The base game chat (R5Chat) is moved ("fostered") into this clipped strip.
+					     Its input bar sits at the bottom of the strip; its tabs and message log
+					     are above the strip and clipped away. The base game handles all typing. -->
+					<Group id="IBChatInputHost" dimensions="dock:fill" style="clip:true"/>
 				</Group>
 			</Children>
 			<!-- Stock chat is moved ("fostered") into this hidden group, far off the screen,
@@ -2066,7 +2070,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 				</Group>
 				<Group id="IBChatMenuAction3" dimensions="left:4; right:100%-4; top:216; height:21">
 					<StillArt dimensions="dock:fill" style="texture:colors; region:white; tint:#1C2A38; alpha:0.9; eatsmice:false"/>
-					<Text id="IBChatMenuActionText3" dimensions="left:8; right:100%-4; top:0; height:100%" style="font:Demi_10; halign:left; valign:center; color:#FFFFFF; drop-shadow:true; eatsmice:false">Close Tab</Text>
+					<Text id="IBChatMenuActionText3" dimensions="left:8; right:100%-4; top:0; height:100%" style="font:Demi_10; halign:left; valign:center; color:#FF7777; drop-shadow:true; eatsmice:false">Remove Tab</Text>
 					<FocusBox dimensions="dock:fill">
 						<Events>
 							<OnMouseUp bind="IBChat_OnMenuClose"/>

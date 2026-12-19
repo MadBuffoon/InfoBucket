@@ -141,6 +141,8 @@ local IBCHAT_MainView, IBCHAT_Floats, IBCHAT_ViewLayout, IBCHAT_ViewScrollBy, IB
 local IBCHAT_RouteRecord, IBCHAT_TabsInit, IBCHAT_RefreshFloats
 local IBCHAT_AllViews, IBCHAT_ViewRebuild, IBCHAT_UpdateTabBar
 local IBCHAT_ParkStockChat
+local IBCHAT_CloseRename          -- rename popup (Stage 2), defined later
+local IBCHAT_RenameIsOpen         -- returns true while the rename popup is open
 
 local IBCHAT_DEBUG = false
 local function IBCHAT_Log(msg)
@@ -348,8 +350,19 @@ end
 -- The game tells us when the input mode changes (ON_INPUT_MODE_CHANGED).
 -- If the stock chat switched it back to game mode while we are typing,
 -- take the keyboard back right away (only if our input lost it).
+-- Messages that arrived while the base game chat input was open are drawn
+-- once the keyboard goes back to the game.
+local function IBCHAT_ShowWaitingMessages()
+	if not IBCHAT_MessagesWaiting or IBCHAT_MainView == nil then return end
+	IBCHAT_MessagesWaiting = false
+	for _, v in ipairs(IBCHAT_AllViews()) do IBCHAT_ViewRebuild(v) end
+	IBCHAT_UpdateTabBar()
+end
+
 function IBChat_OnInputModeChanged(args)
 	IBCHAT_Log("input mode changed to " .. tostring(type(args) == "table" and args.mode) .. " typing=" .. tostring(IBCHAT_Typing))
+	local m = type(args) == "table" and args.mode or Component.GetInputMode()
+	if m ~= "cursor" then IBCHAT_ShowWaitingMessages() end
 	if not IBCHAT_Typing or not IBCHAT_GuardArmed then return end
 	local mode = type(args) == "table" and args.mode or nil
 	if mode ~= "cursor" then
@@ -431,38 +444,9 @@ end
 
 -- args = {command = true} for "/", {reply = true}, {text = "..."} or {}
 function IBChat_OnBeginChat(args)
-	IBCHAT_Log("OnBeginChat command=" .. tostring(args and args.command) .. " reply=" .. tostring(args and args.reply))
-	if not IBCHAT_Loaded or not IBCHAT_Enabled then return end
-	if not IBCHAT_HudShown or IBCHAT_Fostered then return end
-	-- Chat already open (for example Enter pressed while typing also fires
-	-- ON_BEGIN_CHAT): do nothing, so the typed text is not reset.
-	if IBCHAT_Typing then return end
-	-- The Enter that SENT a message can also fire ON_BEGIN_CHAT right after
-	-- our input closed. Ignore begin-chat events for a short moment after
-	-- closing, otherwise chat opens again and the cursor stays on.
-	if IBCHAT_ClosedAt ~= nil and IBCHAT_Now() ~= nil and (IBCHAT_Now() - IBCHAT_ClosedAt) < 300 then
-		IBCHAT_Log("ignored begin chat right after closing")
-		-- with inputLock the stock chat still points text input at its own
-		-- (off-screen) input box here; make sure nothing keeps the cursor
-		Component.SetTextInput(nil)
-		return
-	end
-	args = args or {}
-	if args.command then
-		IBCHAT_PendingText = "/"
-	elseif args.reply then
-		if #IBCHAT_Whispers > 0 then
-			IBCHAT_PendingText = "/r "
-		else
-			IBCHAT_PendingText = ""
-		end
-	elseif type(args.text) == "string" then
-		IBCHAT_PendingText = args.text
-	else
-		IBCHAT_PendingText = ""
-	end
-	-- let the stock chat open first, then take the focus
-	IBCHAT_FocusTimer:Schedule(0.02)
+	-- The base game chat input sits in our input strip and handles Enter / /
+	-- itself. We do not open our own (hidden) input any more.
+	return
 end
 
 -- Clicking the input bar opens chat
@@ -562,7 +546,17 @@ end
 
 function IBChat_OnEscape()
 	IBCHAT_Log("escape")
-	IBChat_CloseInput(true)
+	-- If our rename popup is open, Esc cancels it.
+	if IBCHAT_RenameIsOpen ~= nil and IBCHAT_RenameIsOpen() then
+		IBCHAT_CloseRename()
+		return
+	end
+	-- The base game chat frame is hidden while it sits in our input strip, so
+	-- Esc may arrive here instead. Dropping text input makes the base game
+	-- input lose focus, and its OnLostFocus closes chat the normal way.
+	if Component.GetInputMode() == "cursor" then
+		Component.SetTextInput(nil)
+	end
 end
 
 function IBChat_OnGotFocus()
@@ -833,39 +827,37 @@ end
 -- We send our own off-screen Group "infobucket:IBChatStockHolder" with inputLock=true
 -- and WITHOUT tab / channel, so the stock chat never switches to the lobby channel.
 -- With inputLock=true the stock chat no longer takes the keyboard or clears it.
-local IBCHAT_HOLDER = Component.GetWidget("IBChatStockHolder")
+local IBCHAT_HOLDER = Component.GetWidget("IBChatInputHost")
 local IBCHAT_HolderPath = nil
 local IBCHAT_StockParked = false     -- true while the stock chat is in our off-screen holder
 local IBCHAT_ExternalFoster = false  -- true while Lobby / Garage / etc. borrowed the stock chat
 
 local function IBCHAT_GetHolderPath()
 	if IBCHAT_HolderPath == nil then
-		IBCHAT_HolderPath = Component.GetInfo() .. ":IBChatStockHolder"
+		IBCHAT_HolderPath = Component.GetInfo() .. ":IBChatInputHost"
 	end
 	return IBCHAT_HolderPath
 end
 
 IBCHAT_ParkStockChat = function ()
 	if not IBCHAT_Loaded or not IBCHAT_Enabled or IBCHAT_ExternalFoster then return end
-	-- never move the stock chat while the player is typing, and do not
-	-- park it again if it is already parked
-	if IBCHAT_Typing or IBCHAT_StockParked then return end
+	-- do not move the stock chat again if it is already in our input strip
+	if IBCHAT_StockParked then return end
+	-- stock chat works out its line spacing from fosterheight - 25
 	local h = 225
-	if IBCHAT_HOLDER ~= nil then
-		local b = IBCHAT_HOLDER:GetBounds()
-		if type(b) == "table" and type(b.height) == "number" and b.height > 30 then h = b.height end
-	end
 	IBCHAT_StockParked = true
+	-- No inputLock: the base game chat handles Enter, typing, Esc, Tab,
+	-- Up/Down history and sending by itself. Its input bar sits at the bottom
+	-- of our clipped input strip; its log is clipped away above the strip.
 	Component.GenerateEvent("MY_FOSTER_CHAT_TAB", {
 		foster = IBCHAT_GetHolderPath(),
-		inputLock = true,
 		fosterheight = h,
 	})
 end
 
 -- Retry after load: only if the stock chat was given back in the meantime.
 function IBCHAT_RetryPark()
-	if IBCHAT_StockParked or IBCHAT_Typing then return end
+	if IBCHAT_StockParked then return end
 	IBCHAT_ParkStockChat()
 end
 
@@ -1017,6 +1009,31 @@ local IBCHAT_CHANNEL_GROUP = {}
 for _, g in ipairs(IBCHAT_GROUPS) do IBCHAT_CHANNEL_GROUP[g.key] = g.key end
 IBCHAT_CHANNEL_GROUP.notification = "system"   -- notifications follow System
 local IBCHAT_MENU_W, IBCHAT_MENU_H = 336, 241
+
+-- Base game default tabs (ChatOptions.lua, IO_Settings.Tabs [1]..[4]).
+-- Interface > Chat shows them as "Tab 1".."Tab 4"; their names are below.
+local function IBCHAT_ChannelSet(list)
+	local t = {}
+	for _, k in ipairs(list) do t[k] = true end
+	return t
+end
+local function IBCHAT_DefaultTabs()
+	return {
+		-- Tab 1 "General": everything except Loot, Loot (Others), XP and Combat
+		{ name = "General", docked = true, unread = false,
+		  groups = IBCHAT_ChannelSet({ "say", "yell", "zone", "squad", "team", "army", "whisper", "reply", "lobby", "broadcast", "system", "radio", "award", "twitch" }) },
+		-- Tab 2 "Combat": Broadcast, Loot (Others), Loot, Combat, Award, XP
+		{ name = "Combat", docked = true, unread = false,
+		  groups = IBCHAT_ChannelSet({ "broadcast", "loot_others", "loot", "combat", "award", "xp" }) },
+		-- Tab 3 "Team/Squad": Local, Yell, Squad, Team, Whisper, Reply, Lobby, Broadcast
+		{ name = "Team/Squad", docked = true, unread = false,
+		  groups = IBCHAT_ChannelSet({ "say", "yell", "squad", "team", "whisper", "reply", "lobby", "broadcast" }) },
+		-- Tab 4 "Army": Whisper, Reply, Army, Broadcast
+		{ name = "Army", docked = true, unread = false,
+		  groups = IBCHAT_ChannelSet({ "whisper", "reply", "army", "broadcast" }) },
+	}
+end
+
 local IBCHAT_SavedFormat = 3
 
 local IBCHAT_Tabs = {}        -- { name, groups = {key=true}, docked, unread }
@@ -1054,13 +1071,14 @@ local function IBCHAT_SaveTabs()
 		local name = string.gsub(tab.name or "Tab", "[;\n\r=]", " ")
 		table.insert(parts, table.concat({ name, tab.docked and "1" or "0", table.concat(keys, ",") }, ";"))
 	end
-	Component.SaveSetting("IBChatTabs_v2", table.concat(parts, "\n"))
+	Component.SaveSetting("IBChatTabs_v3", table.concat(parts, "\n"))
 end
 
 local function IBCHAT_LoadTabs()
 	IBCHAT_Tabs = {}
 	IBCHAT_ActiveTab = 1
-	local saved = Component.GetSetting("IBChatTabs_v2")
+	-- v3: start from the base game default tabs (older v2 test tabs are ignored)
+	local saved = Component.GetSetting("IBChatTabs_v3")
 	IBCHAT_SavedFormat = 2
 	if type(saved) == "string" and saved ~= "" then
 		for line in string.gmatch(saved, "[^\n]+") do
@@ -1097,7 +1115,7 @@ local function IBCHAT_LoadTabs()
 		end
 	end
 	if #IBCHAT_Tabs == 0 then
-		IBCHAT_Tabs = { { name = "All", groups = IBCHAT_AllGroups(), docked = true, unread = false } }
+		IBCHAT_Tabs = IBCHAT_DefaultTabs()
 	end
 	-- make sure at least one tab is docked
 	local anyDocked = false
@@ -1499,7 +1517,8 @@ function IBChat_OnMenuRename()
 	if cancel ~= nil then cancel:SetText("Cancel") cancel:SetTextColor("#FFFFFF") end
 end
 
-local function IBCHAT_CloseRename()
+IBCHAT_RenameIsOpen = function() return IBCHAT_RenameTab ~= nil end
+IBCHAT_CloseRename = function()
 	IBCHAT_RenameTab = nil
 	IBCHAT_RENAME:Show(false)
 	if IBCHAT_RENAME_INPUT.HasFocus == nil or IBCHAT_RENAME_INPUT:HasFocus() then IBCHAT_RENAME_INPUT:ReleaseFocus() end
@@ -1550,11 +1569,14 @@ function IBCHAT_SetMenuLabels()
 		local t = Component.GetWidget("IBChatMenuLabel" .. i)
 		if t ~= nil then t:SetText(g.label) t:SetTextColor("#FFFFFF") end
 	end
-	for i, label in ipairs({ "Rename Tab", nil, "Close Tab" }) do
+	-- not ipairs: it would stop at the nil entry for action 2
+	local labels = { "Rename Tab", nil, "Remove Tab" }
+	for i = 1, 3 do
+		local label = labels[i]
 		local t = Component.GetWidget("IBChatMenuActionText" .. i)
 		if t ~= nil then
 			if label ~= nil then t:SetText(label) end
-			t:SetTextColor("#FFFFFF")
+			if i == 3 then t:SetTextColor("#FF7777") else t:SetTextColor("#FFFFFF") end
 		end
 	end
 end
@@ -1565,10 +1587,11 @@ end
 -- tab lets its channel through, and mark the other tabs as unread.
 IBCHAT_RouteRecord = function (rec)
 	if IBCHAT_MainView == nil then return end
-	if IBCHAT_Typing then
-		-- Do not create / move / remove message widgets while the player is
-		-- typing: changing widgets in the chat frame can drop the input focus.
-		-- The messages are shown as soon as typing ends.
+	-- Do not create / move / remove message widgets while a text box has the
+	-- keyboard (input mode "cursor", e.g. typing in the base game chat input
+	-- in our input strip): changing widgets can drop the input focus.
+	-- The messages are shown as soon as typing ends.
+	if IBCHAT_Typing or (Component.GetInputMode ~= nil and Component.GetInputMode() == "cursor") then
 		IBCHAT_MessagesWaiting = true
 		return
 	end
