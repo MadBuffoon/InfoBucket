@@ -5031,6 +5031,10 @@ local Settings = {
 	ChargeDisplay = "both",  -- slot 4 charge: "ring", "percent" or "both"
 	ChargeRingColor = {tint = "5AE332", alpha = 1},  -- slot 4 charge ring color (alpha = Color Picker Alpha slider)
 	ChargeRingBrightness = 100,  -- slot 4 charge ring brightness, 25..200%
+	Slot1MaxCharges = 0,     -- Skill Charges: 0 = Auto, 1 = Off, 2-6 = custom max charges
+	Slot2MaxCharges = 0,
+	Slot3MaxCharges = 0,
+	Slot4MaxCharges = 0,
 }
 
 local KEY_LABELS = {[187] = "=", [189] = "-", [220] = "\\"}
@@ -5137,6 +5141,14 @@ InterfaceOptions.AddCheckBox({id = "ResetActionBarPos", label = "Reset position 
 	tooltip = "Tick this box to put all 5 skill slots back where they started, at 100% size. Click it again to untick it; every click resets."})
 InterfaceOptions.StopGroup({subtab = {"Skill Slots"}})
 
+-- Skill Charges: max charges for each skill slot
+InterfaceOptions.StartGroup({label = "Skill Charges", subtab = {"Skill Slots"}})
+for i = 1, 4 do
+	InterfaceOptions.AddSlider({id = "ActionBarSlot" .. i .. "MaxCharges", label = "Slot " .. i .. " Max Charges", default = 0, min = 0, max = 6, inc = 1, subtab = {"Skill Slots"},
+		tooltip = "How many charges the skill in slot " .. i .. " has. 0 = Auto (Multi Deploy Turret = 3), 1 = Off, 2-6 = Custom max charges."})
+end
+InterfaceOptions.StopGroup({subtab = {"Skill Slots"}})
+
 -- Option ids in InfoBucket -> the names the InfoActionBar code uses
 local OPTION_NAMES = {
 	ActionBarEnabled = "Enabled",
@@ -5145,6 +5157,10 @@ local OPTION_NAMES = {
 	ActionBarChargeDisplay = "ChargeDisplay",
 	ActionBarChargeRingColor = "ChargeRingColor",
 	ActionBarChargeRingBrightness = "ChargeRingBrightness",
+	ActionBarSlot1MaxCharges = "Slot1MaxCharges",
+	ActionBarSlot2MaxCharges = "Slot2MaxCharges",
+	ActionBarSlot3MaxCharges = "Slot3MaxCharges",
+	ActionBarSlot4MaxCharges = "Slot4MaxCharges",
 }
 
 -- ----------------------------------------------------------------------------
@@ -5356,9 +5372,36 @@ local MULTI_CHARGE_NAMES = {
 	["Multi Deploy Turret"] = 3, -- same ability, matched by name
 }
 
-local function maxCharges(abilityId, name)
+-- Which skill slot (1-4) holds this ability, or nil
+local function slotOfAbility(abilityId)
 	if not abilityId then return nil end
-	return MULTI_CHARGE_IDS[abilityId] or (name and MULTI_CHARGE_NAMES[name]) or nil
+	local abilities = Player.GetAbilities() or {}
+	local slotted = abilities.slotted or {}
+	for i = 1, 4 do
+		local a = slotted[i]
+		if a and a.abilityId and tonumber(a.abilityId) == tonumber(abilityId) then
+			return i
+		end
+	end
+	return nil
+end
+
+-- Max charges for an ability. slot = its skill slot (1-4), if known.
+-- Slot setting: 0 = Auto (built-in list), 1 = Off, 2-6 = custom max charges.
+local function maxCharges(abilityId, name, slot)
+	if not abilityId then return nil end
+	slot = slot or slotOfAbility(abilityId)
+	local override = slot and tonumber(Settings["Slot" .. slot .. "MaxCharges"]) or 0
+	if override == 1 then
+		return nil
+	elseif override >= 2 then
+		return math.min(6, math.floor(override))
+	end
+	if name == nil then
+		local info = Player.GetAbilityInfo(abilityId)
+		name = type(info) == "table" and info.name or nil
+	end
+	return MULTI_CHARGE_IDS[tonumber(abilityId) or abilityId] or (name and MULTI_CHARGE_NAMES[name]) or nil
 end
 
 -- Seconds. System.GetClientTime() is the game clock in milliseconds and keeps moving.
@@ -5425,11 +5468,6 @@ end
 local function countAbilityUse(abilityId, cooldown, source)
 	abilityId = tonumber(abilityId) or abilityId
 	local max = maxCharges(abilityId, nil)
-	if not max then
-		local info = Player.GetAbilityInfo(abilityId)
-		max = type(info) == "table" and maxCharges(abilityId, info.name) or nil
-		if max then MULTI_CHARGE_IDS[abilityId] = max end
-	end
 	if not max then return end
 	local d = getChargeData(abilityId)
 	local t = now()
@@ -5542,7 +5580,7 @@ end
 -- Returns true if the charge number is shown (above the slot)
 local function drawChargeNumber(SLOT, abilityId)
 	logChargeState(SLOT, abilityId)
-	local max = maxCharges(abilityId, SLOT.name)
+	local max = maxCharges(abilityId, SLOT.name, SLOT.index <= 4 and SLOT.index or nil)
 	if not max then
 		showChargeNumber(SLOT, false)
 		SLOT.chargeTimers = nil
@@ -6119,6 +6157,25 @@ local function onOption(id, value)
 	if id == "ChargeRingBrightness" then
 		Settings.ChargeRingBrightness = tonumber(value) or 100
 		if ready and slots[4] then drawChargeRing() end   -- apply brightness right away
+	end
+	local slotNum = string.match(id, "^Slot(%d)MaxCharges$")
+	if slotNum then
+		Settings[id] = math.max(0, math.min(6, math.floor(tonumber(value) or 0)))
+		-- keep the counted charges within the new maximum, and redraw right away
+		local SLOT = slots[tonumber(slotNum)]
+		if SLOT and SLOT.abilityId then
+			local d = chargeData[tonumber(SLOT.abilityId) or SLOT.abilityId]
+			local max = maxCharges(SLOT.abilityId, SLOT.name, tonumber(slotNum))
+			if d then
+				if not max then
+					d.missing, d.endTime, d.forceZero = 0, nil, false
+				elseif d.missing > max then
+					d.missing = max
+				end
+				d.lastShown = nil
+			end
+		end
+		if ready then drawBar() end
 	end
 end
 
