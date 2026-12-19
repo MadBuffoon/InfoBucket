@@ -4010,8 +4010,42 @@ function SquadsOnMenuRowClick(args)
 	SquadsDrawMenu()
 end
 
--- "Sent" stays on the Invite button for 3 seconds, then it can be clicked again
+-- "Sent" stays on the Invite button for 3 seconds, then it goes back to "Invite".
+-- The time is measured with the game clock System.GetClientTime (milliseconds).
+-- (The old check used System.GetLocalUnixTime, which can stay still, so
+-- "Sent" never ended.)
 local SENT_COOLDOWN = 3
+local SENT_TICKS = SENT_COOLDOWN * 2      -- 6 redraws of 0.5 s
+
+-- Seconds from the game clock (milliseconds), used only as an extra check
+local function SquadsClientSeconds()
+	if System ~= nil and System.GetClientTime ~= nil then
+		local v = tonumber(System.GetClientTime())
+		if v ~= nil then
+			return v / 1000
+		end
+	end
+	return nil
+end
+
+local SquadsSentTimer = nil
+
+-- 3 seconds after an invite, redraw the menu so "Sent" turns back into "Invite"
+-- even if nothing else changed.
+function SquadsSentTimerTick()
+	if SquadsState.MenuOpen then
+		SquadsDrawMenu()
+	end
+end
+
+local function SquadsScheduleSentReset()
+	if SquadsSentTimer == nil then
+		SquadsSentTimer = Callback2.Create()
+		SquadsSentTimer:Bind(SquadsSentTimerTick)
+	end
+	SquadsSentTimer:Cancel()
+	SquadsSentTimer:Schedule(SENT_COOLDOWN + 0.05)
+end
 
 function SquadsInviteStillSent(name)
 	if name == nil then
@@ -4022,43 +4056,47 @@ function SquadsInviteStillSent(name)
 	if sent == nil then
 		return false
 	end
-	local now = SquadsNow()
-	if type(sent) == "table" then
-		if now ~= nil and sent.time ~= nil then
-			if now - sent.time >= SENT_COOLDOWN then
-				SquadsState.SentInvites[key] = nil
-				return false
-			end
-			return true
-		end
-		if sent.tick ~= nil then
-			-- no clock: count menu refreshes (every 0.5 s)
-			if SquadsMenuTicks - sent.tick >= SENT_COOLDOWN * 2 then
-				SquadsState.SentInvites[key] = nil
-				return false
-			end
-			return true
-		end
+	if type(sent) ~= "table" or sent.tick == nil then
+		-- old value from before: let it be clicked again
+		SquadsState.SentInvites[key] = nil
+		return false
 	end
-	-- old value (true) from before: let it be clicked again
-	SquadsState.SentInvites[key] = nil
-	return false
+	-- game clock (seconds): the normal check
+	local now = SquadsClientSeconds()
+	if now ~= nil and sent.client ~= nil then
+		if now - sent.client >= SENT_COOLDOWN or now < sent.client then
+			SquadsState.SentInvites[key] = nil
+			return false
+		end
+		return true
+	end
+	-- no game clock: count redraws instead (about 0.5 s each)
+	local ticks = SquadsMenuTicks - sent.tick
+	if ticks >= SENT_TICKS or ticks < 0 then
+		SquadsState.SentInvites[key] = nil
+		return false
+	end
+	return true
 end
 
 function SquadsOnInviteClick(args)
 	local i = tonumber(args.widget:GetTag())
 	local row = SquadsState.MenuRows[i]
+	if row ~= nil and row.invite ~= true and row.inviteLabel == "Sent" and not SquadsInviteStillSent(row.name) then
+		row.invite = true      -- the 3 seconds are over
+	end
 	if row == nil or row.invite ~= true then
 		return
 	end
 	SquadsSquadAction("invite", row.name)
 	-- show it was sent, so it is not clicked twice
 	if row.name ~= nil then
-		SquadsState.SentInvites[string.lower(row.name)] = { time = SquadsNow(), tick = SquadsMenuTicks }
+		SquadsState.SentInvites[string.lower(row.name)] = { tick = SquadsMenuTicks, client = SquadsClientSeconds() }
 	end
 	row.invite = false
 	row.inviteLabel = "Sent"
 	SquadsSetMenuRow(i, row)
+	SquadsScheduleSentReset()
 end
 
 function SquadsOnInviteEnter(args)
