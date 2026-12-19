@@ -1767,8 +1767,9 @@ local function IBCHAT_PlaceFrame(frame, x, y, w, h)
 	frame:SetDims(string.format("left:%d; top:%d; width:%d; height:%d", math.floor(x + 0.5), math.floor(y + 0.5), math.floor(w + 0.5), math.floor(h + 0.5)))
 end
 
+local IBCHAT_MAIN_DEFAULT_W, IBCHAT_MAIN_DEFAULT_H = 800, 250   -- InfoBucket.xml IBChat frame
 local function IBCHAT_MinSize(key)
-	if key == "main" then return 260, 120 end
+	if key == "main" then return IBCHAT_MAIN_DEFAULT_W, IBCHAT_MAIN_DEFAULT_H end
 	return 200, 100
 end
 
@@ -1827,7 +1828,6 @@ end
 -- input strip after we load, and widgets added later can draw on top, so the
 -- wedge is moved to the end again (removed and created again) after that.
 local IBCHAT_WedgeTimer = nil
-local IBCHAT_WedgeLastState = nil
 
 local function IBCHAT_WedgeGroup(key)
 	return Component.GetWidget("IBChatWedge_" .. key)
@@ -1864,17 +1864,6 @@ IBCHAT_UpdateWedges = function ()
 			if key == "main" then shownMain = show and true or false end
 		end
 	end
-	-- one quiet log line only when the state changes
-	local mode = Component.GetInputMode ~= nil and tostring(Component.GetInputMode()) or "n/a"
-	local state = mode .. "/" .. tostring(vis) .. "/" .. tostring(shownMain)
-	if state ~= IBCHAT_WedgeLastState then
-		IBCHAT_WedgeLastState = state
-		local x, y, w, h = IBCHAT_FrameRect(IBCHAT_FRAME)
-		log("[IBChat] wedges: inputMode=" .. mode .. " cursor=" .. tostring(vis)
-			.. " mainShown=" .. tostring(shownMain)
-			.. " main=" .. tostring(x) .. "," .. tostring(y) .. "," .. tostring(w) .. "," .. tostring(h)
-			.. " wedgeWidget=" .. tostring(IBCHAT_WedgeGroup("main") ~= nil))
-	end
 end
 
 local function IBCHAT_WedgeTick()
@@ -1882,43 +1871,17 @@ local function IBCHAT_WedgeTick()
 	IBCHAT_WedgeTimer:Schedule(0.1)
 end
 
--- Build the wedge XML (same as in InfoBucket.xml) so it can be created again
--- as the last child of its window, on top of the base game chat.
-local function IBCHAT_WedgeXml(key)
-	local xml = "<Group id='IBChatWedge_" .. key .. "' dimensions='right:100%; width:18; bottom:100%; height:18' style='visible:false'>"
-	for i = 0, 5 do
-		local w = 3 * (i + 1)
-		local bottom = 3 * (5 - i)
-		local col = (i % 2 == 0) and "#DCEEFF" or "#6FA8DC"
-		xml = xml .. "<StillArt id='IBChatWedgeBar_" .. key .. "_" .. i .. "' dimensions='right:100%; width:" .. w .. "; bottom:100%-" .. bottom .. "; height:3' style='texture:colors; region:white; tint:" .. col .. "; alpha:0.95; eatsmice:false'/>"
-	end
-	xml = xml .. "<FocusBox tag='" .. key .. "' dimensions='dock:fill'><Events>"
-		.. "<OnMouseDown bind='IBChat_OnResizeDown'/>"
-		.. "<OnMouseUp bind='IBChat_OnDragUp'/>"
-		.. "<OnMouseEnter bind='IBChat_OnWedgeEnter'/>"
-		.. "<OnMouseLeave bind='IBChat_OnWedgeLeave'/>"
-		.. "</Events></FocusBox></Group>"
-	return xml
-end
-
--- Remove the wedge and create it again, so it becomes the last child (on top).
+-- The wedges are XML widgets, and RemoveWidget only works on widgets made
+-- with CreateWidget ("Not a dynamically created widget"), so they are never
+-- removed. They are the last child of each window and show on top.
 function IBCHAT_RaiseWedges()
-	if not IBCHAT_Loaded then return end
-	local keys = { "main", "float1", "float2", "float3", "float4" }
-	for _, key in ipairs(keys) do
-		local frame = IBCHAT_FrameForKey(key)
-		local old = IBCHAT_WedgeGroup(key)
-		if frame ~= nil then
-			if old ~= nil then Component.RemoveWidget(old) end
-			Component.CreateWidget(IBCHAT_WedgeXml(key), frame)
-		end
-	end
 	IBCHAT_UpdateWedges()
 end
 
 -- ---------- drag state ----------
 local IBCHAT_Drag = nil          -- { kind = "move"/"resize", key, frame, ... }
 local IBCHAT_ResizeTimer = nil
+local IBCHAT_ShowResizeCapture   -- defined below
 
 local function IBCHAT_ResizeTick()
 	local d = IBCHAT_Drag
@@ -1931,8 +1894,9 @@ local function IBCHAT_ResizeTick()
 		x, y, w, h = IBCHAT_ClampRect(d.key, d.x, d.y, w, h)
 		-- keep the top-left corner where it was
 		x, y = d.x, d.y
-		if x + w > select(1, IBCHAT_ScreenSize()) then w = select(1, IBCHAT_ScreenSize()) - x end
-		if y + h > select(2, IBCHAT_ScreenSize()) then h = select(2, IBCHAT_ScreenSize()) - y end
+		local sw, sh = IBCHAT_ScreenSize()
+		if x + w > sw then w = sw - x end
+		if y + h > sh then h = sh - y end
 		IBCHAT_PlaceFrame(d.frame, x, y, w, h)
 		IBCHAT_UpdateTabBar()
 		IBCHAT_Layout()
@@ -1946,6 +1910,7 @@ local function IBCHAT_FinishDrag()
 	if d == nil then return end
 	IBCHAT_Drag = nil
 	if IBCHAT_ResizeTimer ~= nil then IBCHAT_ResizeTimer:Cancel() end
+	IBCHAT_ShowResizeCapture(false)
 	if d.kind == "move" then
 		d.frame:SetDims("relative:screen")
 	end
@@ -1978,6 +1943,11 @@ function IBChat_OnHeaderDown(args)
 	frame:SetDims("relative:cursor")
 end
 
+IBCHAT_ShowResizeCapture = function (show)
+	local f = Component.GetFrame("IBChatResizeCapture")
+	if f ~= nil then f:Show(show and true or false) end
+end
+
 function IBChat_OnResizeDown(args)
 	if not IBCHAT_CursorIsVisible() then return end
 	local key = IBCHAT_DragKey(args)
@@ -1995,6 +1965,8 @@ function IBChat_OnResizeDown(args)
 		IBCHAT_ResizeTimer:Bind(function() IBCHAT_ResizeTick() end)
 	end
 	IBCHAT_ResizeTimer:Schedule(0.03)
+	-- full-screen catcher: releasing the mouse anywhere ends the resize
+	IBCHAT_ShowResizeCapture(true)
 end
 
 function IBChat_OnDragUp(args)
