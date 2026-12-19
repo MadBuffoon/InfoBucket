@@ -321,7 +321,9 @@ local function IBCHAT_AddLine(channel, text, color, itemColor, itemName, fromSel
 	table.insert(IBCHAT_History, 1, rec)
 	while #IBCHAT_History > IBCHAT_MAX_LINES do table.remove(IBCHAT_History) end
 	if IBCHAT_ScheduleHistorySave ~= nil then IBCHAT_ScheduleHistorySave() end
-	if IBCHAT_RelayoutTimer ~= nil then IBCHAT_RelayoutTimer:Schedule(0.05) end
+	if IBCHAT_RelayoutTimer ~= nil and not (IBCHAT_RelayoutTimer.Pending ~= nil and IBCHAT_RelayoutTimer:Pending()) then
+		IBCHAT_RelayoutTimer:Schedule(0.05)
+	end
 	IBCHAT_RouteRecord(rec)
 end
 
@@ -469,6 +471,10 @@ local function IBCHAT_OpenNow()
 	IBCHAT_UpdateChannelTag()
 	IBCHAT_SetInputText(IBCHAT_PendingText or "")
 	IBCHAT_PendingText = nil
+	-- Show the corner resize wedges BEFORE the text box gets the keyboard.
+	-- While typing the wedges are never touched, so they have to be shown now,
+	-- otherwise they stay hidden for the whole time the input is open.
+	if IBCHAT_ShowWedgesForTyping ~= nil then IBCHAT_ShowWedgesForTyping() end
 	IBCHAT_TakeFocus()
 	if IBCHAT_MainView ~= nil then IBCHAT_MainView.scroll = 0 end
 	IBCHAT_Layout()
@@ -518,6 +524,10 @@ function IBChat_CloseInput(fromEscape)
 		IBCHAT_Layout()
 	end
 	if IBCHAT_UpdateWedges ~= nil then IBCHAT_UpdateWedges() end   -- corners held back while typing
+	if IBCHAT_TabBarPending then
+		IBCHAT_TabBarPending = false
+		IBCHAT_UpdateTabBar()
+	end
 	-- always release InfoBucket's own cursor lock (same as stock LeaveChatMode),
 	-- unless a right-click menu or popup is open: it needs the cursor to stay on.
 	if IBCHAT_MenuKeepsCursor ~= nil and IBCHAT_MenuKeepsCursor() then
@@ -1448,6 +1458,12 @@ end
 
 IBCHAT_ViewLayout = function (view)
 	if view == nil or view.LIST == nil then return end
+	-- Moving / showing / hiding message lines while typing can take the
+	-- keyboard away from the text box (mouse wheel / chat scroll keys).
+	if IBCHAT_Typing then
+		IBCHAT_LayoutPending = true
+		return
+	end
 	local bounds = view.LIST:GetBounds()
 	local listH = bounds.height
 	if listH == nil or listH <= 0 then listH = 160 end
@@ -1538,8 +1554,16 @@ IBCHAT_LayoutAllViews = function ()
 end
 
 -- ---------- tab bar ----------
+local IBCHAT_TabBarPending = false
 IBCHAT_UpdateTabBar = function ()
 	if not IBCHAT_Loaded then return end
+	-- Showing / moving / hiding the tab buttons while our input is open can
+	-- take the keyboard away from the text box (the input mode change to
+	-- "cursor" when typing starts runs this through IBCHAT_DragOnModeChanged).
+	if IBCHAT_Typing then
+		IBCHAT_TabBarPending = true
+		return
+	end
 	-- width of the tab bar
 	local barW = 800
 	local tabsGroup = Component.GetWidget("IBChatTabs")
@@ -2179,6 +2203,17 @@ end
 -- Rename Tab open...). Comes from the global ON_INPUT_MODE_CHANGED event.
 local function IBCHAT_CursorIsVisible()
 	return IBCHAT_GlobalCursor
+end
+
+-- Called right before our text box takes the keyboard: the cursor will be on,
+-- so show the wedges now. Nothing touches them again until typing ends.
+IBCHAT_ShowWedgesForTyping = function ()
+	if not IBCHAT_Loaded or IBCHAT_UpdateWedges == nil then return end
+	IBCHAT_GlobalCursor = true
+	local wasTyping = IBCHAT_Typing
+	IBCHAT_Typing = false
+	IBCHAT_UpdateWedges()
+	IBCHAT_Typing = wasTyping
 end
 
 IBCHAT_UpdateWedges = function ()
