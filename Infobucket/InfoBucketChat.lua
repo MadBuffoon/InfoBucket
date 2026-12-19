@@ -126,6 +126,7 @@ local IBCHAT_GuardArmed = false     -- focus guard only runs while typing and no
 local IBCHAT_GuardKeepTimer = nil   -- keeps the guard going while typing
 local IBCHAT_ParkAfterTyping = false -- stock chat came back while typing
 local IBCHAT_MessagesWaiting = false -- messages arrived while typing
+local IBCHAT_WaitingRecords = {}     -- those messages, for unread marks later
 local IBCHAT_ClosedAt = nil         -- time when typing ended (Enter / Esc)
 local IBCHAT_ClosedSerial = -1      -- opening number that was closed by Esc / submit
 local IBCHAT_PendingText = nil   -- text to put in our input when it opens
@@ -247,14 +248,25 @@ end
 
 -- A new message arrived. Save it, then show it in every tab / window
 -- whose channel filter lets it through.
-local function IBCHAT_AddLine(channel, text, color, itemColor, itemName)
+-- True if this chat author is our own character (case-insensitive).
+-- ON_CHAT_MESSAGE gives {channel, author, author_id, text}; there is no
+-- "is_self" flag, so we compare the author with our own name.
+function IBCHAT_IsSelf(author)
+	if type(author) ~= "string" or author == "" then return false end
+	local me = IBCHAT_Name
+	if (me == nil or me == "") and Player ~= nil and Player.GetInfo ~= nil then me = Player.GetInfo() end
+	if type(me) ~= "string" or me == "" then return false end
+	return string.lower(author) == string.lower(me)
+end
+
+local function IBCHAT_AddLine(channel, text, color, itemColor, itemName, fromSelf)
 	if not IBCHAT_Loaded then return end
 	-- short timestamp
 	local stamp = System.GetDate("%H:%M")
 	if type(stamp) == "string" and stamp ~= "" then
 		text = "[" .. stamp .. "] " .. text
 	end
-	local rec = { channel = channel, text = text, color = color, itemColor = itemColor, itemName = itemName }
+	local rec = { channel = channel, text = text, color = color, itemColor = itemColor, itemName = itemName, fromSelf = fromSelf == true }
 	table.insert(IBCHAT_History, 1, rec)
 	while #IBCHAT_History > IBCHAT_MAX_LINES do table.remove(IBCHAT_History) end
 	if IBCHAT_RelayoutTimer ~= nil then IBCHAT_RelayoutTimer:Schedule(0.05) end
@@ -359,6 +371,7 @@ local function IBCHAT_ShowWaitingMessages()
 	IBCHAT_MessagesWaiting = false
 	for _, v in ipairs(IBCHAT_AllViews()) do IBCHAT_ViewRebuild(v) end
 	IBCHAT_UpdateTabBar()
+	IBCHAT_FlushWaitingUnread()
 end
 
 function IBChat_OnInputModeChanged(args)
@@ -437,6 +450,7 @@ function IBChat_CloseInput(fromEscape)
 		IBCHAT_MessagesWaiting = false
 		for _, v in ipairs(IBCHAT_AllViews()) do IBCHAT_ViewRebuild(v) end
 		IBCHAT_UpdateTabBar()
+		IBCHAT_FlushWaitingUnread()
 	end
 	IBCHAT_SetInputText("")
 	if IBCHAT_INPUT.HasFocus == nil or IBCHAT_INPUT:HasFocus() then IBCHAT_INPUT:ReleaseFocus() end
@@ -748,7 +762,7 @@ function IBChat_OnChatMessage(args)
 	else
 		text = tag .. text
 	end
-	IBCHAT_AddLine(channel, text)
+	IBCHAT_AddLine(channel, text, nil, nil, nil, IBCHAT_IsSelf(author))
 end
 
 function IBChat_OnLootCollected(args)
@@ -1631,6 +1645,7 @@ IBCHAT_RouteRecord = function (rec)
 	-- The messages are shown as soon as typing ends.
 	if IBCHAT_Typing or (Component.GetInputMode ~= nil and Component.GetInputMode() == "cursor") then
 		IBCHAT_MessagesWaiting = true
+		table.insert(IBCHAT_WaitingRecords, rec)
 		return
 	end
 	local shown = {}
@@ -1642,6 +1657,14 @@ IBCHAT_RouteRecord = function (rec)
 		end
 		shown[v.tab or 0] = true
 	end
+	IBCHAT_MarkUnread(rec, shown)
+end
+
+-- Mark inactive docked tabs that receive this message as unread.
+-- Our own messages never mark other tabs as unread.
+function IBCHAT_MarkUnread(rec, shown)
+	if rec.fromSelf then return end
+	shown = shown or {}
 	local changed = false
 	for i, tab in ipairs(IBCHAT_Tabs) do
 		if tab.docked and i ~= IBCHAT_ActiveTab and not shown[i] and IBCHAT_TabShows(tab, rec.channel) then
@@ -1649,6 +1672,17 @@ IBCHAT_RouteRecord = function (rec)
 		end
 	end
 	if changed then IBCHAT_UpdateTabBar() end
+end
+
+-- Messages held while typing: mark unread now that they are shown.
+function IBCHAT_FlushWaitingUnread()
+	local list = IBCHAT_WaitingRecords
+	IBCHAT_WaitingRecords = {}
+	for _, rec in ipairs(list) do
+		local shown = {}
+		for _, v in ipairs(IBCHAT_AllViews()) do shown[v.tab or 0] = true end
+		IBCHAT_MarkUnread(rec, shown)
+	end
 end
 
 IBCHAT_TabsInit = function ()
