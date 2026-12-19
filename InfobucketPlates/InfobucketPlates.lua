@@ -4848,3 +4848,71 @@ DEP_UpdateAllCircles = function()
 	WF_OldUpdateAllCircles();
 	WF_SyncAll();
 end
+
+-- ##########################################################################
+-- Hide Deployable Names (InfoBucket > Deployables, default on)
+-- When on, the normal nameplate (name + health bar) of a deployable that has a
+-- 3D world marker (timer circle or Restock "+") is hidden, so the name does not
+-- show behind the marker. The marker itself is separate and stays visible.
+-- When off, or when the marker goes away, the nameplate shows normally again.
+-- ##########################################################################
+local WF_HideNames = true;
+
+local function WF_ApplyNameHide(tag, PLATE)
+	if (PLATE == nil or PLATE.FRAME == nil) then
+		return;
+	end
+	local hide = WF_HideNames and WF_Markers[tag] ~= nil;
+	if (hide) then
+		PLATE.FRAME:Show(false);
+		PLATE.WF_NAME_HIDDEN = true;
+	elseif (PLATE.WF_NAME_HIDDEN) then
+		PLATE.WF_NAME_HIDDEN = nil;
+		PLATE_UpdateVisibility(PLATE);
+	end
+end
+
+local HN_OldSyncAll = WF_SyncAll;
+WF_SyncAll = function()
+	HN_OldSyncAll();
+	for tag, PLATE in pairs(w_PLATES) do
+		WF_ApplyNameHide(tag, PLATE);
+	end
+end
+
+-- Any visibility update can show the plate again: hide it again afterwards.
+local HN_OldUpdateVisibility = PLATE_UpdateVisibility;
+PLATE_UpdateVisibility = function(PLATE)
+	HN_OldUpdateVisibility(PLATE);
+	if (PLATE ~= nil and PLATE.tag ~= nil and PLATE.FRAME ~= nil and WF_HideNames and WF_Markers[PLATE.tag] ~= nil) then
+		PLATE.FRAME:Show(false);
+		PLATE.WF_NAME_HIDDEN = true;
+	end
+end
+
+function WF_SetHideNames(on)
+	on = (on == true or on == "true");
+	if (on ~= WF_HideNames) then
+		WF_HideNames = on;
+		for tag, PLATE in pairs(w_PLATES) do
+			WF_ApplyNameHide(tag, PLATE);
+		end
+	end
+end
+
+local HN_OldOnNameplateOption = IB_OnNameplateOption;
+IB_OnNameplateOption = function(data)
+	if (type(data) == "string") then
+		if (string.sub(data, 1, 5) == "SYNC|") then
+			local v = string.match(data, "DEP_HIDE_NAMES=b:([^;]*)");
+			if (v ~= nil) then
+				WF_SetHideNames(v);
+			end
+		elseif (string.sub(data, 1, 15) == "DEP_HIDE_NAMES|") then
+			local _, _, v = string.match(data, "^([^|]+)|([^|]*)|(.*)$");
+			WF_SetHideNames(v);
+			return;
+		end
+	end
+	return HN_OldOnNameplateOption(data);
+end
