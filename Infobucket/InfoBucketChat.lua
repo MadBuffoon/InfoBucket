@@ -126,6 +126,7 @@ local IBCHAT_GuardArmed = false     -- focus guard only runs while typing and no
 local IBCHAT_GuardKeepTimer = nil   -- keeps the guard going while typing
 local IBCHAT_ParkAfterTyping = false -- stock chat came back while typing
 local IBCHAT_MessagesWaiting = false -- messages arrived while typing
+local IBCHAT_ClosedAt = nil         -- time when typing ended (Enter / Esc)
 local IBCHAT_ClosedSerial = -1      -- opening number that was closed by Esc / submit
 local IBCHAT_PendingText = nil   -- text to put in our input when it opens
 local IBCHAT_OpenSerial = 0      -- counts how often the input was opened
@@ -356,9 +357,15 @@ function IBChat_OnInputModeChanged(args)
 	end
 end
 
+local function IBCHAT_Now()
+	if System ~= nil and System.GetClientTime ~= nil then return System.GetClientTime() end
+	return nil
+end
+
 local function IBCHAT_OpenNow()
 	IBCHAT_Log("open input, text=" .. tostring(IBCHAT_PendingText))
 	if not IBCHAT_ShouldShow() then return end
+	if IBCHAT_Typing then return end   -- already open: never reset the typed text
 	IBCHAT_Typing = true
 	-- Ignore a submit that comes from the same Enter press that opened chat.
 	IBCHAT_OpenSerial = IBCHAT_OpenSerial + 1
@@ -401,6 +408,7 @@ function IBChat_CloseInput(fromEscape)
 	if IBCHAT_GuardKeepTimer ~= nil then IBCHAT_GuardKeepTimer:Cancel() end
 	if IBCHAT_FocusTimer ~= nil then IBCHAT_FocusTimer:Cancel() end
 	if not wasTyping then return end   -- only cancelled a pending open
+	IBCHAT_ClosedAt = IBCHAT_Now()
 	if IBCHAT_ParkAfterTyping then
 		IBCHAT_ParkAfterTyping = false
 		IBCHAT_ParkStockChat()
@@ -422,6 +430,19 @@ function IBChat_OnBeginChat(args)
 	IBCHAT_Log("OnBeginChat command=" .. tostring(args and args.command) .. " reply=" .. tostring(args and args.reply))
 	if not IBCHAT_Loaded or not IBCHAT_Enabled then return end
 	if not IBCHAT_HudShown or IBCHAT_Fostered then return end
+	-- Chat already open (for example Enter pressed while typing also fires
+	-- ON_BEGIN_CHAT): do nothing, so the typed text is not reset.
+	if IBCHAT_Typing then return end
+	-- The Enter that SENT a message can also fire ON_BEGIN_CHAT right after
+	-- our input closed. Ignore begin-chat events for a short moment after
+	-- closing, otherwise chat opens again and the cursor stays on.
+	if IBCHAT_ClosedAt ~= nil and IBCHAT_Now() ~= nil and (IBCHAT_Now() - IBCHAT_ClosedAt) < 0.3 then
+		IBCHAT_Log("ignored begin chat right after closing")
+		-- with inputLock the stock chat still points text input at its own
+		-- (off-screen) input box here; make sure nothing keeps the cursor
+		Component.SetTextInput(nil)
+		return
+	end
 	args = args or {}
 	if args.command then
 		IBCHAT_PendingText = "/"
@@ -623,6 +644,7 @@ end
 
 function IBChat_OnSubmit(args)
 	IBCHAT_Log("submit: " .. tostring(IBCHAT_INPUT:GetText()) .. " armed=" .. tostring(IBCHAT_SubmitArmed))
+	if not IBCHAT_Typing then return end   -- a submit while chat is closed: ignore
 	if not IBCHAT_SubmitArmed then
 		-- this is the Enter key that opened the chat, not a real send
 		IBCHAT_Log("ignored submit right after opening")
