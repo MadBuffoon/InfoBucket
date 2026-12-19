@@ -2008,6 +2008,14 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 			</Children>
 			<OnEscape bind="IBChat_OnRenameCancel"/>
 		</PanelFrame>
+		<!-- Off-screen holder for the stock chat (R5Chat). Same pattern as LobbyScreen's
+		     ChatGroup: a Group with an id inside a PanelFrame. The frame stays visible
+		     but sits far off the screen, so the stock chat is moved out of sight. -->
+		<PanelFrame name="IBChatStockHolderFrame" dimensions="left:-5000; top:-5000; width:400; height:225" depth="-19" permanent="true" noclick="true" nofocus="true">
+			<Children>
+				<Group id="IBChatStockHolder" dimensions="dock:fill"/>
+			</Children>
+		</PanelFrame>
 	</Frames>
 
 </Component>

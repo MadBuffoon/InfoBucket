@@ -786,17 +786,67 @@ function IBChat_OnChatScroll(args)
 	end
 end
 
+-- ------------------------------------------
+-- Stock chat: move it off the screen (MadBuffoon: "just move it off the screen")
+-- ------------------------------------------
+-- Same event and same target format the Lobby uses:
+--   {foster="LobbyScreen:ChatGroup", tab="lobby", channel="lobby", inputLock=true, fosterheight=...}
+-- We send our own off-screen Group "infobucket:IBChatStockHolder" with inputLock=true
+-- and WITHOUT tab / channel, so the stock chat never switches to the lobby channel.
+-- With inputLock=true the stock chat no longer takes the keyboard or clears it.
+local IBCHAT_HOLDER = Component.GetWidget("IBChatStockHolder")
+local IBCHAT_HolderPath = nil
+local IBCHAT_StockParked = false     -- true while the stock chat is in our off-screen holder
+local IBCHAT_ExternalFoster = false  -- true while Lobby / Garage / etc. borrowed the stock chat
+
+local function IBCHAT_GetHolderPath()
+	if IBCHAT_HolderPath == nil then
+		IBCHAT_HolderPath = Component.GetInfo() .. ":IBChatStockHolder"
+	end
+	return IBCHAT_HolderPath
+end
+
+local function IBCHAT_ParkStockChat()
+	if not IBCHAT_Loaded or not IBCHAT_Enabled or IBCHAT_ExternalFoster then return end
+	local h = 225
+	if IBCHAT_HOLDER ~= nil then
+		local b = IBCHAT_HOLDER:GetBounds()
+		if type(b) == "table" and type(b.height) == "number" and b.height > 30 then h = b.height end
+	end
+	IBCHAT_StockParked = true
+	Component.GenerateEvent("MY_FOSTER_CHAT_TAB", {
+		foster = IBCHAT_GetHolderPath(),
+		inputLock = true,
+		fosterheight = h,
+	})
+end
+
+local function IBCHAT_UnparkStockChat()
+	if not IBCHAT_StockParked then return end
+	IBCHAT_StockParked = false
+	Component.GenerateEvent("MY_FOSTER_CHAT_TAB", { foster = nil })
+end
+
 -- The Lobby, Garage, New You and Crafting screens borrow the stock chat.
 -- While they do, we hide our chat so the stock chat works there as usual.
 function IBChat_OnFosterRequest(args)
 	if type(args) ~= "table" then return end
 	local target = args.foster
 	IBCHAT_Log("foster request target=" .. tostring(target))
+	if type(target) == "string" and string.lower(target) == string.lower(IBCHAT_GetHolderPath()) then
+		-- our own request: stock chat is parked off screen, our chat stays visible
+		return
+	end
 	if target ~= nil and target ~= false then
 		-- Lobby / Garage / New You / Crafting borrowed the stock chat
+		IBCHAT_ExternalFoster = true
+		IBCHAT_StockParked = false
 		IBCHAT_Fostered = true
 	else
+		-- they gave it back: park it off screen again
+		IBCHAT_ExternalFoster = false
 		IBCHAT_Fostered = false
+		IBCHAT_ParkStockChat()
 	end
 	IBCHAT_ApplyVisibility()
 end
@@ -809,6 +859,7 @@ function IBChat_OnOption(value)
 	if IBCHAT_Loaded then
 		IBCHAT_ApplyVisibility()
 		InterfaceOptions.DisableFrameMobility(IBCHAT_FRAME, not IBCHAT_Enabled)
+		if IBCHAT_Enabled then IBCHAT_ParkStockChat() else IBCHAT_UnparkStockChat() end
 	end
 end
 
@@ -838,6 +889,10 @@ function IBChat_OnComponentLoad()
 	IBCHAT_TabsInit()
 	IBCHAT_ApplyVisibility()
 	IBCHAT_RefreshFloats()
+	IBCHAT_ParkStockChat()
+	-- try again a little later, in case the stock chat was not ready yet
+	callback(IBCHAT_ParkStockChat, nil, 1.0)
+	callback(IBCHAT_ParkStockChat, nil, 3.0)
 	IBCHAT_Log("component loaded")
 	IBCHAT_System("InfoBucket Chat (Stage 2) loaded.")
 end
