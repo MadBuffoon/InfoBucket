@@ -4205,9 +4205,9 @@ function SquadsInSquadNow()
 end
 
 function OnSquadsInviteReceived(args)
-	log("[InfoBucket Squads] invite received from " .. tostring(args and args.leader)
+	if SquadsSettings.Debug then log("[InfoBucket Squads] invite received from " .. tostring(args and args.leader)
 		.. " (Friends: " .. tostring(SquadsSettings.InviteFriends) .. ", Others: " .. tostring(SquadsSettings.InviteOthers)
-		.. ", Show squad " .. tostring(SquadsSettings.Show) .. ")")
+		.. ", Show squad " .. tostring(SquadsSettings.Show) .. ")") end
 	if args == nil or args.leader == nil or not SquadsSettings.Show then
 		return
 	end
@@ -4221,12 +4221,12 @@ function OnSquadsInviteReceived(args)
 		rule = SquadsCleanInviteRule(SquadsSettings.InviteOthers)
 		which = "Others"
 	end
-	log("[InfoBucket Squads] invite from " .. tostring(args.leader) .. ": isFriend = " .. tostring(friend)
-		.. ", rule " .. which .. " = " .. rule)
+	if SquadsSettings.Debug then log("[InfoBucket Squads] invite from " .. tostring(args.leader) .. ": isFriend = " .. tostring(friend)
+		.. ", rule " .. which .. " = " .. rule) end
 	local action = nil
 	if rule == "accept" then
 		if SquadsInSquadNow() then
-			log("[InfoBucket Squads] auto accept skipped: already in a squad")
+			if SquadsSettings.Debug then log("[InfoBucket Squads] auto accept skipped: already in a squad") end
 		else
 			action = "accept"
 		end
@@ -4234,10 +4234,10 @@ function OnSquadsInviteReceived(args)
 		action = "decline"
 	end
 	if action == nil then
-		log("[InfoBucket Squads] invite left for the stock popup")
+		if SquadsSettings.Debug then log("[InfoBucket Squads] invite left for the stock popup") end
 		return      -- let the stock popup show
 	end
-	log("[InfoBucket Squads] invite: will " .. action)
+	if SquadsSettings.Debug then log("[InfoBucket Squads] invite: will " .. action) end
 	SquadsAutoInvite.Leader = args.leader
 	SquadsAutoInvite.Action = action
 	if SquadsAutoInvite.Timer == nil then
@@ -4256,18 +4256,18 @@ function SquadsAnswerInvite()
 	SquadsAutoInvite.Leader = nil
 	if SquadsAutoInvite.Action == "accept" then
 		if SquadsInSquadNow() then
-			log("[InfoBucket Squads] auto accept skipped: already in a squad")
+			if SquadsSettings.Debug then log("[InfoBucket Squads] auto accept skipped: already in a squad") end
 			return
 		end
 		-- Let the stock SquadManager accept: it accepts the last invite it showed
 		-- (Squad.AcceptInvite) AND removes its "Squad Invitation" notification.
 		Component.GenerateEvent("MY_SQUAD_HANDLER", { action = "accept" })
-		log("[InfoBucket Squads] auto accept " .. tostring(name) .. " (via stock SquadManager)")
+		if SquadsSettings.Debug then log("[InfoBucket Squads] auto accept " .. tostring(name) .. " (via stock SquadManager)") end
 		SquadsTellUser("Auto-accepted squad invite from " .. tostring(name))
 	else
 		-- Let the stock SquadManager decline, so it also removes its notification
 		Component.GenerateEvent("MY_SQUAD_HANDLER", { action = "decline" })
-		log("[InfoBucket Squads] auto decline " .. tostring(name) .. " (via stock SquadManager)")
+		if SquadsSettings.Debug then log("[InfoBucket Squads] auto decline " .. tostring(name) .. " (via stock SquadManager)") end
 		SquadsTellUser("Auto-declined squad invite from " .. tostring(name))
 	end
 end

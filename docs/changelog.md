@@ -3,6 +3,7 @@
 [<- Back to the InfoBucket README](../README.md)
 
 ```
+V24/1.8.0 - Nameplates merged into InfoBucket (Nameplates tab), new Deployables tracker with 3D world timer circles (Both style: outer ring drains the first half of the time, inner ring the second half) and Restock Station + badges, Hide Deployable Names and Show Deployables List options, Show deployables and Show nameplates in Show / Hide Sections, centered Battleframe Station and Garage icons, Skill Slots centered, Target and Squad improvements, squad invite log lines only when the Squads debug log is on
 V23/1.7.0 - Target filters and extra target info, sticky target name colour, Squad incoming invites with Friends/Others and sortable headers, Nearby leaves out squad mates with Distance and Last Seen split, battleframe names and 3 s Sent reset, Thumper map markers with health %, HUD Editor full-slot examples and scaling fix, Skill Slots multi-charge cooldown sync and per-skill Skill Charges, Reload UI button on the ESC menu, README and docs reorganized
 V22/1.6.1 - New Show / Hide Sections group in the General options to turn Health, Ammo, Energy, Target, Thumper Monitor, Squad and Skill slots on or off from one place, hiding a section also hides its move box in the HUD Editor, cleaned up the options groups on every tab
 V21/1.6 - Nearby tab lists only players, brighter thin selection circle, slot 4 charge ring made from chromeCircle with a dark background track, shows 100% when the H.K.M. is ready, Charge ring color and Charge ring brightness options
