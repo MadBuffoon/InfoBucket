@@ -2294,16 +2294,96 @@ function UI.Thumper.SetMaskFill(name, fillPx, top)
 		.. "; top:" .. IBMaskPct(top, h) .. "; height:" .. IBMaskPct(6, h))
 end
 
+-- Frames scaled in the HUD Editor grow and shrink around their MIDDLE.
+-- So when the frame is scaled, or its height changes while scaled, its top
+-- edge moves. These functions remember where the top edge should be and move
+-- the frame so the top edge (and the rows) stay there at any scale.
+IBTopPin = {}   -- frame key -> { top = ..., scale = ..., height = ..., setTop = ... }
+
+function IBReadFrameScale(settingName)
+	local scale = tonumber(Component.GetSetting(settingName))
+	if scale == nil then
+		local v = Component.GetSetting(string.lower(settingName))
+		if type(v) == "string" then
+			v = string.match(v, "[%d%.]+")
+		end
+		scale = tonumber(v)
+	end
+	if scale == nil or scale <= 0 then
+		return 100
+	end
+	return scale
+end
+
+-- Where the top edge is on screen now (scale grows around the middle)
+local function IBVisualTop(b, scale)
+	return b.top + b.height * (1 - scale / 100) / 2
+end
+
+function IBPinTop(comp, key, settingName, height)
+	local b = comp:GetBounds()
+	if b == nil or b.top == nil or b.height == nil then
+		comp:SetDims("height:" .. height)
+		IBRestoreFrameScale(comp, settingName)
+		return
+	end
+	local scale = IBReadFrameScale(settingName)
+	local pin = IBTopPin[key]
+	local visual = IBVisualTop(b, scale)
+	if pin == nil then
+		pin = { top = visual }
+		IBTopPin[key] = pin
+	elseif pin.setTop ~= nil and math.abs(b.top - pin.setTop) > 1.5 then
+		-- moved by the player (HUD Editor drag) or reset: use the new place
+		pin.top = visual
+	elseif pin.scale ~= scale or pin.height ~= b.height then
+		-- scaled, or height changed by something else: keep the remembered top
+	else
+		pin.top = visual
+	end
+
+	local newTop = pin.top - height * (1 - scale / 100) / 2
+	if math.abs(newTop - b.top) > 0.5 or math.abs(height - b.height) > 0.5 then
+		comp:SetDims("top:" .. string.format("%.1f", newTop) .. "; height:" .. height)
+		IBRestoreFrameScale(comp, settingName)
+		local nb = comp:GetBounds()
+		pin.setTop = (nb ~= nil and nb.top) or newTop
+	else
+		pin.setTop = b.top
+	end
+	pin.scale = scale
+	pin.height = height
+end
+
+-- Keeps the pinned frames in place while the HUD Editor is open and the
+-- player changes the scale with the mouse wheel (nothing else redraws then)
+IBPinTimer = nil
+function IBPinTick()
+	if UI.Thumper ~= nil and UI.Thumper.LayoutShown then
+		local comp = Component.GetFrame("ThumperInfo")
+		if comp ~= nil and UI.Thumper.CurrentHeight ~= nil then
+			IBPinTop(comp, "ThumperInfo", "FrameScale:ThumperInfo", UI.Thumper.CurrentHeight)
+		end
+		local sf = Component.GetFrame("SquadFrames")
+		if sf ~= nil and SquadsState ~= nil and SquadsState.CurrentHeight ~= nil then
+			IBPinTop(sf, "SquadFrames", "FrameScale:SquadFrames", SquadsState.CurrentHeight)
+		end
+		IBPinTimer:Schedule(0.1)
+	end
+end
+
+function IBStartPinTimer()
+	if IBPinTimer == nil then
+		IBPinTimer = Callback2.Create()
+		IBPinTimer:Bind(IBPinTick)
+	end
+	IBPinTimer:Cancel()
+	IBPinTimer:Schedule(0.1)
+end
+
 function UI.Thumper.SetHeightKeepTop(comp, height)
 	UI.Thumper.CurrentHeight = height
-	local b = comp:GetBounds()
-	if b ~= nil and b.top ~= nil and b.height ~= height then
-		comp:SetDims("top:" .. math.floor(b.top + 0.5) .. "; height:" .. height)
-		IBRestoreFrameScale(comp, "FrameScale:ThumperInfo")
-	elseif b == nil then
-		comp:SetDims("height:" .. height)
-		IBRestoreFrameScale(comp, "FrameScale:ThumperInfo")
-	end
+	IBPinTop(comp, "ThumperInfo", "FrameScale:ThumperInfo", height)
 end
 
 -- Same rules as the other InfoBucket panels, plus: hidden when no thumper is nearby
@@ -2437,6 +2517,9 @@ OnMessageOption.__DISPLAY =
 		ThumperOldDisplay(message)
 		UI.Thumper.LayoutShown = (message == true)
 		UI.Thumper.Refresh()
+		if message == true then
+			IBStartPinTimer()
+		end
 	end
 
 local ThumperOldLoaded = OnMessageOption.__LOADED
@@ -2780,16 +2863,7 @@ end
 
 function SquadsSetHeightKeepTop(frame, height)
 	SquadsState.CurrentHeight = height
-	local b = frame:GetBounds()
-	if b ~= nil and b.top ~= nil then
-		if b.height ~= height then
-			frame:SetDims("top:" .. math.floor(b.top + 0.5) .. "; height:" .. height)
-			IBRestoreFrameScale(frame, "FrameScale:SquadFrames")
-		end
-	else
-		frame:SetDims("height:" .. height)
-		IBRestoreFrameScale(frame, "FrameScale:SquadFrames")
-	end
+	IBPinTop(frame, "SquadFrames", "FrameScale:SquadFrames", height)
 end
 
 -- Draws all rows (names, icons, health). Arrows are done in SquadsUpdateArrows.
