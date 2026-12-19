@@ -2225,17 +2225,6 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 				<Group id="IBChatStockHolder" dimensions="dock:fill"/>
 			</Children>
 		</PanelFrame>
-		<!-- full-screen mouse catcher, shown only while resizing a chat window, so
-		     releasing the mouse anywhere ends the resize -->
-		<PanelFrame name="IBChatResizeCapture" dimensions="dock:fill" depth="-38" topmost="true" permanent="true" visible="false">
-			<Children>
-				<FocusBox dimensions="dock:fill">
-					<Events>
-						<OnMouseUp bind="IBChat_OnDragUp"/>
-					</Events>
-				</FocusBox>
-			</Children>
-		</PanelFrame>
 	</Frames>
 
 </Component>

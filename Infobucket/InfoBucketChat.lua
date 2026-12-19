@@ -1891,7 +1891,6 @@ end
 -- ---------- drag state ----------
 local IBCHAT_Drag = nil          -- { kind = "move"/"resize", key, frame, ... }
 local IBCHAT_ResizeTimer = nil
-local IBCHAT_ShowResizeCapture   -- defined below
 
 local function IBCHAT_ResizeTick()
 	local d = IBCHAT_Drag
@@ -1920,7 +1919,6 @@ local function IBCHAT_FinishDrag()
 	if d == nil then return end
 	IBCHAT_Drag = nil
 	if IBCHAT_ResizeTimer ~= nil then IBCHAT_ResizeTimer:Cancel() end
-	IBCHAT_ShowResizeCapture(false)
 	if d.kind == "move" then
 		d.frame:SetDims("relative:screen")
 	end
@@ -1953,11 +1951,6 @@ function IBChat_OnHeaderDown(args)
 	frame:SetDims("relative:cursor")
 end
 
-IBCHAT_ShowResizeCapture = function (show)
-	local f = Component.GetFrame("IBChatResizeCapture")
-	if f ~= nil then f:Show(show and true or false) end
-end
-
 function IBChat_OnResizeDown(args)
 	if not IBCHAT_CursorIsVisible() then return end
 	local key = IBCHAT_DragKey(args)
@@ -1975,8 +1968,6 @@ function IBChat_OnResizeDown(args)
 		IBCHAT_ResizeTimer:Bind(function() IBCHAT_ResizeTick() end)
 	end
 	IBCHAT_ResizeTimer:Schedule(0.03)
-	-- full-screen catcher: releasing the mouse anywhere ends the resize
-	IBCHAT_ShowResizeCapture(true)
 end
 
 function IBChat_OnDragUp(args)
