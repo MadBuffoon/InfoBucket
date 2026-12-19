@@ -135,7 +135,7 @@ local IBCHAT_WaitingRecords = {}     -- those messages, for unread marks later
 local IBCHAT_ClosedAt = nil         -- time when typing ended (Enter / Esc)
 local IBCHAT_ClosedSerial = -1      -- opening number that was closed by Esc / submit
 local IBCHAT_PendingText = nil   -- text to put in our input when it opens
-local IBCHAT_ShowStock = true    -- compare mode: base game chat window shown (declared here so earlier functions see it)
+local IBCHAT_ShowStock = false   -- compare mode: base game chat window shown (declared here so earlier functions see it)
 local IBCHAT_OpenSerial = 0      -- counts how often the input was opened
 local IBCHAT_SubmitArmed = true  -- false right after opening, until the opening key is released
 local IBCHAT_SettingText = false -- true while we change the input text ourselves
@@ -717,70 +717,20 @@ function IBCHAT_RefocusAfterLost()
 end
 
 -- Shortly after the input lost focus while typing (see IBChat_OnLostFocus).
--- Nameplates and other parts of InfoBucket create / remove widgets and frames
--- during combat. Doing that can take the keyboard away from our text box.
--- Remember when it last happened, so a focus loss caused by it is not
--- mistaken for Esc.
-IBCHAT_WidgetChangeAt = nil
-IBCHAT_LostFocusSerial = 0
-local function IBCHAT_NoteWidgetChange()
-	IBCHAT_WidgetChangeAt = IBCHAT_Now()
-end
-do
-	local createWidget = Component.CreateWidget
-	local removeWidget = Component.RemoveWidget
-	local createFrame = Component.CreateFrame
-	if createWidget ~= nil then
-		Component.CreateWidget = function(...)
-			IBCHAT_NoteWidgetChange()
-			return createWidget(...)
-		end
-	end
-	if removeWidget ~= nil then
-		Component.RemoveWidget = function(...)
-			IBCHAT_NoteWidgetChange()
-			return removeWidget(...)
-		end
-	end
-	if createFrame ~= nil then
-		Component.CreateFrame = function(...)
-			IBCHAT_NoteWidgetChange()
-			return createFrame(...)
-		end
-	end
-end
-
 function IBCHAT_CheckFocusAfterLost(serial)
 	if serial ~= nil and serial ~= IBCHAT_LostFocusSerial then return end
 	if not IBCHAT_Typing then return end   -- Esc / Enter already closed it
 	if IBCHAT_INPUT.HasFocus ~= nil and IBCHAT_INPUT:HasFocus() then return end
-	local now = IBCHAT_Now()
-	if IBCHAT_WidgetChangeAt ~= nil and now ~= nil and now - IBCHAT_WidgetChangeAt < 400 then
-		-- something in InfoBucket changed widgets just now (combat plates):
-		-- the player did not press Esc, so keep typing
-		IBCHAT_Log("focus lost after widget change: keep typing")
-		IBCHAT_TakeFocus()
-		return
-	end
-	-- check once more a little later: a plate can be created just after the focus loss
-	if serial ~= nil and serial >= 0 then
-		callback(function()
-			if serial ~= IBCHAT_LostFocusSerial or not IBCHAT_Typing then return end
-			if IBCHAT_INPUT.HasFocus ~= nil and IBCHAT_INPUT:HasFocus() then return end
-			local t = IBCHAT_Now()
-			if IBCHAT_WidgetChangeAt ~= nil and t ~= nil and IBCHAT_LostAt ~= nil and IBCHAT_WidgetChangeAt >= IBCHAT_LostAt - 400 then
-				IBCHAT_TakeFocus()
-				return
-			end
-			IBCHAT_Log("input still without keyboard after lost focus: close typing")
-			IBChat_CloseInput(true)
-		end, nil, 0.15)
-		IBCHAT_LostAt = now
-		return
-	end
-	IBCHAT_Log("input still without keyboard after lost focus: close typing")
-	IBChat_CloseInput(true)
+	-- check once more a little later, in case the keyboard comes back by itself
+	callback(function()
+		if serial ~= nil and serial ~= IBCHAT_LostFocusSerial then return end
+		if not IBCHAT_Typing then return end
+		if IBCHAT_INPUT.HasFocus ~= nil and IBCHAT_INPUT:HasFocus() then return end
+		IBCHAT_Log("input still without keyboard after lost focus: close typing")
+		IBChat_CloseInput(true)
+	end, nil, 0.15)
 end
+IBCHAT_LostFocusSerial = 0
 
 function IBChat_OnGotFocus()
 	IBCHAT_Log("input got focus, typing=" .. tostring(IBCHAT_Typing))
@@ -1115,7 +1065,7 @@ local IBCHAT_HolderPath = nil
 local IBCHAT_StockParked = false     -- true while the stock chat is in our off-screen holder
 -- Compare mode: show the base game chat window in its normal spot next to ours.
 -- Default ON for testing. Saved as IBChatShowStock ("1" / "0").
-IBCHAT_ShowStock = true   -- declared near the top (used by IBChat_OnBeginChat)
+IBCHAT_ShowStock = false  -- declared near the top (used by IBChat_OnBeginChat)
 local IBCHAT_ApplyStockMode   -- defined below
 local IBCHAT_ExternalFoster = false  -- true while Lobby / Garage / etc. borrowed the stock chat
 
@@ -1199,14 +1149,9 @@ function IBChat_OnStockToggle()
 end
 
 local function IBCHAT_LoadShowStock()
-	-- first run with the Chat settings: copy the Stock button state into the checkbox
-	if Component.GetSetting("Option-checkbox:IBChatOptStock") == nil then
-		local cur = Component.GetSetting("IBChatShowStock")
-		Component.SaveSetting("Option-checkbox:IBChatOptStock", not (cur == "0" or cur == 0 or cur == false))
-	end
 	local v = Component.GetSetting("IBChatShowStock")
-	-- default ON for testing
-	IBCHAT_ShowStock = not (v == "0" or v == 0 or v == false)
+	-- own component: default OFF, so typing in InfoBucket Chat can be tested right away
+	IBCHAT_ShowStock = (v == "1" or v == 1 or v == true)
 end
 
 -- The Lobby, Garage, New You and Crafting screens borrow the stock chat.
@@ -2665,6 +2610,8 @@ function IBCHAT_ScheduleHistorySave()
 		IBCHAT_HistorySaveTimer = Callback2.Create()
 		IBCHAT_HistorySaveTimer:Bind(function() IBCHAT_SaveHistory() end)
 	end
+	-- do not reschedule a timer that is already waiting ("Callback already in progress")
+	if IBCHAT_HistorySaveTimer.Pending ~= nil and IBCHAT_HistorySaveTimer:Pending() then return end
 	IBCHAT_HistorySaveTimer:Schedule(2.0)
 end
 
@@ -2700,7 +2647,9 @@ end
 
 -- settings messages come from InfoBucket.lua (OnMessageOption)
 function IBChat_OnChatSetting(id, value)
-	if id == "IBChatOptStock" then
+	if id == "IBChatOptEnabled" then
+		IBChat_OnOption(IBCHAT_OptBool(value, true))
+	elseif id == "IBChatOptStock" then
 		local on = IBCHAT_OptBool(value, true)
 		if on ~= IBCHAT_ShowStock then IBCHAT_SetShowStock(on, true) end
 	elseif id == "IBChatOptUnread" then
@@ -2732,7 +2681,9 @@ function IBCHAT_ChatSettingsLoaded()
 end
 
 InterfaceOptions.StartGroup({ id = "IBChatOptHeader", label = "Chat", checkbox = false, default = true, subtab = { "Chat" } })
-InterfaceOptions.AddCheckBox({ id = "IBChatOptStock", label = "Show Base Game Chat (Compare Mode)", default = true, subtab = { "Chat" },
+InterfaceOptions.AddCheckBox({ id = "IBChatOptEnabled", label = "Show InfoBucket Chat", default = true, subtab = { "Chat" },
+	tooltip = "Turns the InfoBucket Chat window on or off. When it is off, the stock chat works as usual." })
+InterfaceOptions.AddCheckBox({ id = "IBChatOptStock", label = "Show Base Game Chat (Compare Mode)", default = false, subtab = { "Chat" },
 	tooltip = "Shows the base game chat window next to InfoBucket Chat. Same as the Stock button and /ibchat stock." })
 InterfaceOptions.AddCheckBox({ id = "IBChatOptUnread", label = "Tab Unread Highlights", default = true, subtab = { "Chat" },
 	tooltip = "Turns tabs gold when new messages arrive on them." })
@@ -2742,3 +2693,15 @@ InterfaceOptions.AddSlider({ id = "IBChatOptOpacity", label = "Background Opacit
 InterfaceOptions.AddCheckBox({ id = "IBChatOptHistory", label = "Save Chat History Across /reloadui", default = true, subtab = { "Chat" },
 	tooltip = "Keeps the last 60 messages after /reloadui." })
 InterfaceOptions.StopGroup({ subtab = { "Chat" } })
+
+-- ##########################################################################
+-- Own component: events and options (was hooked from InfoBucket.lua before)
+-- ##########################################################################
+function IBChat_OnPreReloadUI(args)
+	if IBCHAT_SaveHistory ~= nil then IBCHAT_SaveHistory() end
+end
+
+InterfaceOptions.SetCallbackFunc(function(id, val)
+	if id == "__LOADED" or id == "__DISPLAY" or id == "IBChatOptHeader" then return end
+	IBChat_OnChatSetting(id, val)
+end)
