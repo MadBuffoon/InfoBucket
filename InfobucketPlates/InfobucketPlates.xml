@@ -270,7 +270,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 				</Group>
 			</Group>
 			<!-- Deployable timer circle: hidden unless this plate is one of your deployables with a timer -->
-			<Group name="dep_timer" dimensions="center-x:50%; bottom:100%+50; width:44; height:44" style="visible:false;">
+			<Group name="dep_timer" dimensions="center-x:50%; bottom:100%+31; width:44; height:44" style="visible:false;">
 				<StillArt name="bg" dimensions="dock:fill" style="texture:dep_circle; tint:#000000; alpha:0.7;" />
 				<StillArt name="track" dimensions="dock:fill" style="texture:dep_ring; tint:#000000; alpha:0.25;" />
 				<StillArt name="ring" dimensions="dock:fill" style="texture:dep_charge; region:c100; tint:#33FF33;" />
@@ -335,7 +335,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 				</Group>
 			</Group>
 			<!-- Deployable timer circle: hidden unless this plate is one of your deployables with a timer -->
-			<Group name="dep_timer" dimensions="center-x:50%; bottom:100%+50; width:44; height:44" style="visible:false;">
+			<Group name="dep_timer" dimensions="center-x:50%; bottom:100%+31; width:44; height:44" style="visible:false;">
 				<StillArt name="bg" dimensions="dock:fill" style="texture:dep_circle; tint:#000000; alpha:0.7;" />
 				<StillArt name="track" dimensions="dock:fill" style="texture:dep_ring; tint:#000000; alpha:0.25;" />
 				<StillArt name="ring" dimensions="dock:fill" style="texture:dep_charge; region:c100; tint:#33FF33;" />
@@ -400,7 +400,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 				</Group>
 			</Group>
 			<!-- Deployable timer circle: hidden unless this plate is one of your deployables with a timer -->
-			<Group name="dep_timer" dimensions="center-x:50%; bottom:100%+50; width:44; height:44" style="visible:false;">
+			<Group name="dep_timer" dimensions="center-x:50%; bottom:100%+31; width:44; height:44" style="visible:false;">
 				<StillArt name="bg" dimensions="dock:fill" style="texture:dep_circle; tint:#000000; alpha:0.7;" />
 				<StillArt name="track" dimensions="dock:fill" style="texture:dep_ring; tint:#000000; alpha:0.25;" />
 				<StillArt name="ring" dimensions="dock:fill" style="texture:dep_charge; region:c100; tint:#33FF33;" />
@@ -465,7 +465,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 				</Group>
 			</Group>
 			<!-- Deployable timer circle: hidden unless this plate is one of your deployables with a timer -->
-			<Group name="dep_timer" dimensions="center-x:50%; bottom:100%+50; width:44; height:44" style="visible:false;">
+			<Group name="dep_timer" dimensions="center-x:50%; bottom:100%+31; width:44; height:44" style="visible:false;">
 				<StillArt name="bg" dimensions="dock:fill" style="texture:dep_circle; tint:#000000; alpha:0.7;" />
 				<StillArt name="track" dimensions="dock:fill" style="texture:dep_ring; tint:#000000; alpha:0.25;" />
 				<StillArt name="ring" dimensions="dock:fill" style="texture:dep_charge; region:c100; tint:#33FF33;" />
