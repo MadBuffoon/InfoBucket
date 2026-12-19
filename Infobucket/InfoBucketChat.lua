@@ -711,6 +711,14 @@ function IBCHAT_RefocusAfterLost()
 	IBCHAT_TakeFocus()
 end
 
+-- Shortly after the input lost focus while typing (see IBChat_OnLostFocus).
+function IBCHAT_CheckFocusAfterLost()
+	if not IBCHAT_Typing then return end   -- Esc / Enter already closed it
+	if IBCHAT_INPUT.HasFocus ~= nil and IBCHAT_INPUT:HasFocus() then return end
+	IBCHAT_Log("input still without keyboard after lost focus: close typing")
+	IBChat_CloseInput(true)
+end
+
 function IBChat_OnGotFocus()
 	IBCHAT_Log("input got focus, typing=" .. tostring(IBCHAT_Typing))
 	-- The text box is hidden while idle. If it still gets focus then, it was
@@ -744,7 +752,13 @@ function IBChat_OnLostFocus()
 		log("[IBChat] input lost focus while typing, input mode=" .. tostring(Component.GetInputMode()))
 		-- Chat mode is still open (scale corners showing): the player did not
 		-- close it, so give the text box the keyboard back right away.
-		IBCHAT_RefocusAfterLost()
+		-- Esc is not sent to our OnEscape while our text box has the keyboard
+		-- (stock chat closes because its OnLostFocus calls LeaveChatMode).
+		-- Taking the keyboard back here undid Esc. Instead check shortly after:
+		-- if the text box got the keyboard back by itself, keep typing;
+		-- if it is still without the keyboard, the player pressed Esc (or
+		-- clicked away): close typing like stock chat does.
+		callback(IBCHAT_CheckFocusAfterLost, nil, 0.05)
 	end
 end
 
