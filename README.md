@@ -10,6 +10,8 @@ Original thread: [Addon] Info Bucket (archived) - https://web.archive.org/web/20
 - Your target: health, max health, % of health, health bar, level, name and title
 - Energy %
 - Shield info and %
+- Your deployables, with timers and health, plus 3D timer circles above them in the world
+- Nameplates for players, creatures, vendors and objects
 
 You can move each part anywhere and scale it, turn parts on or off, make them fade away, and change the options in the in-game Interface Options.
 
@@ -35,6 +37,8 @@ You can move each part anywhere and scale it, turn parts on or off, make them fa
 | [Thumper Monitor](docs/thumper.md) | The thumpers near you, with distance, direction, health and capacity |
 | [Squads](docs/squads.md) | Squad frames on the HUD and the Squad Menu window |
 | [Skill Slots](docs/skill-slots.md) | Your abilities as 5 round slots, cooldowns, Multi Turret charges and the slot 4 H.K.M. charge ring |
+| [Deployables](docs/changelog.md) | Your own deployables with name, timer and health, 3D timer circles above them, and Restock Station + badges |
+| Nameplates | Nameplates for players, creatures, vendors and objects, with all nameplate settings on the Nameplates tab |
 | [Shields](docs/shields.md) | Shield info and %, from the InfobucketShields part |
 | [Changelog](docs/changelog.md) | Full version history |
 

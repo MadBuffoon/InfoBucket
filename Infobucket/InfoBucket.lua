@@ -319,7 +319,7 @@ InterfaceOptions.NotifyOnLoaded(true)
 --## Health
 InterfaceOptions.StartGroup({id="HealthEnabled", label="Show health", checkbox = true, default=true, subtab = {"Health"}})
 InterfaceOptions.AddCheckBox({id="HealthBackGround", label="Show background", default=true, subtab = {"Health"}})
-InterfaceOptions.AddCheckBox({id="HealthHided", label="Fade out when health is full", default=true, subtab = {"Health"}})
+InterfaceOptions.AddCheckBox({id="HealthHided", label="Fade out when health is full", default=false, subtab = {"Health"}})
 InterfaceOptions.AddSlider({id="HealthDelay", label="Wait before fading", default=1, min = 0, max = 10, inc = 0.5, suffix = "s", subtab = {"Health"}})
 InterfaceOptions.AddCheckBox({id="HealthVehicle", label="Show while in a vehicle", default=true, subtab = {"Health"}})
 InterfaceOptions.AddSlider({id="HealthWarnYellow", label="Turn yellow below", default=60, min = 0, max = 100, inc = 5, suffix = "%", subtab = {"Health"}})
@@ -331,7 +331,7 @@ InterfaceOptions.StopGroup({subtab = {"Health"}})
 --## Ammo
 InterfaceOptions.StartGroup({id="AmmoEnabled", label="Show ammo", checkbox = true, default=true, subtab = {"Ammo"}})
 InterfaceOptions.AddCheckBox({id="AmmoBackGround", label="Show background", default=true, subtab = {"Ammo"}})
-InterfaceOptions.AddCheckBox({id="AmmoHide", label="Fade out when ammo is full", default=true, subtab = {"Ammo"}})
+InterfaceOptions.AddCheckBox({id="AmmoHide", label="Fade out when ammo is full", default=false, subtab = {"Ammo"}})
 InterfaceOptions.AddSlider({id="DelayTimeAmmo", label="Wait before fading", default=1, min = 0, max = 10, inc = 0.5, suffix = "s", subtab = {"Ammo"}})
 InterfaceOptions.AddCheckBox({id="AmmoVehicle", label="Show while in a vehicle", default=true, subtab = {"Ammo"}})
 InterfaceOptions.AddSlider({id="AmmoWarnOrange", label="Turn orange below", default=30, min = 0, max = 100, inc = 5, suffix = "%", subtab = {"Ammo"}})
@@ -412,6 +412,10 @@ InterfaceOptions.StartGroup({label = "Show / Hide Sections", subtab = {"General"
 		tooltip = "Turns the Squads section on or off. Same as \"Show squad\" in the Squads tab."})
 	InterfaceOptions.AddCheckBox({id="GeneralToggleSkillSlots", label="Show skill slots", default=true, subtab = {"General"},
 		tooltip = "Turns the Skill Slots on or off. Same as \"Show skill slots\" in the Skill Slots tab."})
+	InterfaceOptions.AddCheckBox({id="GeneralToggleDeployables", label="Show deployables", default=true, subtab = {"General"},
+		tooltip = "Turns the Deployables section on or off. Same as \"Enable Deployables\" in the Deployables tab."})
+	InterfaceOptions.AddCheckBox({id="GeneralToggleNameplates", label="Show nameplates", default=true, subtab = {"General"},
+		tooltip = "Turns the nameplates on or off. Same as \"Enable Nameplates\" in the Nameplates tab."})
 InterfaceOptions.StopGroup({subtab = {"General"}})
 end
 --#######################################
@@ -427,6 +431,7 @@ function OnComponentLoad() --Starter
 	end
 InterfaceOptions.SetCallbackFunc(function(id, val)--These three lines are part of the in-game options. Basically any time a setting is changed it will pass those changes to the lua file, rather than make the changes itself (cause it wouldn't know wnat to do with them). So we tell it to run "OnMessage" whenever it tries to message the lua, which lets us see the args and react to them.
 		OnMessage({type=id, data=val})
+		NP_HandleOption(id, val)
 		end)
 	SquadsInit()
 	ActionBarOnComponentLoad()   -- Skill slots
@@ -434,7 +439,14 @@ InterfaceOptions.SetCallbackFunc(function(id, val)--These three lines are part o
 end
 function OnMessage(args)
 	local option, message = args.type, args.data
-	if not ( OnMessageOption[option] ) then log("["..option.."] Not Found") return nil end
+	if not ( OnMessageOption[option] ) then
+		if NP_HandleOption ~= nil and NP_HandleOption(option, message) then
+			return nil   -- nameplate option: handled above, sent on to InfobucketPlates
+		end
+		if IB_Deployables_HandleOption ~= nil and IB_Deployables_HandleOption(option, message) then
+			return nil   -- Deployables option
+		end
+		log("["..option.."] Not Found") return nil end
 	OnMessageOption[option](message)
 end
 UI.Health.UpdateVisibility =
@@ -751,7 +763,7 @@ local function TargetDistanceMetres(id)
 	local at = Game.GetTargetBounds(id)
 	local me = Player.GetPosition()
 	if at == nil or at.x == nil or at.y == nil or me == nil or me.x == nil then
-		return ""
+		return nil   -- unknown distance (was "", which broke the max distance check)
 	end
 	local dx = at.x - me.x
 	local dy = at.y - me.y
@@ -1152,6 +1164,9 @@ end
 
 
 function OnUIEntityFocus(args)
+	if TargetRefreshEnsure ~= nil then
+		TargetRefreshEnsure()   -- starts the 0.25 s target refresh once (safe now: System exists)
+	end
 	TargetMain(args)
 	SquadsOnLookAt(args)   -- Squads: looking at a player refreshes them in the Nearby list
 end
@@ -1475,6 +1490,27 @@ local TARGET_KIND_NAME = { hostile = "hostile", squad = "squad member", player =
 local TARGET_KIND_COLOUR = { hostile = COLORS.HOSTILE, squad = COLORS.SQUADMEMBER, player = COLORS.PLAYER, npc = COLORS.NPC, other = COLORS.WHITE }
 local TARGET_KIND_COLOUR_NAME = { hostile = "HOSTILE", squad = "SQUADMEMBER", player = "PLAYER", npc = "NPC", other = "WHITE" }
 
+-- Returns "leader" or "squad" if this target is another member of my squad
+-- (checked by entity id, then by name), otherwise nil. Uses the squad roster the
+-- Squads module keeps, which stays correct when the target info leaves out the
+-- squad_member / squad_leader flags.
+function TargetRosterSquad(id, name)
+	if SquadsState == nil or SquadsState.Members == nil then
+		return nil
+	end
+	for _, mem in ipairs(SquadsState.Members) do
+		if not mem.isMe then
+			local sameId = (id ~= nil and mem.entityId ~= nil and tostring(mem.entityId) == tostring(id))
+			if sameId or SquadsSameName(mem.name, name) then
+				if mem.isLeader then
+					return "leader"
+				end
+				return "squad"
+			end
+		end
+	end
+	return nil
+end
 function TargetMain(args)
 	if not (UI.General.Enabled and UI.Target.Enabled) then
 		return
@@ -1521,6 +1557,10 @@ function TargetMain(args)
 	elseif target.hostile == false then
 		if target.squad_member == true or target.squad_leader == true then
 			kind = "squad"
+		elseif TargetRosterSquad(Temp_TentityId, target.name) then
+			-- Squad roster says this is a squad mate, even if the target info
+			-- stopped saying squad_member (that made the name turn white/other colour).
+			kind = "squad"
 		elseif target.isNpc == true then
 			kind = "npc"
 		elseif target.battleframe ~= nil or (target.type == "character" and target.characterTypeId == nil) then
@@ -1551,15 +1591,15 @@ function TargetMain(args)
 		category = TARGET_KIND_NAME[kind]
 		nameColour = TARGET_KIND_COLOUR[kind]
 		chosenColour = TARGET_KIND_COLOUR_NAME[kind]
-		if kind == "squad" and target.squad_leader == true then
+		if kind == "squad" and (target.squad_leader == true or TargetRosterSquad(Temp_TentityId, target.name) == "leader") then
 			nameColour = COLORS.SQUADLEADER
 			chosenColour = "SQUADLEADER"
 		end
 		filtered = (TargetShow[kind] == false)
-		-- Same target that already had a colour, but now looks like a plain
-		-- "other" target (white): its info is incomplete (for example while it
-		-- dies or is lost). Keep the colour and filter result it had.
-		if kind == "other" and TargetKnownColour ~= nil and TargetKnownColour ~= COLORS.WHITE
+		-- Same target that already had a colour: if it now looks like a plain player,
+		-- NPC or "other" target, its info is incomplete (the 0.25 s refresh can get
+		-- target info without the squad flags). Keep the colour and filter result it had.
+			if (kind == "other" or kind == "player" or kind == "npc") and TargetKnownColour ~= nil and TargetKnownColour ~= COLORS.WHITE
 			and TargetKnownColourId ~= nil and tostring(TargetKnownColourId) == tostring(Temp_TentityId) then
 			nameColour = TargetKnownColour
 			chosenColour = "kept earlier colour (looked like other)"
@@ -1579,7 +1619,7 @@ function TargetMain(args)
 	local reason = nil
 	if filtered then
 		reason = "hidden by the " .. tostring(category) .. " filter"
-	elseif TargetMaxDistance > 0 and distance ~= nil and distance > TargetMaxDistance then
+	elseif TargetMaxDistance > 0 and type(distance) == "number" and distance > TargetMaxDistance then
 		filtered = true
 		reason = "farther than max distance"
 	end
@@ -1653,6 +1693,34 @@ function TColorFromHealthPercent(ratioT)
 	end
 end
 --#### Target end
+
+-- Target refresh: ON_UI_ENTITY_FOCUS only fires when the reticle moves to a
+-- different entity, so while you keep looking at the same target and walk away
+-- the distance (and health) stayed old. Re-read the current target every 0.25 s.
+local TargetRefreshTimer = nil
+local function TargetRefreshTick()
+	if TargetRefreshTimer ~= nil then
+		TargetRefreshTimer:Schedule(0.25)
+	end
+	if TentityId == nil or not TargetFrameShown or TargetHolding or TargetFading then
+		return
+	end
+	if TargetPreviewShown then
+		return   -- the HUD Editor sample is showing
+	end
+	TargetMain({entityId = TentityId})
+end
+local function TargetRefreshStart()
+	if TargetRefreshTimer == nil then
+		TargetRefreshTimer = Callback2.Create()
+		TargetRefreshTimer:Bind(TargetRefreshTick)
+		TargetRefreshTimer:Schedule(0.25)
+	end
+end
+-- Do NOT start the timer here: while the addon file is loading, System does not
+-- exist yet, and Callback2 Schedule needs System.GetClientTime. Start it the first
+-- time you look at a target instead (see OnUIEntityFocus).
+TargetRefreshEnsure = TargetRefreshStart
 
 end -- end of options block
 
@@ -3114,6 +3182,7 @@ function SquadsCloseMenu()
 	if not SquadsState.MenuOpen then
 		return
 	end
+	SquadsCtxHide()
 	SquadsState.MenuOpen = false
 	Component.GetFrame("SquadMenu"):Show(false)
 	Component.SetInputMode("default")      -- back to normal mouse look
@@ -3943,16 +4012,16 @@ function SquadsDrawSquadTab()
 		empty:SetText("You are not in a squad.\nOpen the Nearby tab to invite someone.")
 	end
 
-	-- Buttons. Kick only for the leader, and only with someone else selected.
+	-- Buttons. Kick is in the right-click menu on member rows now, so the Kick button stays hidden.
 	local leader = SquadsIAmLeader()
 	local selectedOther = (SquadsState.Selected ~= nil) and not SquadsSameName(SquadsState.Selected, SquadsState.MyName)
 	SquadsSetButton("Leave", "Leave Squad", true, SquadsInSquad())
 	SquadsSetButton("JoinLeader", "Join Leader", true, SquadsInSquad() and not leader)
-	SquadsSetButton("Kick", "Kick", leader, leader and selectedOther)
+	SquadsSetButton("Kick", "Kick", false, false)      -- moved to the right-click menu
 
 	local hint = Component.GetWidget("MenuHint")
 	if leader and SquadsInSquad() then
-		hint:SetText("You are the squad leader. Click a member to Kick them.")
+		hint:SetText("You are the squad leader. Right-click a member for Add Friend / Kick.")
 	elseif SquadsInSquad() then
 		hint:SetText("Join Leader takes you to your squad leader's instance (when the game allows it).")
 	else
@@ -4136,9 +4205,9 @@ function SquadsInSquadNow()
 end
 
 function OnSquadsInviteReceived(args)
-	log("[InfoBucket Squads] invite received from " .. tostring(args and args.leader)
+	if SquadsSettings.Debug then log("[InfoBucket Squads] invite received from " .. tostring(args and args.leader)
 		.. " (Friends: " .. tostring(SquadsSettings.InviteFriends) .. ", Others: " .. tostring(SquadsSettings.InviteOthers)
-		.. ", Show squad " .. tostring(SquadsSettings.Show) .. ")")
+		.. ", Show squad " .. tostring(SquadsSettings.Show) .. ")") end
 	if args == nil or args.leader == nil or not SquadsSettings.Show then
 		return
 	end
@@ -4152,12 +4221,12 @@ function OnSquadsInviteReceived(args)
 		rule = SquadsCleanInviteRule(SquadsSettings.InviteOthers)
 		which = "Others"
 	end
-	log("[InfoBucket Squads] invite from " .. tostring(args.leader) .. ": isFriend = " .. tostring(friend)
-		.. ", rule " .. which .. " = " .. rule)
+	if SquadsSettings.Debug then log("[InfoBucket Squads] invite from " .. tostring(args.leader) .. ": isFriend = " .. tostring(friend)
+		.. ", rule " .. which .. " = " .. rule) end
 	local action = nil
 	if rule == "accept" then
 		if SquadsInSquadNow() then
-			log("[InfoBucket Squads] auto accept skipped: already in a squad")
+			if SquadsSettings.Debug then log("[InfoBucket Squads] auto accept skipped: already in a squad") end
 		else
 			action = "accept"
 		end
@@ -4165,10 +4234,10 @@ function OnSquadsInviteReceived(args)
 		action = "decline"
 	end
 	if action == nil then
-		log("[InfoBucket Squads] invite left for the stock popup")
+		if SquadsSettings.Debug then log("[InfoBucket Squads] invite left for the stock popup") end
 		return      -- let the stock popup show
 	end
-	log("[InfoBucket Squads] invite: will " .. action)
+	if SquadsSettings.Debug then log("[InfoBucket Squads] invite: will " .. action) end
 	SquadsAutoInvite.Leader = args.leader
 	SquadsAutoInvite.Action = action
 	if SquadsAutoInvite.Timer == nil then
@@ -4187,18 +4256,18 @@ function SquadsAnswerInvite()
 	SquadsAutoInvite.Leader = nil
 	if SquadsAutoInvite.Action == "accept" then
 		if SquadsInSquadNow() then
-			log("[InfoBucket Squads] auto accept skipped: already in a squad")
+			if SquadsSettings.Debug then log("[InfoBucket Squads] auto accept skipped: already in a squad") end
 			return
 		end
 		-- Let the stock SquadManager accept: it accepts the last invite it showed
 		-- (Squad.AcceptInvite) AND removes its "Squad Invitation" notification.
 		Component.GenerateEvent("MY_SQUAD_HANDLER", { action = "accept" })
-		log("[InfoBucket Squads] auto accept " .. tostring(name) .. " (via stock SquadManager)")
+		if SquadsSettings.Debug then log("[InfoBucket Squads] auto accept " .. tostring(name) .. " (via stock SquadManager)") end
 		SquadsTellUser("Auto-accepted squad invite from " .. tostring(name))
 	else
 		-- Let the stock SquadManager decline, so it also removes its notification
 		Component.GenerateEvent("MY_SQUAD_HANDLER", { action = "decline" })
-		log("[InfoBucket Squads] auto decline " .. tostring(name) .. " (via stock SquadManager)")
+		if SquadsSettings.Debug then log("[InfoBucket Squads] auto decline " .. tostring(name) .. " (via stock SquadManager)") end
 		SquadsTellUser("Auto-declined squad invite from " .. tostring(name))
 	end
 end
@@ -4209,6 +4278,7 @@ end
 
 function SquadsOnTabClick(args)
 	local tag = args.widget:GetTag()
+	SquadsCtxHide()
 	if tag == "Squad" or tag == "Nearby" then
 		SquadsState.MenuTab = tag
 		if tag == "Nearby" then
@@ -4216,6 +4286,144 @@ function SquadsOnTabClick(args)
 		end
 		SquadsDrawMenu()
 	end
+end
+
+-- ##########################################################################
+-- Right-click menu on player rows in the Squad window (Squad and Nearby tabs)
+--   Add Friend  - sends a friend request (hidden for players already friends)
+--   Kick        - squad leader only, on another squad member (Squad tab)
+-- Never opens on your own row. Closes when you click anywhere else, right-click
+-- again, switch tabs, or close the Squad window (Esc also closes the window).
+-- ##########################################################################
+local SquadsCtx = { Open = false, Name = nil, Items = {} }
+local SQUADS_CTX_WIDTH = 160
+local SQUADS_CTX_ITEM = 26
+
+function SquadsCtxHide()
+	SquadsCtx.Open = false
+	SquadsCtx.Name = nil
+	SquadsCtx.Items = {}
+	local frame = Component.GetFrame("SquadContextMenu")
+	if frame ~= nil then
+		frame:Show(false)
+	end
+end
+
+-- Small message in the system chat
+local function SquadsCtxMessage(text)
+	Component.GenerateEvent("MY_CHAT_MESSAGE", { channel = "system", author = "", text = text })
+end
+
+-- Shows the menu at the mouse cursor with the given items
+local function SquadsCtxShow(name, items)
+	local count = #items
+	if count == 0 then
+		return
+	end
+	SquadsCtx.Name = name
+	SquadsCtx.Items = items
+	local height = 6 + count * SQUADS_CTX_ITEM
+	local x, y = 100, 100
+	if Component.GetCursorPos ~= nil then
+		local cx, cy = Component.GetCursorPos()
+		if tonumber(cx) ~= nil and tonumber(cy) ~= nil then
+			x, y = tonumber(cx), tonumber(cy)
+		end
+	end
+	-- keep the menu on the screen
+	if Component.GetScreenSize ~= nil then
+		local sw, sh = Component.GetScreenSize()
+		sw, sh = tonumber(sw), tonumber(sh)
+		if sw ~= nil and x + SQUADS_CTX_WIDTH > sw then
+			x = sw - SQUADS_CTX_WIDTH
+		end
+		if sh ~= nil and y + height > sh then
+			y = sh - height
+		end
+	end
+	x = math.max(0, math.floor(x))
+	y = math.max(0, math.floor(y))
+	Component.GetWidget("CtxBox"):SetDims("left:" .. x .. "; top:" .. y .. "; width:" .. SQUADS_CTX_WIDTH .. "; height:" .. height .. "; relative:screen")
+	for k = 1, 2 do
+		local item = items[k]
+		local group = Component.GetWidget("CtxItem" .. k)
+		group:Show(item ~= nil)
+		Component.GetWidget("CtxItemBg" .. k):SetParam("alpha", 0)
+		if item ~= nil then
+			local text = Component.GetWidget("CtxItemText" .. k)
+			text:SetText(item.label)
+			if item.enabled then
+				text:SetTextColor(COLORS.WHITE:toRGB())
+			else
+				text:SetTextColor(COLORS.GREY:toRGB())
+			end
+		end
+	end
+	SquadsCtx.Open = true
+	Component.GetFrame("SquadContextMenu"):Show(true)
+end
+
+-- Right-click on a player row (or on the Invite button of a Nearby row)
+function SquadsOnMenuRowRightClick(args)
+	local i = tonumber(args.widget:GetTag())
+	local row = i and SquadsState.MenuRows[i] or nil
+	if row == nil or row.name == nil then
+		return
+	end
+	if row.isMe == true or SquadsSameName(row.name, SquadsState.MyName) then
+		return      -- never on your own row
+	end
+	local items = {}
+	local friend = SquadsIsFriend(row.name)
+	if friend == true then
+		items[#items + 1] = { id = "already", label = "Already Friends", enabled = false }
+	else
+		items[#items + 1] = { id = "friend", label = "Add Friend", enabled = true }
+	end
+	if SquadsState.MenuTab == "Squad" and SquadsInSquad() and SquadsIAmLeader() then
+		items[#items + 1] = { id = "kick", label = "Kick", enabled = true }
+	end
+	SquadsCtxShow(row.name, items)
+end
+
+function SquadsOnCtxItemClick(args)
+	local k = tonumber(args.widget:GetTag())
+	local item = k and SquadsCtx.Items[k] or nil
+	local name = SquadsCtx.Name
+	if item == nil or not item.enabled or name == nil then
+		return
+	end
+	SquadsCtxHide()
+	if item.id == "friend" then
+		-- same call the stock Friends List uses to send a friend request
+		if Friends ~= nil and Friends.Add ~= nil then
+			Friends.Add(name)
+			SquadsCtxMessage("Friend request sent to " .. name .. ".")
+		end
+	elseif item.id == "kick" then
+		SquadsSquadAction("kick", name)
+	end
+	SquadsDrawMenu()
+end
+
+function SquadsOnCtxItemEnter(args)
+	local k = tonumber(args.widget:GetTag())
+	local item = k and SquadsCtx.Items[k] or nil
+	if item ~= nil and item.enabled then
+		Component.GetWidget("CtxItemBg" .. k):SetParam("alpha", 0.3)
+	end
+end
+
+function SquadsOnCtxItemLeave(args)
+	local k = tonumber(args.widget:GetTag())
+	if k ~= nil then
+		Component.GetWidget("CtxItemBg" .. k):SetParam("alpha", 0)
+	end
+end
+
+-- Click anywhere outside the menu closes it
+function SquadsOnCtxOutside(args)
+	SquadsCtxHide()
 end
 
 function SquadsOnMenuRowClick(args)
@@ -4349,9 +4557,6 @@ function SquadsOnMenuButton(args)
 		SquadsSquadAction("leave")
 	elseif name == "JoinLeader" then
 		SquadsSquadAction("joinleader")
-	elseif name == "Kick" and SquadsState.Selected ~= nil then
-		SquadsSquadAction("kick", SquadsState.Selected)
-		SquadsState.Selected = nil
 	end
 	SquadsDrawMenu()
 end
@@ -4823,7 +5028,9 @@ local FrameList = {
 	{name = "ActionBarSlot3", frame = Component.GetFrame("ActionBarSlot3")},
 	{name = "ActionBarSlot4", frame = Component.GetFrame("ActionBarSlot4")},
 	{name = "ActionBarSlot5", frame = Component.GetFrame("ActionBarSlot5")},
+	{name = "DeployablesInfo", frame = Component.GetFrame("DeployablesInfo")},
 }
+
 
 -- Read a saved setting. It may come back as text (JSON) or as a table/number.
 local function ReadSaved(key)
@@ -5006,6 +5213,11 @@ OnSeatChange = function(args)
 	-- leaving a vehicle shows the bottom bar again
 	RehideStockSoon()
 end
+
+-- Shared with the Deployables module at the end of this file (this reset code
+-- sits inside its own do...end block, so its local names are not visible there).
+IB_ResetOneFrame = ResetOneFrame
+IB_OptionsLoaded = function() return OptionsLoaded end
 
 end
 
@@ -6610,6 +6822,10 @@ do
 			frames = {Component.GetFrame("ActionBarSlot1"), Component.GetFrame("ActionBarSlot2"),
 				Component.GetFrame("ActionBarSlot3"), Component.GetFrame("ActionBarSlot4"),
 				Component.GetFrame("ActionBarSlot5")}},
+		{section = "DEP_Enabled", general = "GeneralToggleDeployables", frames = {Component.GetFrame("DeployablesInfo")},
+			apply = function(message) IB_Deployables_HandleOption("DEP_Enabled", message) end},
+		{section = "NP_ENABLED", general = "GeneralToggleNameplates", frames = {},
+			apply = function(message) NP_HandleOption("NP_ENABLED", message) end},
 	}
 		local sectionState = {}     -- last known on/off value of each section
 	local togglesLoaded = false -- true after all saved options have been sent
@@ -6648,8 +6864,12 @@ do
 		local old = OnMessageOption[item.section]
 		local handler = function(message)
 			if old ~= nil then old(message) end
+			-- sections handled outside OnMessageOption (Deployables, Nameplates)
+			if item.apply ~= nil then item.apply(message) end
 			sectionState[item.section] = toOnOff(message)
 			updateEditorBoxes(item)
+			-- Deployables: the HUD Editor box also stays hidden while "Show Deployables List" is off
+			if item.section == "DEP_Enabled" and DEP_UpdateListEditorBox ~= nil then DEP_UpdateListEditorBox() end
 			if togglesLoaded then
 				setOptionValue(item.general, sectionState[item.section])
 			end
@@ -6681,6 +6901,7 @@ do
 		for _, item in ipairs(SECTION_TOGGLES) do
 			if sectionState[item.section] == nil then sectionState[item.section] = true end
 			updateEditorBoxes(item)
+			if item.section == "DEP_Enabled" and DEP_UpdateListEditorBox ~= nil then DEP_UpdateListEditorBox() end
 			setOptionValue(item.general, sectionState[item.section])
 		end
 	end
@@ -6919,3 +7140,954 @@ OnMessageOption.ENABLED = function(message)
 	if ReloadUiOldEnabled ~= nil then ReloadUiOldEnabled(message) end
 	ReloadUiUpdate()
 end
+
+
+-- ##########################################################################
+-- Nameplates (PlayerPlates merged in as the companion component InfobucketPlates)
+-- All nameplate settings are on the "Nameplates" tab here. Each change is sent
+-- to InfobucketPlates as "ID|type|value". InfobucketPlates asks for all settings
+-- with NP_SYNC when it loads, so the load order does not matter.
+-- ##########################################################################
+	-- General
+	InterfaceOptions.AddCheckBox({subtab = {"Nameplates"}, id="NP_ENABLED", label="Enable Nameplates", default=true, tooltip="Enable or Disable PlayerPlates"})
+
+	InterfaceOptions.StartGroup({subtab = {"Nameplates"}, label="Style & Layout"});
+	InterfaceOptions.AddChoiceMenu({subtab = {"Nameplates"}, id="NP_PLATE_STYLE", label="Plate Style", default="tenths", tooltip="Changes Healthbar Style"});
+		InterfaceOptions.AddChoiceEntry({subtab = {"Nameplates"}, menuId="NP_PLATE_STYLE", label="SlimHP", val="slimhp"});
+		InterfaceOptions.AddChoiceEntry({subtab = {"Nameplates"}, menuId="NP_PLATE_STYLE", label="Tenths", val="tenths"});
+		InterfaceOptions.AddChoiceEntry({subtab = {"Nameplates"}, menuId="NP_PLATE_STYLE", label="Beta", val="beta"});
+		InterfaceOptions.AddChoiceEntry({subtab = {"Nameplates"}, menuId="NP_PLATE_STYLE", label="Modern", val="modern"});
+	InterfaceOptions.AddSlider({subtab = {"Nameplates"}, id="NP_PLATE_SCALE", label="Scale Plates", default=1.5, min=.5, max=2, inc=0.01, format="%0.0f", multi=100, suffix="%"})
+	InterfaceOptions.AddSlider({subtab = {"Nameplates"}, id="NP_PLATE_MOVE", label="Move Plates Up/Down", default=160, min=160, max=320, inc=10, multi=1, suffix=""})
+	InterfaceOptions.AddSlider({subtab = {"Nameplates"}, id="NP_PLATE_ALPHA", label="Plate Transparency", default=1.0, min=0, max=1, inc=0.01, format="%0.0f", multi=100, suffix="%"})
+	InterfaceOptions.AddSlider({subtab = {"Nameplates"}, id="NP_SHADOW_ALPHA", label="Shadow Transparency", default=0.8, min=0, max=1, inc=0.01, format="%0.0f", multi=100, suffix="%"})
+	InterfaceOptions.StopGroup({subtab = {"Nameplates"}});
+
+	InterfaceOptions.StartGroup({subtab = {"Nameplates"}, label="Display & Text"});
+	InterfaceOptions.AddChoiceMenu({subtab = {"Nameplates"}, id="NP_NUMBERHP", label="HP Numbers of target", default="enemyonly", tooltip="Adds HP numbers under the targets health bar"});
+		InterfaceOptions.AddChoiceEntry({subtab = {"Nameplates"}, menuId="NP_NUMBERHP", label="None", val="none"});
+		InterfaceOptions.AddChoiceEntry({subtab = {"Nameplates"}, menuId="NP_NUMBERHP", label="Enemy only", val="enemyonly"});
+		InterfaceOptions.AddChoiceEntry({subtab = {"Nameplates"}, menuId="NP_NUMBERHP", label="Everything", val="both"});
+	InterfaceOptions.AddChoiceMenu({subtab = {"Nameplates"}, id="NP_SHOW_TITLES", label="Show Titles", default="sin_view_only", tooltip="Chose when to see a Players title"});
+		InterfaceOptions.AddChoiceEntry({subtab = {"Nameplates"}, menuId="NP_SHOW_TITLES", label="Always", val="always"});
+		InterfaceOptions.AddChoiceEntry({subtab = {"Nameplates"}, menuId="NP_SHOW_TITLES", label="SIN View Only", val="sin_view_only"});
+		InterfaceOptions.AddChoiceEntry({subtab = {"Nameplates"}, menuId="NP_SHOW_TITLES", label="Never", val="never"});
+	InterfaceOptions.AddChoiceMenu({subtab = {"Nameplates"}, id="NP_SHOW_ARMYTAG", label="Show Army Tag", default="sin_view_only", tooltip="Chose when to see a Players Army tag"});
+		InterfaceOptions.AddChoiceEntry({subtab = {"Nameplates"}, menuId="NP_SHOW_ARMYTAG", label="Always", val="always"});
+		InterfaceOptions.AddChoiceEntry({subtab = {"Nameplates"}, menuId="NP_SHOW_ARMYTAG", label="SIN View Only", val="sin_view_only"});
+		InterfaceOptions.AddChoiceEntry({subtab = {"Nameplates"}, menuId="NP_SHOW_ARMYTAG", label="Never", val="never"});
+	InterfaceOptions.AddCheckBox({subtab = {"Nameplates"}, id="NP_INTERESTED_PLAYERS", label="Always Show Players Names", default=true})
+	InterfaceOptions.AddCheckBox({subtab = {"Nameplates"}, id="NP_INTERESTED_SQUAD", label="Always Show Squad/Army Names", default=true})
+	InterfaceOptions.AddCheckBox({subtab = {"Nameplates"}, id="NP_INTERESTED_VENDORS", label="Always Show Vendor Names", default=false, tooltip="Show vendor names and the $ icon within the Vendors visibility range without aiming at them. Off: vendor names only show when aimed at or in SIN view."})
+	InterfaceOptions.AddCheckBox({subtab = {"Nameplates"}, id="NP_HIDE_FULL_HEALTHBARS", label="Hide Full Health Bars", default=true, tooltip="Hides Healthbar of non-hostile NPC's when they are at full Health"})
+	InterfaceOptions.AddSlider({subtab = {"Nameplates"}, id="NP_CORPSE_FADE", label="Fade Corpse Delay", default=1000, min=0, max=5000, inc=1000, suffix="ms", tooltip="How long before a corpse fades (1000ms = 1second)"})
+	InterfaceOptions.StopGroup({subtab = {"Nameplates"}});
+
+	-- Colors
+	InterfaceOptions.StartGroup({subtab = {"Nameplates"}, label="Color Modes"});
+	InterfaceOptions.AddChoiceMenu({subtab = {"Nameplates"}, id="NP_COLOR_SETTINGS_NAME", label="Name Color Mode", default="relationship", tooltip="Color to use for the Name"});
+		InterfaceOptions.AddChoiceEntry({subtab = {"Nameplates"}, menuId="NP_COLOR_SETTINGS_NAME", label="Use Relationship Color", val="relationship"});
+		InterfaceOptions.AddChoiceEntry({subtab = {"Nameplates"}, menuId="NP_COLOR_SETTINGS_NAME", label="Use Difficulty Color", val="stage"});
+	InterfaceOptions.AddChoiceMenu({subtab = {"Nameplates"}, id="NP_COLOR_SETTINGS_HEALTH_BAR", label="Health Bar Color Mode", default="stage", tooltip="Color to use for the Health Bar"});
+		InterfaceOptions.AddChoiceEntry({subtab = {"Nameplates"}, menuId="NP_COLOR_SETTINGS_HEALTH_BAR", label="Use Relationship Color", val="relationship"});
+		InterfaceOptions.AddChoiceEntry({subtab = {"Nameplates"}, menuId="NP_COLOR_SETTINGS_HEALTH_BAR", label="Use Difficulty Color", val="stage"});
+	InterfaceOptions.StopGroup({subtab = {"Nameplates"}});
+
+	InterfaceOptions.StartGroup({subtab = {"Nameplates"}, label="Relationship Colors"});
+	InterfaceOptions.AddColorPicker({subtab = {"Nameplates"}, id="NP_COLOR_PICKER_RELATIONSHIP_HOSTILE", label="Hostile", default={tint=Component.LookupColor("hostile").rgb}});
+	InterfaceOptions.AddColorPicker({subtab = {"Nameplates"}, id="NP_COLOR_PICKER_RELATIONSHIP_NEUTRAL", label="Neutral", default={tint=Component.LookupColor("neutral").rgb}});
+	InterfaceOptions.AddColorPicker({subtab = {"Nameplates"}, id="NP_COLOR_PICKER_RELATIONSHIP_NPC", label="Friendly NPC", default={tint=Component.LookupColor("npc").rgb}});
+	InterfaceOptions.AddColorPicker({subtab = {"Nameplates"}, id="NP_COLOR_PICKER_RELATIONSHIP_SQUAD", label="Squad", default={tint=Component.LookupColor("squad").rgb}});
+	InterfaceOptions.AddColorPicker({subtab = {"Nameplates"}, id="NP_COLOR_PICKER_RELATIONSHIP_FRIEND", label="Friend", default={tint=Component.LookupColor("me").rgb}});
+	InterfaceOptions.AddColorPicker({subtab = {"Nameplates"}, id="NP_COLOR_PICKER_RELATIONSHIP_ARMY", label="Army", default={tint="#FF00FF"}});
+	InterfaceOptions.AddColorPicker({subtab = {"Nameplates"}, id="NP_COLOR_PICKER_RELATIONSHIP_STATION", label="Stations", default={tint=Component.LookupColor("me").rgb}});
+	InterfaceOptions.StopGroup({subtab = {"Nameplates"}});
+
+	-- Visibility & Loot
+	InterfaceOptions.StartGroup({subtab = {"Nameplates"}, label="Visibility Range"});
+	InterfaceOptions.AddSlider({subtab = {"Nameplates"}, id="NP_INC_VIS_BATTLEFRAME_STATIONS", label="Battleframe Stations", default=100, min=0, inc=10, max=200, suffix="m"})
+	InterfaceOptions.AddSlider({subtab = {"Nameplates"}, id="NP_INC_VIS_VENDORS", label="Vendors", default=100, min=0, inc=10, max=200, suffix="m"})
+	InterfaceOptions.AddSlider({subtab = {"Nameplates"}, id="NP_INC_VIS_GLIDER_PADS", label="Glider Pads", default=100, min=0, inc=10, max=200, suffix="m"})
+	InterfaceOptions.AddSlider({subtab = {"Nameplates"}, id="NP_INC_VIS_ARES_ITEMS", label="ARES Mission Items", default=100, min=0, inc=10, max=200, suffix="m"});
+	InterfaceOptions.AddSlider({subtab = {"Nameplates"}, id="NP_INC_VIS_LOOT", label="Loot", default=200, min=0, inc=10, max=200, suffix="m"})
+	InterfaceOptions.AddSlider({subtab = {"Nameplates"}, id="NP_INC_VIS_POWERUPS", label="Ammo/Health Stations", default=40, min=0, inc=10, max=200, suffix="m"})
+	InterfaceOptions.AddSlider({subtab = {"Nameplates"}, id="NP_INC_VIS_SIN_IMPRINTS", label="SIN Imprints", default=200, min=0, inc=10, max=200, suffix="m"})
+	InterfaceOptions.AddSlider({subtab = {"Nameplates"}, id="NP_INC_VIS_ARCPORT", label="Melding Fragment Arcfolders", default=100, min=0, inc=10, max=200, suffix="m"})
+	InterfaceOptions.AddSlider({subtab = {"Nameplates"}, id="NP_INC_VIS_GARAGE", label="Battleframe Garage", default=150, min=0, inc=10, max=200, suffix="m"})
+	InterfaceOptions.StopGroup({subtab = {"Nameplates"}});
+
+	InterfaceOptions.StartGroup({subtab = {"Nameplates"}, label="Powerups & Loot"});
+	InterfaceOptions.AddCheckBox({subtab = {"Nameplates"}, id="NP_HIDE_POWERUPS", label="Hide Powerups", default=false, tooltip="Hide nameplates for powerups (Ammo/Health Powerups, Damage Up!, Refresh!, Supercharge!) and Ammo/Health Stations"})
+
+	InterfaceOptions.AddCheckBox({subtab = {"Nameplates"}, id="NP_HIDE_SALVAGE", label="Hide Salvage Loot", default=false, tooltip="Don't show Salvage quality Loot"})
+	InterfaceOptions.AddCheckBox({subtab = {"Nameplates"}, id="NP_HIDE_COMMON", label="Hide Common Loot", default=false, tooltip="Don't show Common quality Loot"})
+	InterfaceOptions.AddCheckBox({subtab = {"Nameplates"}, id="NP_HIDE_UNCOMMON", label="Hide Uncommon Loot", default=false, tooltip="Don't show Uncommon quality Loot"})
+	InterfaceOptions.AddCheckBox({subtab = {"Nameplates"}, id="NP_HIDE_RARE", label="Hide Rare Loot", default=false, tooltip="Don't show Rare quality Loot"})
+	InterfaceOptions.AddCheckBox({subtab = {"Nameplates"}, id="NP_HIDE_EPIC", label="Hide Epic Loot", default=false, tooltip="Don't show Epic quality Loot"})
+	InterfaceOptions.StopGroup({subtab = {"Nameplates"}});
+
+local NP_IDS = {
+	"ENABLED", "PLATE_STYLE", "PLATE_SCALE", "PLATE_MOVE", "PLATE_ALPHA", "SHADOW_ALPHA",
+	"NUMBERHP", "SHOW_TITLES", "SHOW_ARMYTAG", "INTERESTED_PLAYERS", "INTERESTED_SQUAD",
+	"INTERESTED_VENDORS", "HIDE_FULL_HEALTHBARS", "CORPSE_FADE",
+	"COLOR_SETTINGS_NAME", "COLOR_SETTINGS_HEALTH_BAR",
+	"COLOR_PICKER_RELATIONSHIP_HOSTILE", "COLOR_PICKER_RELATIONSHIP_NEUTRAL", "COLOR_PICKER_RELATIONSHIP_NPC",
+	"COLOR_PICKER_RELATIONSHIP_SQUAD", "COLOR_PICKER_RELATIONSHIP_FRIEND", "COLOR_PICKER_RELATIONSHIP_ARMY",
+	"COLOR_PICKER_RELATIONSHIP_STATION",
+	"INC_VIS_BATTLEFRAME_STATIONS", "INC_VIS_VENDORS", "INC_VIS_GLIDER_PADS", "INC_VIS_ARES_ITEMS",
+	"INC_VIS_LOOT", "INC_VIS_POWERUPS", "INC_VIS_SIN_IMPRINTS", "INC_VIS_ARCPORT", "INC_VIS_GARAGE",
+	"HIDE_POWERUPS", "HIDE_SALVAGE", "HIDE_COMMON", "HIDE_UNCOMMON", "HIDE_RARE", "HIDE_EPIC",
+}
+local NP_Values = {}       -- last value of each nameplate option (without the NP_ prefix)
+local NP_Loaded = false    -- true after all saved options have been sent to us
+
+local function NP_ToBool(v, default)
+	if v == nil then return default end
+	if v == true or v == "true" then return true end
+	if v == false or v == "false" then return false end
+	return default
+end
+
+-- Turns an option value into "type|value" text for the message
+local function NP_Encode(id, v)
+	if type(v) == "table" then
+		-- colour picker: {tint = "RRGGBB", alpha = ...}; may arrive as JSON text
+		return "c|" .. tostring(v.tint or "")
+	end
+	if type(v) == "boolean" then
+		return "b|" .. tostring(v)
+	end
+	if type(v) == "number" then
+		return "n|" .. tostring(v)
+	end
+	if type(v) == "string" and string.sub(id, 1, 13) == "COLOR_PICKER_" then
+		local tint = v
+		if jsontotable ~= nil and string.sub(v, 1, 1) == "{" then
+			local t = jsontotable(v)
+			if type(t) == "table" and t.tint ~= nil then
+				tint = t.tint
+			end
+		end
+		return "c|" .. tostring(tint)
+	end
+	return "s|" .. tostring(v)
+end
+
+local function NP_Send(id)
+	local v = NP_Values[id]
+	if v == nil then
+		return
+	end
+	local msg = id .. "|" .. NP_Encode(id, v)
+	Component.PostMessage("infobucketplates:_Liaison", "NP_OPT", msg)
+end
+
+-- Send every nameplate setting in ONE message: "SYNC|ID=type:value;ID=type:value;...".
+-- InfobucketPlates applies them all and refreshes the plates only once.
+-- (Before, each setting was its own message, sent twice for two name spellings,
+-- and every message rebuilt all plates. That froze the game for seconds on /reloadui.)
+local function NP_SendAll()
+	local parts = {}
+	for _, id in ipairs(NP_IDS) do
+		local v = NP_Values[id]
+		if v ~= nil then
+			local enc = NP_Encode(id, v)
+			enc = string.gsub(enc, "|", ":", 1)   -- "b|true" -> "b:true"
+			table.insert(parts, id .. "=" .. enc)
+		end
+	end
+	table.insert(parts, "DEP_CIRCLES=b:" .. tostring(DEPLOYABLES == nil or DEPLOYABLES.Circles ~= false))
+	table.insert(parts, "DEP_CIRCLE_STYLE=s:" .. tostring((DEPLOYABLES and DEPLOYABLES.CircleStyle) or "both"))
+	table.insert(parts, "DEP_HIDE_NAMES=b:" .. tostring(DEPLOYABLES == nil or DEPLOYABLES.HideNames ~= false))
+	Component.PostMessage("infobucketplates:_Liaison", "NP_OPT", "SYNC|" .. table.concat(parts, ";"))
+end
+
+-- Grey out nameplate options that do nothing right now (same rules PlayerPlates used)
+local function NP_UpdateAvailability()
+	if InterfaceOptions.DisableOption == nil then
+		return
+	end
+	local enabled = NP_ToBool(NP_Values["ENABLED"], true)
+	local hidePowerups = NP_ToBool(NP_Values["HIDE_POWERUPS"], false)
+	local ids = { "PLATE_STYLE", "PLATE_ALPHA", "SHADOW_ALPHA", "SHOW_TITLES", "INTERESTED_PLAYERS",
+		"INTERESTED_SQUAD", "INTERESTED_VENDORS", "INC_VIS_ARES_ITEMS", "INC_VIS_BATTLEFRAME_STATIONS",
+		"INC_VIS_GLIDER_PADS", "INC_VIS_VENDORS", "INC_VIS_LOOT", "INC_VIS_ARCPORT", "INC_VIS_GARAGE", "HIDE_POWERUPS" }
+	for _, id in ipairs(ids) do
+		InterfaceOptions.DisableOption("NP_" .. id, not enabled)
+	end
+	InterfaceOptions.DisableOption("NP_INC_VIS_POWERUPS", not (enabled and not hidePowerups))
+end
+
+-- Called for every option message. Returns true if it was a nameplate option.
+function NP_HandleOption(id, val)
+	if id == "__LOADED" then
+		NP_Loaded = true
+		NP_SendAll()
+		NP_UpdateAvailability()
+		return false
+	end
+	if type(id) ~= "string" or string.sub(id, 1, 3) ~= "NP_" then
+		return false
+	end
+	local key = string.sub(id, 4)
+	NP_Values[key] = val
+	if NP_Loaded then
+		NP_Send(key)
+	end
+	if key == "ENABLED" or key == "HIDE_POWERUPS" then
+		NP_UpdateAvailability()
+	end
+	return true
+end
+
+-- InfobucketPlates asks for all settings (sent to our Liaison frame)
+require "lib/lib_Liaison"
+Liaison.BindMessage("NP_SYNC", function(data)
+	NP_SendAll()
+	if DEP_SendAllPlateTimers ~= nil then
+		DEP_SendAllPlateTimers()
+	end
+end)
+
+-- ##########################################################################
+-- Deployables: your own deployables (turrets, stations, shields...) with
+-- name, timer, a simple health bar and a thin remaining-time bar.
+-- Same simple look as the Target, Thumper and Squad bars.
+-- Based on the idea of DeployableHelper, written fresh for InfoBucket.
+-- ##########################################################################
+DEPLOYABLES = {
+	Enabled = true,
+	ShowList = true,  -- Show Deployables List (HUD list only; the 3D circles keep working when off)
+	ShowHealth = true,
+	ShowTimer = true,
+	ShowTimerBar = true,
+	GrowUp = false,
+	Width = 260,
+	MaxRows = 8,
+	List = {},        -- key -> deployable record
+	Pending = {},     -- key -> {id, created} waiting for the game to give info
+	Seen = {},        -- key -> client time (ms) when the entity first appeared
+	SeenIds = {},     -- key -> entity id
+	Casts = {},       -- recent deployable ability uses {time, ability, name, typeId, multi}
+	PlayerId = nil,
+	Ready = false,
+	Preview = false,
+	HudShown = true,
+	Timer = nil,
+	Circles = true,   -- Show Nameplate Timer Circles (sent to InfobucketPlates)
+	CircleStyle = "both", -- Timer Circle Style: "both", "drain" or "solid"
+	HideNames = true,    -- Hide Deployable Names (sent to InfobucketPlates)
+	SentTimers = {}, -- key -> "created|duration" last sent to InfobucketPlates
+}
+
+local DEP_MAX_ROWS = 12
+local DEP_ROW_HEIGHT = 42
+local DEP_FRAME_WIDTH = 360
+local DEP_CAST_WINDOW = 3000
+
+-- Deployable abilities (ARES-35 ids seen by DeployableHelper)
+local DEP_ABILITIES = {
+	["34629"] = { typeId = "606", multi = true },
+	["34651"] = { typeId = "612" },
+	["34744"] = { typeId = "658", name = "Restock Station" },
+	["35542"] = { typeId = "946" },
+	["35569"] = { typeId = "983", name = "Engineer Anti-Personnel Turret" },
+}
+
+-- Fallback lifetimes in seconds, matched by part of the name (lower case).
+-- Heavy Turret lasts 10 minutes. If the game gives a live duration for it, that is used instead.
+local DEP_DURATIONS = {
+	{ "heavy turret", 600 },
+	{ "multi turret", 180 },
+	{ "multi deploy turret", 180 },
+	{ "restock station", 45 },
+	{ "supply station", 45 },
+	{ "anti-personnel", 20 },
+	{ "forcefield", 8 },
+	{ "sin beacon", 30 },
+}
+
+local function DEP_Now()
+	if System ~= nil and System.GetClientTime ~= nil then
+		local t = tonumber(System.GetClientTime())
+		if t ~= nil then
+			return t
+		end
+	end
+	return 0
+end
+
+local function DEP_Lower(s)
+	if s == nil then return "" end
+	return string.lower(tostring(s))
+end
+
+local function DEP_Contains(text, part)
+	return string.find(DEP_Lower(text), part, 1, true) ~= nil
+end
+
+local function DEP_SameId(a, b)
+	if a == nil or b == nil then return false end
+	if isequal ~= nil then
+		return isequal(a, b) or tostring(a) == tostring(b)
+	end
+	return tostring(a) == tostring(b)
+end
+
+local function DEP_IsRestock(name)
+	return DEP_Contains(name, "restock station")
+end
+
+local function DEP_FallbackDuration(name, typeName)
+	for _, d in ipairs(DEP_DURATIONS) do
+		if DEP_Contains(name, d[1]) or DEP_Contains(typeName, d[1]) then
+			return d[2]
+		end
+	end
+	return nil
+end
+
+-- "Heavy Turret - Rank I" -> "Heavy Turret" (drop the rank at the end of the name)
+local function DEP_DisplayName(name)
+	if name == nil then return nil end
+	return (string.gsub(name, "%s*%-%s*[Rr]ank%s+[%w]+$", ""))
+end
+
+local function DEP_FormatTime(seconds, plus)
+	seconds = math.max(0, math.floor(seconds + 0.5))
+	local m = math.floor(seconds / 60)
+	local s = seconds % 60
+	local text = string.format("%02d:%02d", m, s)
+	if plus then
+		text = "+" .. text
+	end
+	return text
+end
+
+-- ---------------------------------------------------------------- tracking
+
+local function DEP_Queue(entityId, created, ability)
+	local key = tostring(entityId)
+	if DEPLOYABLES.List[key] == nil then
+		local p = DEPLOYABLES.Pending[key] or { id = entityId }
+		p.created = p.created or created
+		p.ability = p.ability or ability
+		DEPLOYABLES.Pending[key] = p
+	end
+end
+
+-- Looks at one entity and queues it if it is one of our deployables
+local function DEP_Check(entityId, created)
+	if entityId == nil or Game.GetTargetInfo == nil then return nil end
+	local info = Game.GetTargetInfo(entityId)
+	if info == nil then return nil end
+	if not (info.type == "deployable" or info.type == "turret" or info.deployableTypeId ~= nil
+		or DEP_ABILITIES[tostring(info.sourceAbilityId)] ~= nil) then
+		return nil
+	end
+	local key = tostring(entityId)
+	DEPLOYABLES.SeenIds[key] = entityId
+	if DEPLOYABLES.Seen[key] == nil then
+		DEPLOYABLES.Seen[key] = created or false
+	end
+	if info.ownerId ~= nil and DEP_SameId(info.ownerId, DEPLOYABLES.PlayerId) then
+		DEP_Queue(entityId, DEPLOYABLES.Seen[key] or nil)
+	end
+	return info
+end
+
+local function DEP_ReadRoster()
+	if Player.GetActiveDeployables ~= nil then
+		for _, id in pairs(Player.GetActiveDeployables() or {}) do
+			DEP_Queue(id)
+		end
+	end
+	if Game.GetAvailableTargets ~= nil then
+		for _, id in ipairs(Game.GetAvailableTargets() or {}) do
+			DEP_Check(id)
+		end
+	end
+end
+
+-- Restock Station: ARES-35 can confirm the cast without giving an entity.
+-- Show an estimated row until the real entity shows up.
+local function DEP_StartStation(now)
+	for _, row in pairs(DEPLOYABLES.List) do
+		if row.restock and row.created ~= nil and math.abs(now - row.created) < 500 then
+			return
+		end
+	end
+	local key = "station:" .. tostring(now)
+	DEPLOYABLES.List[key] = { key = key, id = nil, name = "Restock Station", created = now, estimated = true, restock = true, health = 1 }
+end
+
+local function DEP_AdoptStation(info, entry)
+	if not (DEP_IsRestock(info.name) or DEP_IsRestock(info.deployableType) or tostring(entry.ability) == "34744") then
+		return
+	end
+	local now = DEP_Now()
+	for key, row in pairs(DEPLOYABLES.List) do
+		if row.estimated and now - row.created <= DEP_CAST_WINDOW + 1000 then
+			entry.created = row.created
+			entry.ability = "34744"
+			DEPLOYABLES.List[key] = nil
+			return
+		end
+	end
+end
+
+local function DEP_MatchesCast(cast, info)
+	local source = tonumber(info.sourceAbilityId)
+	if source ~= nil and source > 0 then
+		return tostring(source) == cast.ability
+	end
+	if cast.typeId ~= nil and tostring(info.deployableTypeId) == cast.typeId then return true end
+	if cast.name ~= nil and (info.name == cast.name or info.deployableType == cast.name) then return true end
+	if cast.multi then
+		return tostring(info.deployableTypeId) == "606" or DEP_Contains(info.name, "multi turret") or DEP_Contains(info.deployableType, "multi turret")
+	end
+	if cast.ability == "35542" then
+		return tonumber(info.deployableTypeId) == 947 or DEP_Contains(info.name, "heavy turret")
+	end
+	if cast.ability == "34744" then
+		return DEP_IsRestock(info.name) or DEP_IsRestock(info.deployableType)
+	end
+	return false
+end
+
+-- Match deployables that have no owner info to our recent ability uses
+local function DEP_MatchCasts()
+	if #DEPLOYABLES.Casts == 0 then return end
+	local now = DEP_Now()
+	local ids = {}
+	if Game.GetAvailableTargets ~= nil then
+		for _, id in pairs(Game.GetAvailableTargets() or {}) do ids[tostring(id)] = id end
+	end
+	for key, created in pairs(DEPLOYABLES.Seen) do
+		if created and now - created <= DEP_CAST_WINDOW and ids[key] == nil then
+			ids[key] = DEPLOYABLES.SeenIds[key]
+		end
+	end
+	local targets = {}
+	for _, id in pairs(ids) do
+		local info = DEP_Check(id)
+		local key = tostring(id)
+		local created = DEPLOYABLES.Seen[key]
+		if info ~= nil and created and not info.hostile and (info.ownerId == nil or tostring(info.ownerId) == "0") then
+			table.insert(targets, { id = id, info = info, created = created })
+		end
+	end
+	local waiting = {}
+	for _, cast in ipairs(DEPLOYABLES.Casts) do
+		if now - cast.time <= DEP_CAST_WINDOW then
+			local best = nil
+			for _, t in ipairs(targets) do
+				local key = tostring(t.id)
+				if t.created - cast.time >= -500 and DEPLOYABLES.Pending[key] == nil and DEPLOYABLES.List[key] == nil
+					and DEP_MatchesCast(cast, t.info) then
+					best = t
+					if not cast.multi then break end
+				end
+			end
+			if best ~= nil then
+				DEP_Queue(best.id, cast.time, cast.ability)
+				best.used = true
+			else
+				table.insert(waiting, cast)
+			end
+		end
+	end
+	DEPLOYABLES.Casts = waiting
+end
+
+-- Update one tracked deployable. Returns false if it is gone.
+local function DEP_UpdateRow(row)
+	local now = DEP_Now()
+	if row.estimated then
+		local duration = DEP_FallbackDuration(row.name) or 45
+		row.duration = duration
+		row.remaining = math.max(0, duration - (now - row.created) / 1000)
+		return row.remaining > 0
+	end
+	local info = Game.GetTargetInfo(row.id)
+	local status = Game.GetTargetStatus and Game.GetTargetStatus(row.id) or nil
+	if (status ~= nil and status.state == "dead") or (info == nil and Game.IsTargetAvailable ~= nil and not Game.IsTargetAvailable(row.id)) then
+		return false
+	end
+	if info ~= nil then
+		if info.name ~= nil and info.name ~= "" then row.name = info.name end
+		row.typeName = info.deployableType or row.typeName
+		if tonumber(info.sourceAbilityId) ~= nil and tonumber(info.sourceAbilityId) > 0 then
+			row.ability = tostring(info.sourceAbilityId)
+		end
+	end
+	row.restock = row.restock or DEP_IsRestock(row.name) or DEP_IsRestock(row.typeName)
+	local vitals = Game.GetTargetVitals and Game.GetTargetVitals(row.id) or nil
+	local pct = vitals ~= nil and tonumber(vitals.health_pct) or nil
+	if pct == nil and vitals ~= nil and tonumber(vitals.Health) ~= nil and tonumber(vitals.MaxHealth) ~= nil and tonumber(vitals.MaxHealth) > 0 then
+		pct = tonumber(vitals.Health) / tonumber(vitals.MaxHealth)
+	end
+	if pct ~= nil then row.health = math.max(0, math.min(1, pct)) end
+	if row.created == nil then row.created = row.firstSeen end
+	row.elapsed = math.max(0, (now - (row.created or row.firstSeen)) / 1000)
+
+	local duration = DEP_FallbackDuration(row.name, row.typeName)
+	local remaining = nil
+	local liveTotal = status ~= nil and tonumber(status.state_dur_total) or nil
+	local liveRemaining = status ~= nil and tonumber(status.state_dur_remaining) or nil
+	if liveTotal ~= nil and liveTotal > 0 and liveRemaining ~= nil and liveRemaining >= 0 then
+		row.liveDuration = liveTotal
+		row.liveExpiry = now + liveRemaining * 1000
+	end
+	if row.liveExpiry ~= nil and (row.restock or duration == nil or row.created == nil or DEP_Contains(row.name, "turret")) then
+		duration = row.liveDuration
+		remaining = (row.liveExpiry - now) / 1000
+	elseif duration ~= nil and row.created ~= nil then
+		remaining = duration - (now - row.created) / 1000
+	end
+	row.duration = duration
+	row.remaining = remaining ~= nil and math.max(0, remaining) or nil
+	return true
+end
+
+-- ---------------------------------------------------------------- drawing
+
+-- Top of row number index (1 = first). Grow Down: from the top. Grow Up: stacked upward from the bottom.
+local function DEP_RowTop(index, count)
+	if DEPLOYABLES.GrowUp then
+		return (DEP_MAX_ROWS - (count - index + 1)) * DEP_ROW_HEIGHT + 2
+	end
+	return (index - 1) * DEP_ROW_HEIGHT + 2
+end
+
+local DEP_WIDGETS = { "DepName", "DepTimer", "DepHpTrack", "DepHpBar", "DepTimeTrack", "DepTimeBar" }
+
+local function DEP_HideRow(i)
+	for _, w in ipairs(DEP_WIDGETS) do
+		Component.GetWidget(w .. i):Show(false)
+	end
+end
+
+local function DEP_SetRow(i, top, name, timer, health, timeRatio)
+	local w = DEPLOYABLES.Width
+	local barW = w - 16
+	local nameW = Component.GetWidget("DepName" .. i)
+	-- name ends 12 px before the timer starts (timer box is 66 px, 8 px from the right edge)
+	nameW:SetDims("left:8; width:" .. (w - 16 - 66 - 12) .. "; top:" .. (top + 3) .. "; height:22")
+	nameW:SetText(name or "")
+	nameW:Show(true)
+	local timerW = Component.GetWidget("DepTimer" .. i)
+	timerW:SetDims("left:" .. (w - 8 - 66) .. "; width:66; top:" .. (top + 3) .. "; height:22")
+	timerW:SetText(timer or "")
+	timerW:Show(DEPLOYABLES.ShowTimer)
+
+	local hpTrack = Component.GetWidget("DepHpTrack" .. i)
+	local hpBar = Component.GetWidget("DepHpBar" .. i)
+	hpTrack:SetDims("left:8; width:" .. barW .. "; top:" .. (top + 28) .. "; height:6")
+	hpTrack:Show(DEPLOYABLES.ShowHealth)
+	if DEPLOYABLES.ShowHealth and health ~= nil then
+		hpBar:SetDims("left:8; width:" .. math.floor(barW * health + 0.5) .. "; top:" .. (top + 28) .. "; height:6")
+		hpBar:SetParam("tint", HealthBarColor(health):toRGB())
+		hpBar:Show(true)
+	else
+		hpBar:Show(false)
+	end
+
+	local tTrack = Component.GetWidget("DepTimeTrack" .. i)
+	local tBar = Component.GetWidget("DepTimeBar" .. i)
+	local showTime = DEPLOYABLES.ShowTimerBar and timeRatio ~= nil
+	tTrack:SetDims("left:8; width:" .. barW .. "; top:" .. (top + 36) .. "; height:2")
+	tTrack:Show(showTime)
+	if showTime then
+		tBar:SetDims("left:8; width:" .. math.floor(barW * timeRatio + 0.5) .. "; top:" .. (top + 36) .. "; height:2")
+	end
+	tBar:Show(showTime)
+end
+
+local DEP_PREVIEW = {
+	{ name = "Heavy Turret - Rank I", timer = "09:42", health = 1.0, time = 0.97 },
+	{ name = "Multi Turret", timer = "02:51", health = 0.8, time = 0.95 },
+	{ name = "Multi Turret", timer = "02:51", health = 0.55, time = 0.95 },
+	{ name = "Multi Turret", timer = "02:52", health = 1.0, time = 0.96 },
+	{ name = "Restock Station", timer = "00:36", health = 1.0, time = 0.8 },
+}
+
+function IB_Deployables_Draw()
+	local frame = Component.GetFrame("DeployablesInfo")
+	if frame == nil then return end
+	local show = DEPLOYABLES.Enabled and DEPLOYABLES.HudShown and DEPLOYABLES.ShowList ~= false
+	if UI.General ~= nil and UI.General.Enabled == false then show = false end
+	if not show and not (DEPLOYABLES.Preview and DEPLOYABLES.ShowList ~= false) then
+		frame:Show(false)
+		return
+	end
+	local back = Component.GetWidget("DepBack")
+	local count = 0
+	if DEPLOYABLES.Preview then
+		count = math.min(#DEP_PREVIEW, DEPLOYABLES.MaxRows)
+		for i = 1, count do
+			local p = DEP_PREVIEW[i]
+			DEP_SetRow(i, DEP_RowTop(i, count), DEP_DisplayName(p.name), p.timer, p.health, p.time)
+		end
+	else
+		local rows = {}
+		for _, row in pairs(DEPLOYABLES.List) do
+			table.insert(rows, row)
+		end
+		table.sort(rows, function(a, b) return (a.created or a.firstSeen or 0) < (b.created or b.firstSeen or 0) end)
+		count = math.min(#rows, DEPLOYABLES.MaxRows)
+		for i = 1, count do
+			local row = rows[i]
+			local timer, ratio
+			if row.remaining ~= nil and row.duration ~= nil and row.duration > 0 then
+				timer = DEP_FormatTime(row.remaining, false)
+				ratio = math.max(0, math.min(1, row.remaining / row.duration))
+			else
+				timer = DEP_FormatTime(row.elapsed or 0, true)
+			end
+			local name = DEP_DisplayName(row.name) or "Deployable"
+			if row.estimated then name = "~" .. name end
+			DEP_SetRow(i, DEP_RowTop(i, count), name, timer, row.health or 1, ratio)
+		end
+	end
+	for i = count + 1, DEP_MAX_ROWS do
+		DEP_HideRow(i)
+	end
+	local rowsShown = math.max(count, DEPLOYABLES.Preview and 1 or 0)
+	local backTop = 0
+	if DEPLOYABLES.GrowUp then
+		backTop = (DEP_MAX_ROWS - rowsShown) * DEP_ROW_HEIGHT
+	end
+	back:SetDims("left:0; width:" .. DEPLOYABLES.Width .. "; top:" .. backTop .. "; height:" .. (rowsShown * DEP_ROW_HEIGHT + 4))
+	back:Show(rowsShown > 0)
+	frame:Show(count > 0 or DEPLOYABLES.Preview)
+end
+
+-- ---------------------------------------------------------------- update loop
+
+local function DEP_Tick()
+	if DEPLOYABLES.Timer ~= nil then
+		DEPLOYABLES.Timer:Schedule(0.25)
+	end
+	if not DEPLOYABLES.Ready or not DEPLOYABLES.Enabled then
+		if DEP_SendPlateTimers ~= nil then
+			DEP_SendPlateTimers()   -- tell the nameplates about deployables that went away
+		end
+		return
+	end
+	DEP_MatchCasts()
+	for key, entry in pairs(DEPLOYABLES.Pending) do
+		local info = Game.GetTargetInfo(entry.id)
+		if info ~= nil and ((info.name ~= nil and info.name ~= "") or info.deployableType ~= nil) then
+			DEP_AdoptStation(info, entry)
+			DEPLOYABLES.List[key] = {
+				key = key, id = entry.id, name = info.name or info.deployableType,
+				typeName = info.deployableType, created = entry.created, firstSeen = DEP_Now(),
+				ability = entry.ability, health = 1,
+			}
+			DEPLOYABLES.Pending[key] = nil
+		elseif DEP_Now() - (entry.firstSeen or DEP_Now()) > 10000 then
+			DEPLOYABLES.Pending[key] = nil
+		end
+		if DEPLOYABLES.Pending[key] ~= nil and entry.firstSeen == nil then
+			entry.firstSeen = DEP_Now()
+		end
+	end
+	for key, row in pairs(DEPLOYABLES.List) do
+		if not DEP_UpdateRow(row) then
+			DEPLOYABLES.List[key] = nil
+		end
+	end
+	DEP_SendPlateTimers()
+	IB_Deployables_Draw()
+end
+
+-- ---------------------------------------------------------------- nameplate timer circles
+-- InfobucketPlates draws a small timer circle on our own deployables' nameplates.
+-- We tell it once when a deployable appears or its timing changes, and once when it goes away:
+--   DEP_TIMER|<entityId>|<created ms>|<duration s>   (duration 0 = unknown, counts up)
+--   DEP_CLEAR|<entityId>
+-- InfobucketPlates counts the seconds itself, so nothing is sent every second.
+
+function DEP_SendPlateTimer(key, row)
+	local created = row.created or row.firstSeen or 0
+	local duration = row.duration or 0
+	-- live timers: send the moment it ends, so the circle matches the panel even if the clock differs
+	if row.liveExpiry ~= nil and row.duration ~= nil and duration > 0 then
+		created = row.liveExpiry - duration * 1000
+	end
+	created = math.floor(created)
+	duration = math.floor(duration * 10 + 0.5) / 10
+	local sig = tostring(created) .. "|" .. tostring(duration)
+	if DEPLOYABLES.SentTimers[key] ~= sig then
+		DEPLOYABLES.SentTimers[key] = sig
+		Component.PostMessage("infobucketplates:_Liaison", "DEP_TIMER", key .. "|" .. sig)
+	end
+end
+
+function DEP_SendPlateTimers()
+	for key, row in pairs(DEPLOYABLES.List) do
+		if row.id ~= nil then
+			DEP_SendPlateTimer(key, row)
+		end
+	end
+	for key in pairs(DEPLOYABLES.SentTimers) do
+		local row = DEPLOYABLES.List[key]
+		if row == nil or row.id == nil then
+			DEPLOYABLES.SentTimers[key] = nil
+			Component.PostMessage("infobucketplates:_Liaison", "DEP_CLEAR", key)
+		end
+	end
+end
+
+function DEP_SendAllPlateTimers()
+	DEPLOYABLES.SentTimers = {}
+	DEP_SendPlateTimers()
+end
+
+local function DEP_StartTimer()
+	if DEPLOYABLES.Timer == nil then
+		DEPLOYABLES.Timer = Callback2.Create()
+		DEPLOYABLES.Timer:Bind(DEP_Tick)
+	end
+	DEPLOYABLES.Timer:Cancel()
+	DEPLOYABLES.Timer:Schedule(0.25)
+end
+
+local function DEP_Clear()
+	DEPLOYABLES.List = {}
+	DEPLOYABLES.Pending = {}
+	DEPLOYABLES.Casts = {}
+	DEPLOYABLES.Seen = {}
+	DEPLOYABLES.SeenIds = {}
+end
+
+-- ---------------------------------------------------------------- events (called from InfoBucket handlers)
+
+function IB_Deployables_OnLoad()
+	InterfaceOptions.AddMovableFrame({ frame = Component.GetFrame("DeployablesInfo"), label = "Deployables", scalable = true })
+	local f = Component.GetFrame("DeployablesInfo")
+	if f ~= nil then f:Show(false) end
+	DEP_StartTimer()
+end
+
+function IB_Deployables_OnPlayerReady()
+	if Player.IsReady ~= nil and not Player.IsReady() then return end
+	DEPLOYABLES.Ready = true
+	DEPLOYABLES.PlayerId = Player.GetTargetId()
+	DEP_ReadRoster()
+	DEP_StartTimer()
+end
+
+function IB_Deployables_OnRoster(args)
+	if args == nil or args.entityId == nil then return end
+	local key = tostring(args.entityId)
+	if args.tracking then
+		if DEPLOYABLES.Ready then
+			DEP_Queue(args.entityId, DEP_Now())
+		end
+	else
+		DEPLOYABLES.Pending[key] = nil
+		DEPLOYABLES.List[key] = nil
+	end
+end
+
+function IB_Deployables_OnAvailable(args)
+	if DEPLOYABLES.Ready and args ~= nil and args.entityId ~= nil
+		and (args.type == "deployable" or args.type == "turret" or args.type == nil) then
+		local key = tostring(args.entityId)
+		DEPLOYABLES.SeenIds[key] = args.entityId
+		if DEPLOYABLES.Seen[key] == nil then
+			DEPLOYABLES.Seen[key] = DEP_Now()
+		end
+		DEP_Check(args.entityId, DEPLOYABLES.Seen[key] or nil)
+	end
+end
+
+function IB_Deployables_OnLost(args)
+	if args ~= nil and args.entityId ~= nil then
+		local key = tostring(args.entityId)
+		DEPLOYABLES.Seen[key] = nil
+		DEPLOYABLES.SeenIds[key] = nil
+	end
+end
+
+function IB_Deployables_OnAbilityUsed(args)
+	if not DEPLOYABLES.Ready or args == nil or args.id == nil or not DEPLOYABLES.Enabled then return end
+	local ability = tostring(args.id)
+	local now = DEP_Now()
+	if ability == "34744" then
+		DEP_StartStation(now)
+	end
+	local expected = DEP_ABILITIES[ability]
+	local name = nil
+	if Player.GetAbilityInfo ~= nil then
+		local info = Player.GetAbilityInfo(args.id)
+		name = info ~= nil and info.name or nil
+	end
+	local multi = (expected ~= nil and expected.multi) or DEP_Contains(name, "multi turret") or DEP_Contains(name, "multi deploy turret")
+	if expected == nil and (name == nil or name == "") then return end
+	if expected == nil and not (DEP_Contains(name, "turret") or DEP_Contains(name, "station") or DEP_Contains(name, "deploy") or DEP_Contains(name, "shield") or DEP_Contains(name, "wall")) then
+		return
+	end
+	table.insert(DEPLOYABLES.Casts, {
+		time = now, ability = ability, typeId = expected ~= nil and expected.typeId or nil,
+		name = (expected ~= nil and expected.name) or name, multi = multi,
+	})
+end
+
+function IB_Deployables_OnZoneChange()
+	DEP_Clear()
+	if Player.IsReady ~= nil and Player.IsReady() then
+		DEPLOYABLES.PlayerId = Player.GetTargetId()
+		DEPLOYABLES.Ready = true
+		DEP_ReadRoster()
+	end
+end
+
+function IB_Deployables_OnHudShow(args)
+	if type(args) == "table" and args.show ~= nil then
+		DEPLOYABLES.HudShown = args.show ~= false
+		IB_Deployables_Draw()
+	end
+end
+
+function IB_Deployables_SetPreview(on)
+	DEPLOYABLES.Preview = on and true or false
+	IB_Deployables_Draw()
+end
+
+-- ---------------------------------------------------------------- options
+
+InterfaceOptions.StartGroup({id = "DEP_Enabled", label = "Enable Deployables", checkbox = true, default = true, subtab = {"Deployables"}})
+InterfaceOptions.AddCheckBox({id = "DEP_ShowList", label = "Show Deployables List", default = true, subtab = {"Deployables"}, tooltip = "Shows the Deployables list on the HUD. When off, the list is hidden, but the timer and health circles above your deployables keep working."})
+InterfaceOptions.AddCheckBox({id = "DEP_ShowHealth", label = "Show Health Bar", default = true, subtab = {"Deployables"}})
+InterfaceOptions.AddCheckBox({id = "DEP_ShowTimer", label = "Show Timer", default = true, subtab = {"Deployables"}})
+InterfaceOptions.AddCheckBox({id = "DEP_ShowTimerBar", label = "Show Timer Bar", default = true, subtab = {"Deployables"}})
+InterfaceOptions.AddCheckBox({id = "DEP_Circles", label = "Show Nameplate Timer Circles", default = true, subtab = {"Deployables"}, tooltip = "Show a small circle with the time left above your deployables' nameplates in the world."})
+InterfaceOptions.AddChoiceMenu({id = "DEP_CircleStyle", label = "Timer Circle Style", default = "both", subtab = {"Deployables"}, tooltip = "Both: the outer ring drains during the first half of the time, then the inner ring drains during the second half. Draining Ring: only the ring that empties as time runs out. Solid Ring: only the full ring, which changes colour."})
+InterfaceOptions.AddChoiceEntry({menuId = "DEP_CircleStyle", val = "both", label = "Both", subtab = {"Deployables"}})
+InterfaceOptions.AddChoiceEntry({menuId = "DEP_CircleStyle", val = "drain", label = "Draining Ring", subtab = {"Deployables"}})
+InterfaceOptions.AddChoiceEntry({menuId = "DEP_CircleStyle", val = "solid", label = "Solid Ring", subtab = {"Deployables"}})
+InterfaceOptions.AddCheckBox({id = "DEP_HideNames", label = "Hide Deployable Names", default = true, subtab = {"Deployables"}, tooltip = "Hide the normal nameplate (name and health bar) of deployables that show a 3D timer circle or Restock + in the world, so the name does not overlap it."})
+InterfaceOptions.AddChoiceMenu({id = "DEP_GrowDirection", label = "Grow Direction", default = "down", subtab = {"Deployables"}})
+InterfaceOptions.AddChoiceEntry({menuId = "DEP_GrowDirection", val = "down", label = "Down", subtab = {"Deployables"}})
+InterfaceOptions.AddChoiceEntry({menuId = "DEP_GrowDirection", val = "up", label = "Up", subtab = {"Deployables"}})
+InterfaceOptions.AddSlider({id = "DEP_Width", label = "Width", default = 260, min = 180, max = 360, inc = 10, subtab = {"Deployables"}})
+InterfaceOptions.AddSlider({id = "DEP_MaxRows", label = "Max Rows", default = 8, min = 3, max = 12, inc = 1, subtab = {"Deployables"}})
+InterfaceOptions.AddCheckBox({id = "DEP_ResetPos", label = "Reset position and scale", default = false, subtab = {"Deployables"}, tooltip = "Tick this box to put this frame back where it started, at 100% size. Click it again to untick it; every click resets."})
+InterfaceOptions.StopGroup({subtab = {"Deployables"}})
+
+local function DEP_Bool(v, default)
+	if v == true or v == "true" then return true end
+	if v == false or v == "false" then return false end
+	return default
+end
+
+-- Hide the Deployables box in the HUD Editor while the list is hidden.
+function DEP_UpdateListEditorBox()
+	if InterfaceOptions.DisableFrameMobility == nil then return end
+	local frame = Component.GetFrame("DeployablesInfo")
+	if frame == nil then return end
+	InterfaceOptions.DisableFrameMobility(frame, DEPLOYABLES.Enabled == false or DEPLOYABLES.ShowList == false)
+end
+
+function IB_Deployables_HandleOption(id, val)
+	if id == "DEP_Enabled" then
+		DEPLOYABLES.Enabled = DEP_Bool(val, true)
+		DEP_UpdateListEditorBox()
+	elseif id == "DEP_ShowList" then
+		DEPLOYABLES.ShowList = DEP_Bool(val, true)
+		DEP_UpdateListEditorBox()
+	elseif id == "DEP_ShowHealth" then
+		DEPLOYABLES.ShowHealth = DEP_Bool(val, true)
+	elseif id == "DEP_ShowTimer" then
+		DEPLOYABLES.ShowTimer = DEP_Bool(val, true)
+	elseif id == "DEP_ShowTimerBar" then
+		DEPLOYABLES.ShowTimerBar = DEP_Bool(val, true)
+	elseif id == "DEP_Circles" then
+		DEPLOYABLES.Circles = DEP_Bool(val, true)
+		Component.PostMessage("infobucketplates:_Liaison", "NP_OPT", "DEP_CIRCLES|b|" .. tostring(DEPLOYABLES.Circles))
+	elseif id == "DEP_CircleStyle" then
+		if val ~= "drain" and val ~= "solid" then val = "both" end
+		DEPLOYABLES.CircleStyle = val
+		Component.PostMessage("infobucketplates:_Liaison", "NP_OPT", "DEP_CIRCLE_STYLE|s|" .. val)
+	elseif id == "DEP_HideNames" then
+		DEPLOYABLES.HideNames = DEP_Bool(val, true)
+		Component.PostMessage("infobucketplates:_Liaison", "NP_OPT", "DEP_HIDE_NAMES|b|" .. tostring(DEPLOYABLES.HideNames))
+	elseif id == "DEP_GrowDirection" then
+		DEPLOYABLES.GrowUp = (val == "up")
+	elseif id == "DEP_Width" then
+		DEPLOYABLES.Width = math.max(180, math.min(360, tonumber(val) or 260))
+	elseif id == "DEP_MaxRows" then
+		DEPLOYABLES.MaxRows = math.max(3, math.min(12, math.floor(tonumber(val) or 8)))
+	elseif id == "DEP_ResetPos" then
+		-- ignore the saved value the options send when they load
+		if IB_OptionsLoaded ~= nil and IB_OptionsLoaded() and IB_ResetOneFrame ~= nil then
+			IB_ResetOneFrame("DeployablesInfo")
+		end
+	else
+		return false
+	end
+	IB_Deployables_Draw()
+	return true
+end
+
+-- ---------------------------------------------------------------- hook into InfoBucket's existing handlers
+
+local DEP_OldLoad = OnComponentLoad
+OnComponentLoad = function(...)
+	DEP_OldLoad(...)
+	IB_Deployables_OnLoad()
+end
+
+local DEP_OldReady = OnPlayerReady
+OnPlayerReady = function(args)
+	DEP_OldReady(args)
+	IB_Deployables_OnPlayerReady()
+end
+
+local DEP_OldAvailable = OnThumperAvailable
+OnThumperAvailable = function(args)
+	DEP_OldAvailable(args)
+	IB_Deployables_OnAvailable(args)
+end
+
+local DEP_OldLost = OnThumperLost
+OnThumperLost = function(args)
+	DEP_OldLost(args)
+	IB_Deployables_OnLost(args)
+end
+
+local DEP_OldAbility = ActionBarOnAbilityUsed
+ActionBarOnAbilityUsed = function(args)
+	DEP_OldAbility(args)
+	IB_Deployables_OnAbilityUsed(args)
+end
+
+local DEP_OldEnterZone = OnSquadsEnterZone
+OnSquadsEnterZone = function(args)
+	DEP_OldEnterZone(args)
+	IB_Deployables_OnZoneChange()
+end
+
+local DEP_OldExitZone = ActionBarOnExitZone
+ActionBarOnExitZone = function(...)
+	DEP_OldExitZone(...)
+	DEP_Clear()
+end
+
+local DEP_OldHud = MyHudShow
+MyHudShow = function(args)
+	DEP_OldHud(args)
+	IB_Deployables_OnHudShow(args)
+end
+
+local DEP_OldDisplay = OnMessageOption.__DISPLAY
+OnMessageOption.__DISPLAY = function(message)
+	if DEP_OldDisplay ~= nil then
+		DEP_OldDisplay(message)
+	end
+	IB_Deployables_SetPreview(message == true)
+end
+

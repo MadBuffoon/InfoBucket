@@ -58,6 +58,8 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 		<!-- Skill slots (from InfoActionBar) -->
 		<Event name="ON_EXIT_ZONE" bind="ActionBarOnExitZone"/>
 		<Event name="ON_ABILITIES_CHANGED" bind="ActionBarOnAbilitiesChanged"/>
+		<!-- Deployables: your deployable list changed (added or removed) -->
+		<Event name="ON_DEPLOYABLE_ROSTER_UPDATE" bind="IB_Deployables_OnRoster"/>
 		<Event name="ON_ABILITY_USED" bind="ActionBarOnAbilityUsed"/>
 		<Event name="ON_ABILITY_READY" bind="ActionBarOnAbilityEvent"/>
 		<Event name="ON_ABILITY_FAILED" bind="ActionBarOnAbilityEvent"/>
@@ -354,7 +356,8 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 
 	<Frames>
 		<!-- Your health: current on top (white), max below (blue) -->
-		<HUDFrame name="HealthInfo" dimensions="center-x:44%; width:124; center-y:50%; height:60">
+		<!-- default: bottom row, just left of Skill Slot 1 (slot circle centre is 65 px above the bottom) -->
+		<HUDFrame name="HealthInfo" dimensions="center-x:50%-272; width:124; bottom:100%-35; height:60">
 			<Children>
 				<StillArt id="Black1" dimensions="dock:fill;" style="texture:SoftPanel; region:panel; visible:true"/>
 				<Text id="HPLabelFrame" dimensions="left:4%; width:92%; top:4%; height:52%" style="font:Bold_19; halign:center; valign:center; clip:true; wrap:false; drop-shadow:true;"/>
@@ -363,7 +366,8 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 			<OnMessage bind="OnMessage"/>
 		</HUDFrame>
 		<!-- Ammo: clip on top (white), reserve below (blue), thin bars on the left (clip) and right (reserve) -->
-		<HUDFrame name="AmmoInfo" dimensions="center-x:55%; width:108; center-y:50%; height:62">
+		<!-- default: bottom row, just right of Skill Slot 5 -->
+		<HUDFrame name="AmmoInfo" dimensions="center-x:50%+264; width:108; bottom:100%-34; height:62">
 			<Children>
 				<StillArt id="Black2" dimensions="dock:fill;" style="texture:SoftPanel; region:panel; visible:true"/>
 				<!-- dark tracks behind the two thin bars -->
@@ -501,6 +505,97 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 			<OnMessage bind="OnMessage"/>
 		</HUDFrame>
 
+		<!-- Deployables: your own deployables. Each one: name (left) + timer (right), health bar, thin remaining-time bar. Same look as Target, Thumper and Squad. -->
+		<!-- The frame is placed by its TOP edge (top:58%) so rows grow downward and the top stays put. -->
+		<HUDFrame name="DeployablesInfo" dimensions="left:22%; width:360; top:58%; height:508">
+			<Children>
+				<StillArt id="DepBack" dimensions="left:0; width:260; top:0; height:200" style="texture:SoftPanel; region:panel; visible:false"/>
+				<!-- deployable 1 -->
+				<Text id="DepName1" dimensions="left:8; width:166; top:3; height:22" style="font:Bold_13; halign:left; valign:center; clip:true; wrap:false; drop-shadow:true; visible:false;"/>
+				<Text id="DepTimer1" dimensions="left:186; width:66; top:3; height:22" style="font:Bold_13; halign:right; valign:center; clip:true; wrap:false; drop-shadow:true; color:#FFFFFF; visible:false;"/>
+				<StillArt id="DepHpTrack1" dimensions="left:8; width:224; top:28; height:6;" style="texture:Plate; region:bar; tint:#000000; alpha:0.6; visible:false;"/>
+				<StillArt id="DepHpBar1" dimensions="left:8; width:0; top:28; height:6;" style="texture:Plate; region:bar; tint:#5AE332; visible:false;"/>
+				<StillArt id="DepTimeTrack1" dimensions="left:8; width:224; top:36; height:2;" style="texture:Plate; region:bar; tint:#000000; alpha:0.6; visible:false;"/>
+				<StillArt id="DepTimeBar1" dimensions="left:8; width:0; top:36; height:2;" style="texture:Plate; region:bar; tint:#B8B8B8; visible:false;"/>
+				<!-- deployable 2 -->
+				<Text id="DepName2" dimensions="left:8; width:166; top:3; height:22" style="font:Bold_13; halign:left; valign:center; clip:true; wrap:false; drop-shadow:true; visible:false;"/>
+				<Text id="DepTimer2" dimensions="left:186; width:66; top:3; height:22" style="font:Bold_13; halign:right; valign:center; clip:true; wrap:false; drop-shadow:true; color:#FFFFFF; visible:false;"/>
+				<StillArt id="DepHpTrack2" dimensions="left:8; width:224; top:28; height:6;" style="texture:Plate; region:bar; tint:#000000; alpha:0.6; visible:false;"/>
+				<StillArt id="DepHpBar2" dimensions="left:8; width:0; top:28; height:6;" style="texture:Plate; region:bar; tint:#5AE332; visible:false;"/>
+				<StillArt id="DepTimeTrack2" dimensions="left:8; width:224; top:36; height:2;" style="texture:Plate; region:bar; tint:#000000; alpha:0.6; visible:false;"/>
+				<StillArt id="DepTimeBar2" dimensions="left:8; width:0; top:36; height:2;" style="texture:Plate; region:bar; tint:#B8B8B8; visible:false;"/>
+				<!-- deployable 3 -->
+				<Text id="DepName3" dimensions="left:8; width:166; top:3; height:22" style="font:Bold_13; halign:left; valign:center; clip:true; wrap:false; drop-shadow:true; visible:false;"/>
+				<Text id="DepTimer3" dimensions="left:186; width:66; top:3; height:22" style="font:Bold_13; halign:right; valign:center; clip:true; wrap:false; drop-shadow:true; color:#FFFFFF; visible:false;"/>
+				<StillArt id="DepHpTrack3" dimensions="left:8; width:224; top:28; height:6;" style="texture:Plate; region:bar; tint:#000000; alpha:0.6; visible:false;"/>
+				<StillArt id="DepHpBar3" dimensions="left:8; width:0; top:28; height:6;" style="texture:Plate; region:bar; tint:#5AE332; visible:false;"/>
+				<StillArt id="DepTimeTrack3" dimensions="left:8; width:224; top:36; height:2;" style="texture:Plate; region:bar; tint:#000000; alpha:0.6; visible:false;"/>
+				<StillArt id="DepTimeBar3" dimensions="left:8; width:0; top:36; height:2;" style="texture:Plate; region:bar; tint:#B8B8B8; visible:false;"/>
+				<!-- deployable 4 -->
+				<Text id="DepName4" dimensions="left:8; width:166; top:3; height:22" style="font:Bold_13; halign:left; valign:center; clip:true; wrap:false; drop-shadow:true; visible:false;"/>
+				<Text id="DepTimer4" dimensions="left:186; width:66; top:3; height:22" style="font:Bold_13; halign:right; valign:center; clip:true; wrap:false; drop-shadow:true; color:#FFFFFF; visible:false;"/>
+				<StillArt id="DepHpTrack4" dimensions="left:8; width:224; top:28; height:6;" style="texture:Plate; region:bar; tint:#000000; alpha:0.6; visible:false;"/>
+				<StillArt id="DepHpBar4" dimensions="left:8; width:0; top:28; height:6;" style="texture:Plate; region:bar; tint:#5AE332; visible:false;"/>
+				<StillArt id="DepTimeTrack4" dimensions="left:8; width:224; top:36; height:2;" style="texture:Plate; region:bar; tint:#000000; alpha:0.6; visible:false;"/>
+				<StillArt id="DepTimeBar4" dimensions="left:8; width:0; top:36; height:2;" style="texture:Plate; region:bar; tint:#B8B8B8; visible:false;"/>
+				<!-- deployable 5 -->
+				<Text id="DepName5" dimensions="left:8; width:166; top:3; height:22" style="font:Bold_13; halign:left; valign:center; clip:true; wrap:false; drop-shadow:true; visible:false;"/>
+				<Text id="DepTimer5" dimensions="left:186; width:66; top:3; height:22" style="font:Bold_13; halign:right; valign:center; clip:true; wrap:false; drop-shadow:true; color:#FFFFFF; visible:false;"/>
+				<StillArt id="DepHpTrack5" dimensions="left:8; width:224; top:28; height:6;" style="texture:Plate; region:bar; tint:#000000; alpha:0.6; visible:false;"/>
+				<StillArt id="DepHpBar5" dimensions="left:8; width:0; top:28; height:6;" style="texture:Plate; region:bar; tint:#5AE332; visible:false;"/>
+				<StillArt id="DepTimeTrack5" dimensions="left:8; width:224; top:36; height:2;" style="texture:Plate; region:bar; tint:#000000; alpha:0.6; visible:false;"/>
+				<StillArt id="DepTimeBar5" dimensions="left:8; width:0; top:36; height:2;" style="texture:Plate; region:bar; tint:#B8B8B8; visible:false;"/>
+				<!-- deployable 6 -->
+				<Text id="DepName6" dimensions="left:8; width:166; top:3; height:22" style="font:Bold_13; halign:left; valign:center; clip:true; wrap:false; drop-shadow:true; visible:false;"/>
+				<Text id="DepTimer6" dimensions="left:186; width:66; top:3; height:22" style="font:Bold_13; halign:right; valign:center; clip:true; wrap:false; drop-shadow:true; color:#FFFFFF; visible:false;"/>
+				<StillArt id="DepHpTrack6" dimensions="left:8; width:224; top:28; height:6;" style="texture:Plate; region:bar; tint:#000000; alpha:0.6; visible:false;"/>
+				<StillArt id="DepHpBar6" dimensions="left:8; width:0; top:28; height:6;" style="texture:Plate; region:bar; tint:#5AE332; visible:false;"/>
+				<StillArt id="DepTimeTrack6" dimensions="left:8; width:224; top:36; height:2;" style="texture:Plate; region:bar; tint:#000000; alpha:0.6; visible:false;"/>
+				<StillArt id="DepTimeBar6" dimensions="left:8; width:0; top:36; height:2;" style="texture:Plate; region:bar; tint:#B8B8B8; visible:false;"/>
+				<!-- deployable 7 -->
+				<Text id="DepName7" dimensions="left:8; width:166; top:3; height:22" style="font:Bold_13; halign:left; valign:center; clip:true; wrap:false; drop-shadow:true; visible:false;"/>
+				<Text id="DepTimer7" dimensions="left:186; width:66; top:3; height:22" style="font:Bold_13; halign:right; valign:center; clip:true; wrap:false; drop-shadow:true; color:#FFFFFF; visible:false;"/>
+				<StillArt id="DepHpTrack7" dimensions="left:8; width:224; top:28; height:6;" style="texture:Plate; region:bar; tint:#000000; alpha:0.6; visible:false;"/>
+				<StillArt id="DepHpBar7" dimensions="left:8; width:0; top:28; height:6;" style="texture:Plate; region:bar; tint:#5AE332; visible:false;"/>
+				<StillArt id="DepTimeTrack7" dimensions="left:8; width:224; top:36; height:2;" style="texture:Plate; region:bar; tint:#000000; alpha:0.6; visible:false;"/>
+				<StillArt id="DepTimeBar7" dimensions="left:8; width:0; top:36; height:2;" style="texture:Plate; region:bar; tint:#B8B8B8; visible:false;"/>
+				<!-- deployable 8 -->
+				<Text id="DepName8" dimensions="left:8; width:166; top:3; height:22" style="font:Bold_13; halign:left; valign:center; clip:true; wrap:false; drop-shadow:true; visible:false;"/>
+				<Text id="DepTimer8" dimensions="left:186; width:66; top:3; height:22" style="font:Bold_13; halign:right; valign:center; clip:true; wrap:false; drop-shadow:true; color:#FFFFFF; visible:false;"/>
+				<StillArt id="DepHpTrack8" dimensions="left:8; width:224; top:28; height:6;" style="texture:Plate; region:bar; tint:#000000; alpha:0.6; visible:false;"/>
+				<StillArt id="DepHpBar8" dimensions="left:8; width:0; top:28; height:6;" style="texture:Plate; region:bar; tint:#5AE332; visible:false;"/>
+				<StillArt id="DepTimeTrack8" dimensions="left:8; width:224; top:36; height:2;" style="texture:Plate; region:bar; tint:#000000; alpha:0.6; visible:false;"/>
+				<StillArt id="DepTimeBar8" dimensions="left:8; width:0; top:36; height:2;" style="texture:Plate; region:bar; tint:#B8B8B8; visible:false;"/>
+				<!-- deployable 9 -->
+				<Text id="DepName9" dimensions="left:8; width:166; top:3; height:22" style="font:Bold_13; halign:left; valign:center; clip:true; wrap:false; drop-shadow:true; visible:false;"/>
+				<Text id="DepTimer9" dimensions="left:186; width:66; top:3; height:22" style="font:Bold_13; halign:right; valign:center; clip:true; wrap:false; drop-shadow:true; color:#FFFFFF; visible:false;"/>
+				<StillArt id="DepHpTrack9" dimensions="left:8; width:224; top:28; height:6;" style="texture:Plate; region:bar; tint:#000000; alpha:0.6; visible:false;"/>
+				<StillArt id="DepHpBar9" dimensions="left:8; width:0; top:28; height:6;" style="texture:Plate; region:bar; tint:#5AE332; visible:false;"/>
+				<StillArt id="DepTimeTrack9" dimensions="left:8; width:224; top:36; height:2;" style="texture:Plate; region:bar; tint:#000000; alpha:0.6; visible:false;"/>
+				<StillArt id="DepTimeBar9" dimensions="left:8; width:0; top:36; height:2;" style="texture:Plate; region:bar; tint:#B8B8B8; visible:false;"/>
+				<!-- deployable 10 -->
+				<Text id="DepName10" dimensions="left:8; width:166; top:3; height:22" style="font:Bold_13; halign:left; valign:center; clip:true; wrap:false; drop-shadow:true; visible:false;"/>
+				<Text id="DepTimer10" dimensions="left:186; width:66; top:3; height:22" style="font:Bold_13; halign:right; valign:center; clip:true; wrap:false; drop-shadow:true; color:#FFFFFF; visible:false;"/>
+				<StillArt id="DepHpTrack10" dimensions="left:8; width:224; top:28; height:6;" style="texture:Plate; region:bar; tint:#000000; alpha:0.6; visible:false;"/>
+				<StillArt id="DepHpBar10" dimensions="left:8; width:0; top:28; height:6;" style="texture:Plate; region:bar; tint:#5AE332; visible:false;"/>
+				<StillArt id="DepTimeTrack10" dimensions="left:8; width:224; top:36; height:2;" style="texture:Plate; region:bar; tint:#000000; alpha:0.6; visible:false;"/>
+				<StillArt id="DepTimeBar10" dimensions="left:8; width:0; top:36; height:2;" style="texture:Plate; region:bar; tint:#B8B8B8; visible:false;"/>
+				<!-- deployable 11 -->
+				<Text id="DepName11" dimensions="left:8; width:166; top:3; height:22" style="font:Bold_13; halign:left; valign:center; clip:true; wrap:false; drop-shadow:true; visible:false;"/>
+				<Text id="DepTimer11" dimensions="left:186; width:66; top:3; height:22" style="font:Bold_13; halign:right; valign:center; clip:true; wrap:false; drop-shadow:true; color:#FFFFFF; visible:false;"/>
+				<StillArt id="DepHpTrack11" dimensions="left:8; width:224; top:28; height:6;" style="texture:Plate; region:bar; tint:#000000; alpha:0.6; visible:false;"/>
+				<StillArt id="DepHpBar11" dimensions="left:8; width:0; top:28; height:6;" style="texture:Plate; region:bar; tint:#5AE332; visible:false;"/>
+				<StillArt id="DepTimeTrack11" dimensions="left:8; width:224; top:36; height:2;" style="texture:Plate; region:bar; tint:#000000; alpha:0.6; visible:false;"/>
+				<StillArt id="DepTimeBar11" dimensions="left:8; width:0; top:36; height:2;" style="texture:Plate; region:bar; tint:#B8B8B8; visible:false;"/>
+				<!-- deployable 12 -->
+				<Text id="DepName12" dimensions="left:8; width:166; top:3; height:22" style="font:Bold_13; halign:left; valign:center; clip:true; wrap:false; drop-shadow:true; visible:false;"/>
+				<Text id="DepTimer12" dimensions="left:186; width:66; top:3; height:22" style="font:Bold_13; halign:right; valign:center; clip:true; wrap:false; drop-shadow:true; color:#FFFFFF; visible:false;"/>
+				<StillArt id="DepHpTrack12" dimensions="left:8; width:224; top:28; height:6;" style="texture:Plate; region:bar; tint:#000000; alpha:0.6; visible:false;"/>
+				<StillArt id="DepHpBar12" dimensions="left:8; width:0; top:28; height:6;" style="texture:Plate; region:bar; tint:#5AE332; visible:false;"/>
+				<StillArt id="DepTimeTrack12" dimensions="left:8; width:224; top:36; height:2;" style="texture:Plate; region:bar; tint:#000000; alpha:0.6; visible:false;"/>
+				<StillArt id="DepTimeBar12" dimensions="left:8; width:0; top:36; height:2;" style="texture:Plate; region:bar; tint:#B8B8B8; visible:false;"/>
+			</Children>
+		</HUDFrame>
 		<!-- Squad Menu window (P). Looks like the stock Friends List: lib_PopupWindow draws the blue frame and title. -->
 		<PanelFrame name="SquadMenu" dimensions="center-x:50%; center-y:50%-16; width:660; height:560" visible="false" depth="1">
 			<Children>
@@ -598,6 +693,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 							<FocusBox id="MenuRowHit1" tag="1" dimensions="left:0; right:100%-110; top:0; height:100%">
 								<Events>
 									<OnMouseUp bind="SquadsOnMenuRowClick"/>
+										<OnRightMouse bind="SquadsOnMenuRowRightClick"/>
 								</Events>
 							</FocusBox>
 							<Group id="MenuRowBtn1" dimensions="right:100%-10; width:92; center-y:50%; height:26" style="visible:false">
@@ -606,6 +702,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 								<FocusBox tag="1" dimensions="dock:fill">
 									<Events>
 										<OnMouseUp bind="SquadsOnInviteClick"/>
+										<OnRightMouse bind="SquadsOnMenuRowRightClick"/>
 										<OnMouseEnter bind="SquadsOnInviteEnter"/>
 										<OnMouseLeave bind="SquadsOnInviteLeave"/>
 									</Events>
@@ -624,6 +721,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 							<FocusBox id="MenuRowHit2" tag="2" dimensions="left:0; right:100%-110; top:0; height:100%">
 								<Events>
 									<OnMouseUp bind="SquadsOnMenuRowClick"/>
+										<OnRightMouse bind="SquadsOnMenuRowRightClick"/>
 								</Events>
 							</FocusBox>
 							<Group id="MenuRowBtn2" dimensions="right:100%-10; width:92; center-y:50%; height:26" style="visible:false">
@@ -632,6 +730,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 								<FocusBox tag="2" dimensions="dock:fill">
 									<Events>
 										<OnMouseUp bind="SquadsOnInviteClick"/>
+										<OnRightMouse bind="SquadsOnMenuRowRightClick"/>
 										<OnMouseEnter bind="SquadsOnInviteEnter"/>
 										<OnMouseLeave bind="SquadsOnInviteLeave"/>
 									</Events>
@@ -651,6 +750,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 							<FocusBox id="MenuRowHit3" tag="3" dimensions="left:0; right:100%-110; top:0; height:100%">
 								<Events>
 									<OnMouseUp bind="SquadsOnMenuRowClick"/>
+										<OnRightMouse bind="SquadsOnMenuRowRightClick"/>
 								</Events>
 							</FocusBox>
 							<Group id="MenuRowBtn3" dimensions="right:100%-10; width:92; center-y:50%; height:26" style="visible:false">
@@ -659,6 +759,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 								<FocusBox tag="3" dimensions="dock:fill">
 									<Events>
 										<OnMouseUp bind="SquadsOnInviteClick"/>
+										<OnRightMouse bind="SquadsOnMenuRowRightClick"/>
 										<OnMouseEnter bind="SquadsOnInviteEnter"/>
 										<OnMouseLeave bind="SquadsOnInviteLeave"/>
 									</Events>
@@ -677,6 +778,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 							<FocusBox id="MenuRowHit4" tag="4" dimensions="left:0; right:100%-110; top:0; height:100%">
 								<Events>
 									<OnMouseUp bind="SquadsOnMenuRowClick"/>
+										<OnRightMouse bind="SquadsOnMenuRowRightClick"/>
 								</Events>
 							</FocusBox>
 							<Group id="MenuRowBtn4" dimensions="right:100%-10; width:92; center-y:50%; height:26" style="visible:false">
@@ -685,6 +787,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 								<FocusBox tag="4" dimensions="dock:fill">
 									<Events>
 										<OnMouseUp bind="SquadsOnInviteClick"/>
+										<OnRightMouse bind="SquadsOnMenuRowRightClick"/>
 										<OnMouseEnter bind="SquadsOnInviteEnter"/>
 										<OnMouseLeave bind="SquadsOnInviteLeave"/>
 									</Events>
@@ -704,6 +807,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 							<FocusBox id="MenuRowHit5" tag="5" dimensions="left:0; right:100%-110; top:0; height:100%">
 								<Events>
 									<OnMouseUp bind="SquadsOnMenuRowClick"/>
+										<OnRightMouse bind="SquadsOnMenuRowRightClick"/>
 								</Events>
 							</FocusBox>
 							<Group id="MenuRowBtn5" dimensions="right:100%-10; width:92; center-y:50%; height:26" style="visible:false">
@@ -712,6 +816,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 								<FocusBox tag="5" dimensions="dock:fill">
 									<Events>
 										<OnMouseUp bind="SquadsOnInviteClick"/>
+										<OnRightMouse bind="SquadsOnMenuRowRightClick"/>
 										<OnMouseEnter bind="SquadsOnInviteEnter"/>
 										<OnMouseLeave bind="SquadsOnInviteLeave"/>
 									</Events>
@@ -730,6 +835,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 							<FocusBox id="MenuRowHit6" tag="6" dimensions="left:0; right:100%-110; top:0; height:100%">
 								<Events>
 									<OnMouseUp bind="SquadsOnMenuRowClick"/>
+										<OnRightMouse bind="SquadsOnMenuRowRightClick"/>
 								</Events>
 							</FocusBox>
 							<Group id="MenuRowBtn6" dimensions="right:100%-10; width:92; center-y:50%; height:26" style="visible:false">
@@ -738,6 +844,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 								<FocusBox tag="6" dimensions="dock:fill">
 									<Events>
 										<OnMouseUp bind="SquadsOnInviteClick"/>
+										<OnRightMouse bind="SquadsOnMenuRowRightClick"/>
 										<OnMouseEnter bind="SquadsOnInviteEnter"/>
 										<OnMouseLeave bind="SquadsOnInviteLeave"/>
 									</Events>
@@ -757,6 +864,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 							<FocusBox id="MenuRowHit7" tag="7" dimensions="left:0; right:100%-110; top:0; height:100%">
 								<Events>
 									<OnMouseUp bind="SquadsOnMenuRowClick"/>
+										<OnRightMouse bind="SquadsOnMenuRowRightClick"/>
 								</Events>
 							</FocusBox>
 							<Group id="MenuRowBtn7" dimensions="right:100%-10; width:92; center-y:50%; height:26" style="visible:false">
@@ -765,6 +873,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 								<FocusBox tag="7" dimensions="dock:fill">
 									<Events>
 										<OnMouseUp bind="SquadsOnInviteClick"/>
+										<OnRightMouse bind="SquadsOnMenuRowRightClick"/>
 										<OnMouseEnter bind="SquadsOnInviteEnter"/>
 										<OnMouseLeave bind="SquadsOnInviteLeave"/>
 									</Events>
@@ -783,6 +892,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 							<FocusBox id="MenuRowHit8" tag="8" dimensions="left:0; right:100%-110; top:0; height:100%">
 								<Events>
 									<OnMouseUp bind="SquadsOnMenuRowClick"/>
+										<OnRightMouse bind="SquadsOnMenuRowRightClick"/>
 								</Events>
 							</FocusBox>
 							<Group id="MenuRowBtn8" dimensions="right:100%-10; width:92; center-y:50%; height:26" style="visible:false">
@@ -791,6 +901,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 								<FocusBox tag="8" dimensions="dock:fill">
 									<Events>
 										<OnMouseUp bind="SquadsOnInviteClick"/>
+										<OnRightMouse bind="SquadsOnMenuRowRightClick"/>
 										<OnMouseEnter bind="SquadsOnInviteEnter"/>
 										<OnMouseLeave bind="SquadsOnInviteLeave"/>
 									</Events>
@@ -810,6 +921,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 							<FocusBox id="MenuRowHit9" tag="9" dimensions="left:0; right:100%-110; top:0; height:100%">
 								<Events>
 									<OnMouseUp bind="SquadsOnMenuRowClick"/>
+										<OnRightMouse bind="SquadsOnMenuRowRightClick"/>
 								</Events>
 							</FocusBox>
 							<Group id="MenuRowBtn9" dimensions="right:100%-10; width:92; center-y:50%; height:26" style="visible:false">
@@ -818,6 +930,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 								<FocusBox tag="9" dimensions="dock:fill">
 									<Events>
 										<OnMouseUp bind="SquadsOnInviteClick"/>
+										<OnRightMouse bind="SquadsOnMenuRowRightClick"/>
 										<OnMouseEnter bind="SquadsOnInviteEnter"/>
 										<OnMouseLeave bind="SquadsOnInviteLeave"/>
 									</Events>
@@ -836,6 +949,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 							<FocusBox id="MenuRowHit10" tag="10" dimensions="left:0; right:100%-110; top:0; height:100%">
 								<Events>
 									<OnMouseUp bind="SquadsOnMenuRowClick"/>
+										<OnRightMouse bind="SquadsOnMenuRowRightClick"/>
 								</Events>
 							</FocusBox>
 							<Group id="MenuRowBtn10" dimensions="right:100%-10; width:92; center-y:50%; height:26" style="visible:false">
@@ -844,6 +958,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 								<FocusBox tag="10" dimensions="dock:fill">
 									<Events>
 										<OnMouseUp bind="SquadsOnInviteClick"/>
+										<OnRightMouse bind="SquadsOnMenuRowRightClick"/>
 										<OnMouseEnter bind="SquadsOnInviteEnter"/>
 										<OnMouseLeave bind="SquadsOnInviteLeave"/>
 									</Events>
@@ -875,7 +990,8 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 									</Events>
 								</FocusBox>
 							</Group>
-							<Group id="BtnKick" dimensions="left:400; width:185; top:6; height:30">
+							<!-- Kick moved to the right-click menu on squad member rows -->
+							<Group id="BtnKick" dimensions="left:400; width:185; top:6; height:30" style="visible:false">
 								<StillArt id="BtnKickBg" dimensions="dock:fill" style="texture:colors; region:white; tint:#2D5F86; alpha:0.9; eatsmice:false"/>
 								<Text id="BtnKickText" dimensions="dock:fill" class="SquadMenuButtonText"/>
 								<FocusBox tag="Kick" dimensions="dock:fill">
@@ -919,12 +1035,50 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 			<OnClose bind="OnSquadsEscape"/>
 			<OnMessage bind="OnMessage"/>
 		</PanelFrame>
+		<!-- Right-click menu for player rows in the Squad window (Add Friend / Kick).
+		     Full-screen frame in front of the Squad window; clicking anywhere outside the menu closes it. -->
+		<PanelFrame name="SquadContextMenu" dimensions="dock:fill" visible="false" depth="-40" topmost="true">
+			<Children>
+				<FocusBox id="CtxCatcher" dimensions="dock:fill">
+					<Events>
+						<OnMouseUp bind="SquadsOnCtxOutside"/>
+						<OnRightMouse bind="SquadsOnCtxOutside"/>
+					</Events>
+				</FocusBox>
+				<Group id="CtxBox" dimensions="left:0; top:0; width:160; height:58; relative:screen">
+						<StillArt dimensions="dock:fill" style="texture:colors; region:white; tint:#9FB6C8; alpha:0.8; eatsmice:false"/>
+						<StillArt dimensions="left:1; right:100%-1; top:1; bottom:100%-1" style="texture:colors; region:white; tint:#1C1F22; alpha:0.97; eatsmice:false"/>
+					<Group id="CtxItem1" dimensions="left:3; right:100%-3; top:3; height:26">
+						<StillArt id="CtxItemBg1" dimensions="dock:fill" style="texture:colors; region:white; tint:#70A6D0; alpha:0; eatsmice:false"/>
+						<Text id="CtxItemText1" dimensions="left:10; right:100%-6; top:0; height:100%" style="font:Demi_10; halign:left; valign:center; drop-shadow:true; eatsmice:false"/>
+						<FocusBox id="CtxItemHit1" tag="1" dimensions="dock:fill">
+							<Events>
+								<OnMouseUp bind="SquadsOnCtxItemClick"/>
+								<OnMouseEnter bind="SquadsOnCtxItemEnter"/>
+								<OnMouseLeave bind="SquadsOnCtxItemLeave"/>
+							</Events>
+						</FocusBox>
+				</Group>
+				<Group id="CtxItem2" dimensions="left:3; right:100%-3; top:29; height:26">
+					<StillArt id="CtxItemBg2" dimensions="dock:fill" style="texture:colors; region:white; tint:#70A6D0; alpha:0; eatsmice:false"/>
+					<Text id="CtxItemText2" dimensions="left:10; right:100%-6; top:0; height:100%" style="font:Demi_10; halign:left; valign:center; drop-shadow:true; eatsmice:false"/>
+					<FocusBox id="CtxItemHit2" tag="2" dimensions="dock:fill">
+						<Events>
+							<OnMouseUp bind="SquadsOnCtxItemClick"/>
+							<OnMouseEnter bind="SquadsOnCtxItemEnter"/>
+							<OnMouseLeave bind="SquadsOnCtxItemLeave"/>
+						</Events>
+					</FocusBox>
+				</Group>
+				</Group>
+			</Children>
+		</PanelFrame>
 		<!-- Skill slots (from InfoActionBar): one frame per slot, each movable on its own -->
-		<PanelFrame name="ActionBarSlot1" dimensions="center-x:50%-120; bottom:100%-15; width:84; height:118" visible="false" depth="-6" nofocus="true" permanent="true"/>
-		<PanelFrame name="ActionBarSlot2" dimensions="center-x:50%-40; bottom:100%-15; width:84; height:118" visible="false" depth="-6" nofocus="true" permanent="true"/>
-		<PanelFrame name="ActionBarSlot3" dimensions="center-x:50%+40; bottom:100%-15; width:84; height:118" visible="false" depth="-6" nofocus="true" permanent="true"/>
-		<PanelFrame name="ActionBarSlot4" dimensions="center-x:50%+120; bottom:100%-15; width:84; height:118" visible="false" depth="-6" nofocus="true" permanent="true"/>
-		<PanelFrame name="ActionBarSlot5" dimensions="center-x:50%+200; bottom:100%-15; width:84; height:92" visible="false" depth="-6" nofocus="true" permanent="true"/>
+		<PanelFrame name="ActionBarSlot1" dimensions="center-x:50%-160; bottom:100%-15; width:84; height:118" visible="false" depth="-6" nofocus="true" permanent="true"/>
+		<PanelFrame name="ActionBarSlot2" dimensions="center-x:50%-80; bottom:100%-15; width:84; height:118" visible="false" depth="-6" nofocus="true" permanent="true"/>
+		<PanelFrame name="ActionBarSlot3" dimensions="center-x:50%; bottom:100%-15; width:84; height:118" visible="false" depth="-6" nofocus="true" permanent="true"/>
+		<PanelFrame name="ActionBarSlot4" dimensions="center-x:50%+80; bottom:100%-15; width:84; height:118" visible="false" depth="-6" nofocus="true" permanent="true"/>
+		<PanelFrame name="ActionBarSlot5" dimensions="center-x:50%+160; bottom:100%-15; width:84; height:92" visible="false" depth="-6" nofocus="true" permanent="true"/>
 		<!-- Reload UI button: shown only while the ESC / Dashboard menu is open.
 		     PanelFrame + permanent so it stays visible and clickable while the HUD is hidden. -->
 		<PanelFrame name="ReloadUiButton" dimensions="center-x:50%; top:79%; width:140; height:32" visible="false" depth="-30" topmost="true" permanent="true">
