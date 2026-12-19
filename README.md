@@ -21,6 +21,10 @@ You can move each part anywhere and scale it, turn parts on or off, make them fa
 
 ## Screenshots
 
+![Deployables list and 3D timer circles above deployables, with the Restock Station + badge](screenshots/infobucket-1.8.0-deployables.png)
+
+![InfoBucket nameplate on a player](screenshots/infobucket-1.8.0-nameplates.png)
+
 ![InfoBucket 1.2 in game, daytime](screenshots/infobucket-1.2-1.png)
 
 ![InfoBucket 1.2 in game, dusk](screenshots/infobucket-1.2-2.png)
