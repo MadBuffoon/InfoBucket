@@ -4292,11 +4292,13 @@ function DEP_UpdateCircle(PLATE)
 	if (PLATE.tag ~= nil and DEP_CirclesOn) then
 		t = DEP_Timers[PLATE.tag];
 	end
+	-- The timer circle is drawn in its own 3D world frame now (see WF_ below),
+	-- so the copy on the nameplate always stays hidden.
+	if (PLATE.DEP_SHOWN ~= false) then
+		C.GROUP:Show(false);
+		PLATE.DEP_SHOWN = false;
+	end
 	if (t == nil) then
-		if (PLATE.DEP_SHOWN ~= false) then
-			C.GROUP:Show(false);
-			PLATE.DEP_SHOWN = false;
-		end
 		return false;
 	end
 	local elapsed = (DEP_NowMs() - t.created) / 1000;
@@ -4362,10 +4364,6 @@ function DEP_UpdateCircle(PLATE)
 		end
 		PLATE.DEP_STYLE = style;
 		PLATE.DEP_FRAME = nil;   -- re-apply the draining ring visibility for the new style
-	end
-	if (PLATE.DEP_SHOWN ~= true) then
-		C.GROUP:Show(true);
-		PLATE.DEP_SHOWN = true;
 	end
 	return true;
 end
@@ -4559,11 +4557,13 @@ function RS_UpdateBadge(PLATE)
 		return false;
 	end
 	local show = io_Enabled and RS_IsFriendlyRestock(PLATE);
+	-- The "+" badge is drawn in its own 3D world frame now (see WF_ below),
+	-- so the copy on the nameplate always stays hidden.
+	if (PLATE.RS_SHOWN ~= false) then
+		B:Show(false);
+		PLATE.RS_SHOWN = false;
+	end
 	if (not show) then
-		if (PLATE.RS_SHOWN ~= false) then
-			B:Show(false);
-			PLATE.RS_SHOWN = false;
-		end
 		return false;
 	end
 	-- own station with a timer circle: stack the "+" above the circle
@@ -4581,10 +4581,7 @@ function RS_UpdateBadge(PLATE)
 		end
 		PLATE.RS_POS = pos;
 	end
-	if (PLATE.RS_SHOWN ~= true) then
-		B:Show(true);
-		PLATE.RS_SHOWN = true;
-	end
+	PLATE.RS_SHOWN = true;   -- this plate is a friendly Restock Station
 	return true;
 end
 
@@ -4604,7 +4601,6 @@ PLATE_UpdateVisibility = function(PLATE)
 			Component.GenerateEvent("MY_HIDE_ENTITY_PLATE", {entityId=PLATE.entityId, hide=true});
 		end
 	end
-	FS_UpdatePlateScale(PLATE);
 end
 
 -- After a plate's widgets are (re)built, put the badge back if needed.
@@ -4620,13 +4616,8 @@ end
 -- A recycled plate must not carry the "+" to its next entity.
 local RS_OldRecycleOut = PLATE_RecycleOut;
 PLATE_RecycleOut = function(PLATE)
-	if (PLATE ~= nil and PLATE.FS_WORLD and PLATE.ANCHOR ~= nil) then
-		local base = miscoptions.io_scale or 1.5;
-		PLATE.ANCHOR:SetParam("scale", {x=base, y=base, z=base});
-	end
-	if (PLATE ~= nil) then
-		PLATE.FS_WORLD = nil;
-		PLATE.FS_LAST = nil;
+	if (PLATE ~= nil and PLATE.tag ~= nil and WF_Remove ~= nil) then
+		WF_Remove(PLATE.tag);
 	end
 	if (PLATE ~= nil and PLATE.RS_BADGE ~= nil) then
 		PLATE.RS_BADGE:Show(false);
@@ -4654,94 +4645,204 @@ PP_RefreshPulse = function(...)
 	end
 	for _, PLATE in pairs(w_PLATES) do
 		RS_UpdateBadge(PLATE);
-		FS_UpdatePlateScale(PLATE);
 	end
 end
+
 
 -- ##########################################################################
--- World-size scale for plates that show a deployable timer circle or a Restock "+"
--- Nameplates use LookAt("screen"), so they stay about the same size on screen at
--- any distance. MadBuffoon wants the timer circle / "+" to behave like a can on
--- the ground: same real size, so it looks smaller the farther away you are.
--- So for those plates we set the plate scale to (normal scale) * REF / distance,
--- refreshed a few times a second. At REF metres it is the normal nameplate size;
--- closer it gets bigger, farther it gets smaller (never bigger than 2x normal,
--- never smaller than 15%). Other plates are not touched.
+-- 3D world markers: deployable timer circle and Restock Station "+"
+-- These are no longer drawn on the nameplate. Each deployable that needs one
+-- gets its own TrackingFrame, attached to the deployable (same FX_Head point as
+-- the nameplate) and facing the camera with LookAt("camera"), the way the stock
+-- objective markers and loot labels sit in the world. That keeps it a fixed size
+-- in the 3D world, so it gets smaller as you walk away.
 -- ##########################################################################
-local FS_REF_DISTANCE = 5;    -- metres where the plate is the normal nameplate size
-local FS_MAX = 2.0;           -- biggest, relative to normal (very close)
-local FS_MIN = 0.15;          -- smallest, relative to normal (far away)
-local FS_Cycle = nil;
+local WF_Markers = {};          -- tag -> marker {FRAME, ANCHOR, GROUP, ...}
+local WF_WORLD_SCALE = 0.1;     -- size of the marker in the world (tune if too big/small)
+WF_Remove = nil;
 
-local function FS_Distance(PLATE)
-	local d = nil;
-	if (PLATE.FRAME ~= nil and PLATE.FRAME.GetDistance ~= nil) then
-		d = tonumber(PLATE.FRAME:GetDistance());
+local function WF_Create(tag, entityId)
+	local M = {};
+	M.tag = tag;
+	M.entityId = entityId;
+	M.FRAME = Component.CreateFrame("TrackingFrame");
+	M.FRAME:SetBounds(-80, -100, 160, 200);
+	M.FRAME:SetScene("world");
+	M.FRAME:SetParam("cullalpha", 0);
+	M.ANCHOR = M.FRAME:GetAnchor();
+	local ok = M.ANCHOR:BindToEntity(entityId, "FX_Head", false, true);
+	if (ok) then
+		M.ANCHOR:SetParam("translation", {x=0, y=0, z=0.6});
+		M.ANCHOR:SetParam("entity_bounds_offset", {x=0, y=0, z=0});
+	else
+		M.ANCHOR:SetParam("entity_bounds_offset", {x=0, y=0, z=1});
 	end
-	if ((d == nil or d <= 0) and PLATE.entityId ~= nil and Game.GetTargetBounds ~= nil) then
-		local pos = Game.GetTargetBounds(PLATE.entityId);
-		local me = Player.GetPosition();
-		if (pos ~= nil and me ~= nil) then
-			d = Vec3.Distance(me, pos);
-		end
-	end
-	return d;
+	M.ANCHOR:LookAt("camera", 0);
+	M.ANCHOR:SetParam("scale", {x=WF_WORLD_SCALE, y=WF_WORLD_SCALE, z=WF_WORLD_SCALE});
+	M.GROUP = Component.CreateWidget("world_dep_marker", M.FRAME);
+	local g = M.GROUP:GetChild("dep_timer");
+	M.CIRCLE = { GROUP = g, RING = g:GetChild("ring"), TRACK = g:GetChild("track"), SOLID = g:GetChild("solid"), TEXT = g:GetChild("text") };
+	M.BADGE = M.GROUP:GetChild("rs_plus");
+	M.FRAME:Show(true);
+	WF_Markers[tag] = M;
+	return M;
 end
 
-local function FS_SetScale(PLATE, s)
-	if (PLATE.ANCHOR ~= nil and (PLATE.FS_LAST == nil or math.abs(PLATE.FS_LAST - s) > 0.01)) then
-		PLATE.ANCHOR:SetParam("scale", {x=s, y=s, z=s});
-		PLATE.FS_LAST = s;
-	end
-end
-
-local function FS_AnyWorldPlates()
-	for _, PLATE in pairs(w_PLATES) do
-		if (PLATE.FS_WORLD) then
-			return true;
-		end
-	end
-	return false;
-end
-
-function FS_UpdatePlateScale(PLATE)
-	if (PLATE == nil or PLATE.FRAME == nil) then
+WF_Remove = function(tag)
+	local M = WF_Markers[tag];
+	if (M == nil) then
 		return;
 	end
-	local want = (PLATE.DEP_SHOWN == true) or (PLATE.RS_SHOWN == true);
-	if (want) then
-		PLATE.FS_WORLD = true;
-		local d = FS_Distance(PLATE);
-		local base = miscoptions.io_scale or 1.5;
-		if (d ~= nil and d > 0) then
-			local f = FS_REF_DISTANCE / d;
-			if (f > FS_MAX) then f = FS_MAX; end
-			if (f < FS_MIN) then f = FS_MIN; end
-			FS_SetScale(PLATE, base * f);
-		end
-		if (FS_Cycle == nil) then
-			FS_Cycle = Callback2.Create();
-			FS_Cycle:Bind(FS_Tick);
-		end
-		FS_Cycle:Cancel();
-		FS_Cycle:Schedule(0.1);
-	elseif (PLATE.FS_WORLD) then
-		PLATE.FS_WORLD = nil;
-		PLATE.FS_LAST = nil;
-		if (PLATE.ANCHOR ~= nil) then
-			local base = miscoptions.io_scale or 1.5;
-			PLATE.ANCHOR:SetParam("scale", {x=base, y=base, z=base});
-		end
+	WF_Markers[tag] = nil;
+	if (M.ANCHOR ~= nil) then
+		M.ANCHOR:BindToEntity(nil);
+	end
+	if (M.GROUP ~= nil) then
+		Component.RemoveWidget(M.GROUP);
+	end
+	if (M.FRAME ~= nil) then
+		M.FRAME:Show(false);
+		Component.RemoveFrame(M.FRAME);
 	end
 end
 
-function FS_Tick()
-	for _, PLATE in pairs(w_PLATES) do
-		if (PLATE.FS_WORLD) then
-			FS_UpdatePlateScale(PLATE);
+-- Draw the timer circle on a marker (same look as before on the nameplate).
+local function WF_DrawCircle(M, t)
+	local C = M.CIRCLE;
+	local elapsed = (DEP_NowMs() - t.created) / 1000;
+	local text, color, frame;
+	if (t.duration ~= nil and t.duration > 0) then
+		local remaining = math.max(0, t.duration - elapsed);
+		local ratio = remaining / t.duration;
+		text = DEP_FormatCircle(remaining, false);
+		frame = math.floor(ratio * 100 + 0.5);
+		if (frame > 100) then frame = 100; end
+		if (ratio > 0.5) then
+			color = "#33FF33";
+		elseif (ratio >= 0.2) then
+			color = "#FFDD00";
+		else
+			color = "#FF3333";
+		end
+	else
+		text = DEP_FormatCircle(elapsed, true);
+		color = "#80E0FF";
+		frame = 100;
+	end
+	if (M.STYLE ~= DEP_CircleStyle) then
+		local style = DEP_CircleStyle;
+		if (C.TRACK ~= nil) then
+			C.TRACK:Show(style ~= "solid");
+		end
+		if (C.SOLID ~= nil) then
+			C.SOLID:SetDims("center-x:50%; center-y:50%; width:100%; height:100%;");
+			C.SOLID:Show(style ~= "drain");
+		end
+		if (style == "both") then
+			C.RING:SetDims("center-x:50%; center-y:50%; width:138%; height:138%;");
+		else
+			C.RING:SetDims("center-x:50%; center-y:50%; width:100%; height:100%;");
+		end
+		M.STYLE = style;
+		M.FRAME_NO = nil;
+	end
+	if (M.FRAME_NO ~= frame) then
+		if (frame < 1 or DEP_CircleStyle == "solid") then
+			C.RING:Show(false);
+		else
+			C.RING:SetRegion("c" .. frame);
+			C.RING:Show(true);
+		end
+		M.FRAME_NO = frame;
+	end
+	if (M.TEXT ~= text) then
+		C.TEXT:SetText(text);
+		M.TEXT = text;
+	end
+	if (M.COLOR ~= color) then
+		C.RING:SetParam("tint", color);
+		if (C.SOLID ~= nil) then
+			C.SOLID:SetParam("tint", color);
+		end
+		M.COLOR = color;
+	end
+	if (not M.CIRCLE_SHOWN) then
+		C.GROUP:Show(true);
+		M.CIRCLE_SHOWN = true;
+	end
+end
+
+-- Update one marker: which entity, does it need a circle and/or a "+".
+local function WF_Update(tag, PLATE)
+	local t = nil;
+	if (DEP_CirclesOn) then
+		t = DEP_Timers[tag];
+	end
+	local restock = false;
+	if (PLATE ~= nil and io_Enabled) then
+		restock = RS_IsFriendlyRestock(PLATE);
+	end
+	if ((t == nil and not restock) or PLATE == nil or PLATE.entityId == nil) then
+		WF_Remove(tag);
+		return;
+	end
+	local M = WF_Markers[tag];
+	if (M == nil) then
+		M = WF_Create(tag, PLATE.entityId);
+	end
+	if (t ~= nil) then
+		WF_DrawCircle(M, t);
+	elseif (M.CIRCLE_SHOWN) then
+		M.CIRCLE.GROUP:Show(false);
+		M.CIRCLE_SHOWN = false;
+	end
+	if (restock) then
+		local pos = (t ~= nil) and "below" or "center";
+		if (M.BADGE_POS ~= pos) then
+			if (t ~= nil) then
+				-- own Restock Station: smaller "+" just below the timer circle
+				M.BADGE:SetDims("center-x:50%; center-y:50%+50; width:32; height:32;");
+			else
+				-- other players' Restock Station: "+" where the timer circle would be, same size
+				M.BADGE:SetDims("center-x:50%; center-y:50%; width:44; height:44;");
+			end
+			M.BADGE_POS = pos;
+		end
+		if (not M.BADGE_SHOWN) then
+			M.BADGE:Show(true);
+			M.BADGE_SHOWN = true;
+		end
+	elseif (M.BADGE_SHOWN) then
+		M.BADGE:Show(false);
+		M.BADGE_SHOWN = false;
+	end
+end
+
+-- Sync all markers with the current timers and Restock Stations.
+function WF_SyncAll()
+	local want = {};
+	for tag, PLATE in pairs(w_PLATES) do
+		want[tag] = PLATE;
+	end
+	for tag in pairs(WF_Markers) do
+		if (want[tag] == nil) then
+			WF_Remove(tag);
 		end
 	end
-	if (FS_AnyWorldPlates() and FS_Cycle ~= nil) then
-		FS_Cycle:Schedule(0.1);
+	for tag, PLATE in pairs(want) do
+		WF_Update(tag, PLATE);
 	end
+end
+
+local WF_OldRefreshPulse = PP_RefreshPulse;
+PP_RefreshPulse = function(...)
+	WF_OldRefreshPulse(...);
+	WF_SyncAll();
+end
+
+-- 1 second timer updates: redraw the world markers too.
+local WF_OldUpdateAllCircles = DEP_UpdateAllCircles;
+DEP_UpdateAllCircles = function()
+	WF_OldUpdateAllCircles();
+	WF_SyncAll();
 end
