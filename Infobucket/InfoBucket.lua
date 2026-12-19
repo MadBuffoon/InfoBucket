@@ -5024,7 +5024,9 @@ local FrameList = {
 	{name = "ActionBarSlot3", frame = Component.GetFrame("ActionBarSlot3")},
 	{name = "ActionBarSlot4", frame = Component.GetFrame("ActionBarSlot4")},
 	{name = "ActionBarSlot5", frame = Component.GetFrame("ActionBarSlot5")},
+	{name = "DeployablesInfo", frame = Component.GetFrame("DeployablesInfo")},
 }
+
 
 -- Read a saved setting. It may come back as text (JSON) or as a table/number.
 local function ReadSaved(key)
@@ -5207,6 +5209,11 @@ OnSeatChange = function(args)
 	-- leaving a vehicle shows the bottom bar again
 	RehideStockSoon()
 end
+
+-- Shared with the Deployables module at the end of this file (this reset code
+-- sits inside its own do...end block, so its local names are not visible there).
+IB_ResetOneFrame = ResetOneFrame
+IB_OptionsLoaded = function() return OptionsLoaded end
 
 end
 
@@ -7899,8 +7906,8 @@ function IB_Deployables_HandleOption(id, val)
 		DEPLOYABLES.MaxRows = math.max(3, math.min(12, math.floor(tonumber(val) or 8)))
 	elseif id == "DEP_ResetPos" then
 		-- ignore the saved value the options send when they load
-		if OptionsLoaded and ResetOneFrame ~= nil then
-			ResetOneFrame("DeployablesInfo")
+		if IB_OptionsLoaded ~= nil and IB_OptionsLoaded() and IB_ResetOneFrame ~= nil then
+			IB_ResetOneFrame("DeployablesInfo")
 		end
 	else
 		return false
@@ -7967,5 +7974,3 @@ OnMessageOption.__DISPLAY = function(message)
 	IB_Deployables_SetPreview(message == true)
 end
 
--- Keep the Deployables position when another frame is reset the slow way
-table.insert(FrameList, {name = "DeployablesInfo", frame = Component.GetFrame("DeployablesInfo")})
