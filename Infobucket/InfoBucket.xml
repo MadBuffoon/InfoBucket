@@ -1725,7 +1725,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 			<OnEscape bind="IBChat_OnEscape"/>
 		</PanelFrame>
 		<!-- Stage 2: undocked chat tab window 1 -->
-		<PanelFrame name="IBChatFloat1" dimensions="left:14%; top:25%; width:420; height:220" depth="-18" permanent="true" visible="false">
+		<PanelFrame name="IBChatFloat1" nofocus="true" dimensions="left:14%; top:25%; width:420; height:220" depth="-18" permanent="true" visible="false">
 			<Children>
 				<StillArt dimensions="dock:fill" style="texture:colors; region:black; tint:#05080C; alpha:0.97; eatsmice:false"/>
 				<Group id="IBChatFloatTitle1" dimensions="left:0; right:100%; top:0; height:22">
@@ -1756,7 +1756,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 			</Children>
 		</PanelFrame>
 		<!-- Stage 2: undocked chat tab window 2 -->
-		<PanelFrame name="IBChatFloat2" dimensions="left:20%; top:30%; width:420; height:220" depth="-18" permanent="true" visible="false">
+		<PanelFrame name="IBChatFloat2" nofocus="true" dimensions="left:20%; top:30%; width:420; height:220" depth="-18" permanent="true" visible="false">
 			<Children>
 				<StillArt dimensions="dock:fill" style="texture:colors; region:black; tint:#05080C; alpha:0.97; eatsmice:false"/>
 				<Group id="IBChatFloatTitle2" dimensions="left:0; right:100%; top:0; height:22">
@@ -1787,7 +1787,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 			</Children>
 		</PanelFrame>
 		<!-- Stage 2: undocked chat tab window 3 -->
-		<PanelFrame name="IBChatFloat3" dimensions="left:26%; top:35%; width:420; height:220" depth="-18" permanent="true" visible="false">
+		<PanelFrame name="IBChatFloat3" nofocus="true" dimensions="left:26%; top:35%; width:420; height:220" depth="-18" permanent="true" visible="false">
 			<Children>
 				<StillArt dimensions="dock:fill" style="texture:colors; region:black; tint:#05080C; alpha:0.97; eatsmice:false"/>
 				<Group id="IBChatFloatTitle3" dimensions="left:0; right:100%; top:0; height:22">
@@ -1818,7 +1818,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 			</Children>
 		</PanelFrame>
 		<!-- Stage 2: undocked chat tab window 4 -->
-		<PanelFrame name="IBChatFloat4" dimensions="left:32%; top:40%; width:420; height:220" depth="-18" permanent="true" visible="false">
+		<PanelFrame name="IBChatFloat4" nofocus="true" dimensions="left:32%; top:40%; width:420; height:220" depth="-18" permanent="true" visible="false">
 			<Children>
 				<StillArt dimensions="dock:fill" style="texture:colors; region:black; tint:#05080C; alpha:0.97; eatsmice:false"/>
 				<Group id="IBChatFloatTitle4" dimensions="left:0; right:100%; top:0; height:22">
@@ -1867,7 +1867,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 				<Group id="IBChatMenuRow1" dimensions="left:4; right:100%-4; top:4; height:19">
 					<StillArt id="IBChatMenuBox1" dimensions="left:4; width:13; center-y:50%; height:13" style="texture:colors; region:white; tint:#555555; eatsmice:false"/>
 					<StillArt id="IBChatMenuCheck1" dimensions="left:7; width:7; center-y:50%; height:7" style="texture:colors; region:white; tint:#7CFC00; visible:false; eatsmice:false"/>
-					<Text dimensions="left:24; right:100%-4; top:0; height:100%" style="font:Demi_10; halign:left; valign:center; color:#FFFFFF; eatsmice:false">Local</Text>
+					<Text id="IBChatMenuLabel1" dimensions="left:24; right:100%-4; top:0; height:100%" style="font:Demi_10; halign:left; valign:center; color:#FFFFFF; drop-shadow:true; eatsmice:false">Local</Text>
 					<FocusBox tag="1" dimensions="dock:fill">
 						<Events>
 							<OnMouseUp bind="IBChat_OnMenuChannelClick"/>
@@ -1877,7 +1877,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 				<Group id="IBChatMenuRow2" dimensions="left:4; right:100%-4; top:24; height:19">
 					<StillArt id="IBChatMenuBox2" dimensions="left:4; width:13; center-y:50%; height:13" style="texture:colors; region:white; tint:#555555; eatsmice:false"/>
 					<StillArt id="IBChatMenuCheck2" dimensions="left:7; width:7; center-y:50%; height:7" style="texture:colors; region:white; tint:#7CFC00; visible:false; eatsmice:false"/>
-					<Text dimensions="left:24; right:100%-4; top:0; height:100%" style="font:Demi_10; halign:left; valign:center; color:#FFFFFF; eatsmice:false">Yell</Text>
+					<Text id="IBChatMenuLabel2" dimensions="left:24; right:100%-4; top:0; height:100%" style="font:Demi_10; halign:left; valign:center; color:#FFFFFF; drop-shadow:true; eatsmice:false">Yell</Text>
 					<FocusBox tag="2" dimensions="dock:fill">
 						<Events>
 							<OnMouseUp bind="IBChat_OnMenuChannelClick"/>
@@ -1887,7 +1887,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 				<Group id="IBChatMenuRow3" dimensions="left:4; right:100%-4; top:44; height:19">
 					<StillArt id="IBChatMenuBox3" dimensions="left:4; width:13; center-y:50%; height:13" style="texture:colors; region:white; tint:#555555; eatsmice:false"/>
 					<StillArt id="IBChatMenuCheck3" dimensions="left:7; width:7; center-y:50%; height:7" style="texture:colors; region:white; tint:#7CFC00; visible:false; eatsmice:false"/>
-					<Text dimensions="left:24; right:100%-4; top:0; height:100%" style="font:Demi_10; halign:left; valign:center; color:#FFFFFF; eatsmice:false">Zone</Text>
+					<Text id="IBChatMenuLabel3" dimensions="left:24; right:100%-4; top:0; height:100%" style="font:Demi_10; halign:left; valign:center; color:#FFFFFF; drop-shadow:true; eatsmice:false">Zone</Text>
 					<FocusBox tag="3" dimensions="dock:fill">
 						<Events>
 							<OnMouseUp bind="IBChat_OnMenuChannelClick"/>
@@ -1897,7 +1897,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 				<Group id="IBChatMenuRow4" dimensions="left:4; right:100%-4; top:64; height:19">
 					<StillArt id="IBChatMenuBox4" dimensions="left:4; width:13; center-y:50%; height:13" style="texture:colors; region:white; tint:#555555; eatsmice:false"/>
 					<StillArt id="IBChatMenuCheck4" dimensions="left:7; width:7; center-y:50%; height:7" style="texture:colors; region:white; tint:#7CFC00; visible:false; eatsmice:false"/>
-					<Text dimensions="left:24; right:100%-4; top:0; height:100%" style="font:Demi_10; halign:left; valign:center; color:#FFFFFF; eatsmice:false">Squad</Text>
+					<Text id="IBChatMenuLabel4" dimensions="left:24; right:100%-4; top:0; height:100%" style="font:Demi_10; halign:left; valign:center; color:#FFFFFF; drop-shadow:true; eatsmice:false">Squad</Text>
 					<FocusBox tag="4" dimensions="dock:fill">
 						<Events>
 							<OnMouseUp bind="IBChat_OnMenuChannelClick"/>
@@ -1907,7 +1907,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 				<Group id="IBChatMenuRow5" dimensions="left:4; right:100%-4; top:84; height:19">
 					<StillArt id="IBChatMenuBox5" dimensions="left:4; width:13; center-y:50%; height:13" style="texture:colors; region:white; tint:#555555; eatsmice:false"/>
 					<StillArt id="IBChatMenuCheck5" dimensions="left:7; width:7; center-y:50%; height:7" style="texture:colors; region:white; tint:#7CFC00; visible:false; eatsmice:false"/>
-					<Text dimensions="left:24; right:100%-4; top:0; height:100%" style="font:Demi_10; halign:left; valign:center; color:#FFFFFF; eatsmice:false">Team</Text>
+					<Text id="IBChatMenuLabel5" dimensions="left:24; right:100%-4; top:0; height:100%" style="font:Demi_10; halign:left; valign:center; color:#FFFFFF; drop-shadow:true; eatsmice:false">Team</Text>
 					<FocusBox tag="5" dimensions="dock:fill">
 						<Events>
 							<OnMouseUp bind="IBChat_OnMenuChannelClick"/>
@@ -1917,7 +1917,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 				<Group id="IBChatMenuRow6" dimensions="left:4; right:100%-4; top:104; height:19">
 					<StillArt id="IBChatMenuBox6" dimensions="left:4; width:13; center-y:50%; height:13" style="texture:colors; region:white; tint:#555555; eatsmice:false"/>
 					<StillArt id="IBChatMenuCheck6" dimensions="left:7; width:7; center-y:50%; height:7" style="texture:colors; region:white; tint:#7CFC00; visible:false; eatsmice:false"/>
-					<Text dimensions="left:24; right:100%-4; top:0; height:100%" style="font:Demi_10; halign:left; valign:center; color:#FFFFFF; eatsmice:false">Army</Text>
+					<Text id="IBChatMenuLabel6" dimensions="left:24; right:100%-4; top:0; height:100%" style="font:Demi_10; halign:left; valign:center; color:#FFFFFF; drop-shadow:true; eatsmice:false">Army</Text>
 					<FocusBox tag="6" dimensions="dock:fill">
 						<Events>
 							<OnMouseUp bind="IBChat_OnMenuChannelClick"/>
@@ -1927,7 +1927,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 				<Group id="IBChatMenuRow7" dimensions="left:4; right:100%-4; top:124; height:19">
 					<StillArt id="IBChatMenuBox7" dimensions="left:4; width:13; center-y:50%; height:13" style="texture:colors; region:white; tint:#555555; eatsmice:false"/>
 					<StillArt id="IBChatMenuCheck7" dimensions="left:7; width:7; center-y:50%; height:7" style="texture:colors; region:white; tint:#7CFC00; visible:false; eatsmice:false"/>
-					<Text dimensions="left:24; right:100%-4; top:0; height:100%" style="font:Demi_10; halign:left; valign:center; color:#FFFFFF; eatsmice:false">Whisper</Text>
+					<Text id="IBChatMenuLabel7" dimensions="left:24; right:100%-4; top:0; height:100%" style="font:Demi_10; halign:left; valign:center; color:#FFFFFF; drop-shadow:true; eatsmice:false">Whisper</Text>
 					<FocusBox tag="7" dimensions="dock:fill">
 						<Events>
 							<OnMouseUp bind="IBChat_OnMenuChannelClick"/>
@@ -1937,7 +1937,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 				<Group id="IBChatMenuRow8" dimensions="left:4; right:100%-4; top:144; height:19">
 					<StillArt id="IBChatMenuBox8" dimensions="left:4; width:13; center-y:50%; height:13" style="texture:colors; region:white; tint:#555555; eatsmice:false"/>
 					<StillArt id="IBChatMenuCheck8" dimensions="left:7; width:7; center-y:50%; height:7" style="texture:colors; region:white; tint:#7CFC00; visible:false; eatsmice:false"/>
-					<Text dimensions="left:24; right:100%-4; top:0; height:100%" style="font:Demi_10; halign:left; valign:center; color:#FFFFFF; eatsmice:false">System</Text>
+					<Text id="IBChatMenuLabel8" dimensions="left:24; right:100%-4; top:0; height:100%" style="font:Demi_10; halign:left; valign:center; color:#FFFFFF; drop-shadow:true; eatsmice:false">System</Text>
 					<FocusBox tag="8" dimensions="dock:fill">
 						<Events>
 							<OnMouseUp bind="IBChat_OnMenuChannelClick"/>
@@ -1947,7 +1947,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 				<Group id="IBChatMenuRow9" dimensions="left:4; right:100%-4; top:164; height:19">
 					<StillArt id="IBChatMenuBox9" dimensions="left:4; width:13; center-y:50%; height:13" style="texture:colors; region:white; tint:#555555; eatsmice:false"/>
 					<StillArt id="IBChatMenuCheck9" dimensions="left:7; width:7; center-y:50%; height:7" style="texture:colors; region:white; tint:#7CFC00; visible:false; eatsmice:false"/>
-					<Text dimensions="left:24; right:100%-4; top:0; height:100%" style="font:Demi_10; halign:left; valign:center; color:#FFFFFF; eatsmice:false">Loot &amp; XP</Text>
+					<Text id="IBChatMenuLabel9" dimensions="left:24; right:100%-4; top:0; height:100%" style="font:Demi_10; halign:left; valign:center; color:#FFFFFF; drop-shadow:true; eatsmice:false">Loot &amp; XP</Text>
 					<FocusBox tag="9" dimensions="dock:fill">
 						<Events>
 							<OnMouseUp bind="IBChat_OnMenuChannelClick"/>
@@ -1957,7 +1957,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 				<Group id="IBChatMenuRow10" dimensions="left:4; right:100%-4; top:184; height:19">
 					<StillArt id="IBChatMenuBox10" dimensions="left:4; width:13; center-y:50%; height:13" style="texture:colors; region:white; tint:#555555; eatsmice:false"/>
 					<StillArt id="IBChatMenuCheck10" dimensions="left:7; width:7; center-y:50%; height:7" style="texture:colors; region:white; tint:#7CFC00; visible:false; eatsmice:false"/>
-					<Text dimensions="left:24; right:100%-4; top:0; height:100%" style="font:Demi_10; halign:left; valign:center; color:#FFFFFF; eatsmice:false">Combat</Text>
+					<Text id="IBChatMenuLabel10" dimensions="left:24; right:100%-4; top:0; height:100%" style="font:Demi_10; halign:left; valign:center; color:#FFFFFF; drop-shadow:true; eatsmice:false">Combat</Text>
 					<FocusBox tag="10" dimensions="dock:fill">
 						<Events>
 							<OnMouseUp bind="IBChat_OnMenuChannelClick"/>
@@ -1966,7 +1966,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 				</Group>
 				<Group id="IBChatMenuAction1" dimensions="left:4; right:100%-4; top:208; height:21">
 					<StillArt dimensions="dock:fill" style="texture:colors; region:white; tint:#1C2A38; alpha:0.9; eatsmice:false"/>
-					<Text id="IBChatMenuActionText1" dimensions="left:8; right:100%-4; top:0; height:100%" style="font:Demi_10; halign:left; valign:center; color:#FFFFFF; eatsmice:false">Rename Tab</Text>
+					<Text id="IBChatMenuActionText1" dimensions="left:8; right:100%-4; top:0; height:100%" style="font:Demi_10; halign:left; valign:center; color:#FFFFFF; drop-shadow:true; eatsmice:false">Rename Tab</Text>
 					<FocusBox dimensions="dock:fill">
 						<Events>
 							<OnMouseUp bind="IBChat_OnMenuRename"/>
@@ -1975,7 +1975,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 				</Group>
 				<Group id="IBChatMenuAction2" dimensions="left:4; right:100%-4; top:230; height:21">
 					<StillArt dimensions="dock:fill" style="texture:colors; region:white; tint:#1C2A38; alpha:0.9; eatsmice:false"/>
-					<Text id="IBChatMenuActionText2" dimensions="left:8; right:100%-4; top:0; height:100%" style="font:Demi_10; halign:left; valign:center; color:#FFFFFF; eatsmice:false">Undock Window</Text>
+					<Text id="IBChatMenuActionText2" dimensions="left:8; right:100%-4; top:0; height:100%" style="font:Demi_10; halign:left; valign:center; color:#FFFFFF; drop-shadow:true; eatsmice:false">Undock Window</Text>
 					<FocusBox dimensions="dock:fill">
 						<Events>
 							<OnMouseUp bind="IBChat_OnMenuDockToggle"/>
@@ -1984,7 +1984,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 				</Group>
 				<Group id="IBChatMenuAction3" dimensions="left:4; right:100%-4; top:252; height:21">
 					<StillArt dimensions="dock:fill" style="texture:colors; region:white; tint:#1C2A38; alpha:0.9; eatsmice:false"/>
-					<Text id="IBChatMenuActionText3" dimensions="left:8; right:100%-4; top:0; height:100%" style="font:Demi_10; halign:left; valign:center; color:#FFFFFF; eatsmice:false">Close Tab</Text>
+					<Text id="IBChatMenuActionText3" dimensions="left:8; right:100%-4; top:0; height:100%" style="font:Demi_10; halign:left; valign:center; color:#FFFFFF; drop-shadow:true; eatsmice:false">Close Tab</Text>
 					<FocusBox dimensions="dock:fill">
 						<Events>
 							<OnMouseUp bind="IBChat_OnMenuClose"/>

@@ -122,6 +122,9 @@ local IBCHAT_GuardTimer = nil
 local IBCHAT_RelayoutTimer = nil   -- lays the messages out again after a new one has wrapped
 local IBCHAT_GuardLeft  = 0
 local IBCHAT_GuardTicks = 0
+local IBCHAT_GuardArmed = false     -- focus guard only runs while typing and not closed
+local IBCHAT_GuardKeepTimer = nil   -- keeps the guard going while typing
+local IBCHAT_ClosedSerial = -1      -- opening number that was closed by Esc / submit
 local IBCHAT_PendingText = nil   -- text to put in our input when it opens
 local IBCHAT_OpenSerial = 0      -- counts how often the input was opened
 local IBCHAT_SubmitArmed = true  -- false right after opening, until the opening key is released
@@ -322,11 +325,19 @@ end
 -- The typed text is never reset.
 local function IBCHAT_GuardFocus()
 	IBCHAT_GuardTicks = IBCHAT_GuardTicks + 1
-	if not IBCHAT_Typing then return end
+	if not IBCHAT_Typing or not IBCHAT_GuardArmed then return end
 	IBCHAT_RefocusIfLost()
 	if IBCHAT_GuardTicks < 10 then
 		IBCHAT_GuardTimer:Schedule(0.1)
 	end
+end
+
+-- Every 0.5 s while typing: if the keyboard was taken away, take it back.
+-- (The first second is handled by IBCHAT_GuardFocus.)
+local function IBCHAT_GuardKeep()
+	if not IBCHAT_Typing or not IBCHAT_GuardArmed then return end
+	IBCHAT_RefocusIfLost()
+	IBCHAT_GuardKeepTimer:Schedule(0.5)
 end
 
 -- The game tells us when the input mode changes (ON_INPUT_MODE_CHANGED).
@@ -334,7 +345,7 @@ end
 -- take the keyboard back right away (only if our input lost it).
 function IBChat_OnInputModeChanged(args)
 	IBCHAT_Log("input mode changed to " .. tostring(type(args) == "table" and args.mode) .. " typing=" .. tostring(IBCHAT_Typing))
-	if not IBCHAT_Typing then return end
+	if not IBCHAT_Typing or not IBCHAT_GuardArmed then return end
 	local mode = type(args) == "table" and args.mode or nil
 	if mode ~= "cursor" then
 		IBCHAT_GuardTimer:Schedule(0.01)
@@ -361,20 +372,31 @@ local function IBCHAT_OpenNow()
 	if IBCHAT_MainView ~= nil then IBCHAT_MainView.scroll = 0 end
 	IBCHAT_Layout()
 	IBCHAT_GuardTicks = 0
+	IBCHAT_GuardArmed = true
 	IBCHAT_GuardTimer:Schedule(0.1)
+	IBCHAT_GuardKeepTimer:Schedule(1.2)
 end
 
 -- Stop typing. One Esc press must be enough, so FIRST switch off typing
 -- and cancel every timer that could give the keyboard back to our input
 -- (the focus guard and the delayed open after Enter). Only then give the
 -- keyboard back to the game, so ON_INPUT_MODE_CHANGED cannot pull focus back.
-function IBChat_CloseInput()
+-- fromEscape = true only when the player pressed Esc.
+-- A stray escape event while our input is closed (for example the stock chat
+-- closing itself just after Enter) must NOT cancel a chat that is opening.
+function IBChat_CloseInput(fromEscape)
 	IBCHAT_Log("close input, typing=" .. tostring(IBCHAT_Typing))
+	local wasTyping = IBCHAT_Typing
+	if not wasTyping and not fromEscape then return end
 	IBCHAT_Typing = false
+	IBCHAT_GuardArmed = false
 	IBCHAT_PendingText = nil
 	IBCHAT_OpenSerial = IBCHAT_OpenSerial + 1   -- cancels the "ignore submit" callback too
+	if wasTyping then IBCHAT_ClosedSerial = IBCHAT_OpenSerial - 1 end
 	if IBCHAT_GuardTimer ~= nil then IBCHAT_GuardTimer:Cancel() end
+	if IBCHAT_GuardKeepTimer ~= nil then IBCHAT_GuardKeepTimer:Cancel() end
 	if IBCHAT_FocusTimer ~= nil then IBCHAT_FocusTimer:Cancel() end
+	if not wasTyping then return end   -- only cancelled a pending open
 	IBCHAT_SetInputText("")
 	if IBCHAT_INPUT.HasFocus == nil or IBCHAT_INPUT:HasFocus() then IBCHAT_INPUT:ReleaseFocus() end
 	Component.SetTextInput(nil)
@@ -502,11 +524,18 @@ end
 
 function IBChat_OnEscape()
 	IBCHAT_Log("escape")
-	IBChat_CloseInput()
+	IBChat_CloseInput(true)
 end
 
 function IBChat_OnGotFocus()
 	IBCHAT_Log("input got focus, typing=" .. tostring(IBCHAT_Typing))
+	-- After Esc the game can give our input focus again for a moment.
+	-- Do not start typing again for that same opening.
+	if not IBCHAT_Typing and IBCHAT_ClosedSerial >= 0 and IBCHAT_ClosedSerial + 1 == IBCHAT_OpenSerial then
+		IBCHAT_Log("got focus right after close, ignored")
+		if IBCHAT_INPUT.HasFocus == nil or IBCHAT_INPUT:HasFocus() then IBCHAT_INPUT:ReleaseFocus() end
+		return
+	end
 	-- clicked straight into our input box
 	if not IBCHAT_Typing and IBCHAT_ShouldShow() then
 		IBCHAT_Typing = true
@@ -515,7 +544,9 @@ function IBChat_OnGotFocus()
 		Component.SetInputMode("cursor")
 		Component.SetTextInput(IBCHAT_INPUT)
 		IBCHAT_GuardTicks = 0
+		IBCHAT_GuardArmed = true
 		IBCHAT_GuardTimer:Schedule(0.1)
+		IBCHAT_GuardKeepTimer:Schedule(1.2)
 	end
 end
 
@@ -790,6 +821,8 @@ function IBChat_OnComponentLoad()
 	IBCHAT_FocusTimer:Bind(function() IBCHAT_OpenNow() end)
 	IBCHAT_GuardTimer = Callback2.Create()
 	IBCHAT_GuardTimer:Bind(function() IBCHAT_GuardFocus() end)
+	IBCHAT_GuardKeepTimer = Callback2.Create()
+	IBCHAT_GuardKeepTimer:Bind(function() IBCHAT_GuardKeep() end)
 	IBCHAT_RelayoutTimer = Callback2.Create()
 	IBCHAT_RelayoutTimer:Bind(function() IBCHAT_Layout() end)
 
@@ -1190,7 +1223,19 @@ local function IBCHAT_OpenMenu(tabIndex)
 	IBCHAT_UpdateMenu()
 	local x, y = 100, 100
 	if Component.GetCursorPos ~= nil then x, y = Component.GetCursorPos() end
+	-- keep the whole menu on screen (the main chat is at the bottom)
+	local sw, sh = 1920, 1080
+	if Component.GetScreenSize ~= nil then
+		local w, h = Component.GetScreenSize()
+		if type(w) == "number" and w > 0 then sw = w end
+		if type(h) == "number" and h > 0 then sh = h end
+	end
+	if x + 170 > sw - 10 then x = sw - 10 - 170 end
+	if y + 278 > sh - 10 then y = sh - 10 - 278 end
+	if x < 0 then x = 0 end
+	if y < 0 then y = 0 end
 	IBCHAT_MENU:SetDims("left:" .. math.floor(x) .. "; top:" .. math.floor(y) .. "; width:170; height:278")
+	IBCHAT_SetMenuLabels()
 	IBCHAT_CATCHER:Show(true)
 	IBCHAT_MENU:Show(true)
 end
@@ -1348,6 +1393,21 @@ function IBChat_OnFloatJumpClick(args)
 	if view == nil then return end
 	view.scroll = 0
 	IBCHAT_ViewLayout(view)
+end
+
+-- Menu labels: set them from Lua in white, so they always show.
+function IBCHAT_SetMenuLabels()
+	for i, g in ipairs(IBCHAT_GROUPS) do
+		local t = Component.GetWidget("IBChatMenuLabel" .. i)
+		if t ~= nil then t:SetText(g.label) t:SetTextColor("#FFFFFF") end
+	end
+	for i, label in ipairs({ "Rename Tab", nil, "Close Tab" }) do
+		local t = Component.GetWidget("IBChatMenuActionText" .. i)
+		if t ~= nil then
+			if label ~= nil then t:SetText(label) end
+			t:SetTextColor("#FFFFFF")
+		end
+	end
 end
 
 -- Called from IBChat_OnComponentLoad
