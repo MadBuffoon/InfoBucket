@@ -1829,7 +1829,8 @@ function UI.Thumper.FillRow(comp, n, d)
 	-- Health bar and %
 	local hp = math.max(0, math.min(1, d.health or 0))
 	local hpColour = HealthTextColor(hp)
-	Component.GetWidget("ThumperHpBar" .. n):SetMaskDims("left:8; width:" .. math.floor(hp * UI.Thumper.BarWidth + 0.5))
+	UI.Thumper.HpFill[n] = math.floor(hp * UI.Thumper.BarWidth + 0.5)
+	UI.Thumper.SetMaskFill("ThumperHpBar" .. n, UI.Thumper.HpFill[n], 32 + (n - 1) * UI.Thumper.RowHeight)
 	Component.GetWidget("ThumperHpBar" .. n):SetParam("tint", hpColour:toRGB())
 	local hpText = Component.GetWidget("ThumperHpText" .. n)
 	hpText:SetText(math.floor(hp * 100 + 0.5) .. "%")
@@ -1837,7 +1838,8 @@ function UI.Thumper.FillRow(comp, n, d)
 
 	-- Capacity bar and % (or the state, if it is not thumping yet / any more)
 	local cap = math.max(0, math.min(1, d.capacity or 0))
-	Component.GetWidget("ThumperCapBar" .. n):SetMaskDims("left:8; width:" .. math.floor(cap * UI.Thumper.BarWidth + 0.5))
+	UI.Thumper.CapFill[n] = math.floor(cap * UI.Thumper.BarWidth + 0.5)
+	UI.Thumper.SetMaskFill("ThumperCapBar" .. n, UI.Thumper.CapFill[n], 51 + (n - 1) * UI.Thumper.RowHeight)
 	local capText = Component.GetWidget("ThumperCapText" .. n)
 	-- While landing, packing or leaving, hide the capacity bar (and its backing)
 	-- so the status text is easy to read. Show it again while thumping.
@@ -1952,6 +1954,7 @@ function UI.Thumper.Refresh()
 		height = count * UI.Thumper.RowHeight + 6
 	end
 	UI.Thumper.SetHeightKeepTop(comp, height)
+	UI.Thumper.UpdateMaskScale()
 
 	UI.Thumper.UpdateVisibility()
 end
@@ -1979,7 +1982,31 @@ function IBRestoreFrameScale(frame, settingName)
 	end
 end
 
+-- Mask (bar fill) positions in percent of the frame, so the fills scale with the
+-- frame in the HUD Editor. Pixel values in SetMaskDims stay at 100% size.
+local function IBMaskPct(px, total)
+	return string.format("%.3f", px / total * 100) .. "%"
+end
+
+-- Re-place the bar fills of every thumper row for the current frame height
+function UI.Thumper.UpdateMaskScale()
+	for n = 1, 3 do
+		UI.Thumper.SetMaskFill("ThumperHpBar" .. n, UI.Thumper.HpFill[n] or 0, 32 + (n - 1) * UI.Thumper.RowHeight)
+		UI.Thumper.SetMaskFill("ThumperCapBar" .. n, UI.Thumper.CapFill[n] or 0, 51 + (n - 1) * UI.Thumper.RowHeight)
+	end
+end
+
+UI.Thumper.HpFill = {}
+UI.Thumper.CapFill = {}
+
+function UI.Thumper.SetMaskFill(name, fillPx, top)
+	local h = UI.Thumper.CurrentHeight or UI.Thumper.FrameHeight
+	Component.GetWidget(name):SetMaskDims("left:" .. IBMaskPct(8, 320) .. "; width:" .. IBMaskPct(fillPx, 320)
+		.. "; top:" .. IBMaskPct(top, h) .. "; height:" .. IBMaskPct(6, h))
+end
+
 function UI.Thumper.SetHeightKeepTop(comp, height)
+	UI.Thumper.CurrentHeight = height
 	local b = comp:GetBounds()
 	if b ~= nil and b.top ~= nil and b.height ~= height then
 		comp:SetDims("top:" .. math.floor(b.top + 0.5) .. "; height:" .. height)
@@ -2451,7 +2478,19 @@ function SquadsUpdateHudVisibility()
 end
 
 -- Changes the frame height without moving its top edge (grows downward)
+
+-- Squad health bar fill in percent of the frame, so it scales with the frame
+function SquadsSetBarMask(n, w, top)
+	local h = SquadsState.CurrentHeight
+	if h == nil or h <= 0 then
+		h = 314
+	end
+	Component.GetWidget("HpBar" .. n):SetMaskDims("left:" .. IBMaskPct(8, 392) .. "; width:" .. IBMaskPct(w, 392)
+		.. "; top:" .. IBMaskPct(top, h) .. "; height:" .. IBMaskPct(6, h))
+end
+
 function SquadsSetHeightKeepTop(frame, height)
+	SquadsState.CurrentHeight = height
 	local b = frame:GetBounds()
 	if b ~= nil and b.top ~= nil then
 		if b.height ~= height then
@@ -2514,6 +2553,9 @@ function SquadsDrawHud()
 		SquadsDrawRow(n, list[n])
 	end
 	SquadsSetHeightKeepTop(frame, math.max(1, count) * ROW_HEIGHT + 4 + SquadsState.HeaderOffset)
+	for n = 1, MAX_ROWS do
+		SquadsSetBarMask(n, SquadsState.BarWidth[n] or 0, (n - 1) * ROW_HEIGHT + (SquadsState.HeaderOffset or 0) + 29)
+	end
 	SquadsUpdateArrows()
 	SquadsUpdateHudVisibility()
 end
@@ -2545,7 +2587,7 @@ function SquadsPlaceRow(n, offset)
 	-- the health bar fill is a mask; keep its current width and move it down with the row
 	local bar = Component.GetWidget("HpBar" .. n)
 	local w = SquadsState.BarWidth[n] or 0
-	bar:SetMaskDims("left:8; width:" .. w .. "; top:" .. (t + 29) .. "; height:6")
+	SquadsSetBarMask(n, w, t + 29)
 end
 
 function SquadsDrawRow(n, m)
@@ -2625,7 +2667,7 @@ function SquadsDrawRow(n, m)
 		end
 	end
 	SquadsState.BarWidth[n] = math.floor(ratio * BAR_WIDTH + 0.5)
-	bar:SetMaskDims("left:8; width:" .. SquadsState.BarWidth[n] .. "; top:" .. ((n - 1) * ROW_HEIGHT + (SquadsState.HeaderOffset or 0) + 29) .. "; height:6")
+	SquadsSetBarMask(n, SquadsState.BarWidth[n], (n - 1) * ROW_HEIGHT + (SquadsState.HeaderOffset or 0) + 29)
 	bar:SetParam("tint", barColor:toRGB())
 	hpText:SetText(text)
 	if m.state == "living" or m.state == nil then
