@@ -1746,8 +1746,8 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 				<!-- input bar -->
 				<Group id="IBChatInputGroup" dimensions="left:2; right:100%-2; bottom:100%-2; height:22">
 					<StillArt dimensions="dock:fill" style="texture:colors; region:black; tint:#18222C; alpha:0.95; eatsmice:false"/>
-					<Text id="IBChatChannel" dimensions="width:220; left:6; height:100%" style="font:Demi_11; halign:left; valign:center; clip:false; wrap:false; eatsmice:false; visible:false"/>
-					<TextInput id="IBChatInput" dimensions="dock:fill" class="#TextInput" style="font:Demi_11; valign:center; wrap:false; maxlen:256; texture:colors; region:transparent; visible:false;">
+					<Text id="IBChatChannel" dimensions="width:220; left:6; height:100%" style="font:Demi_11; halign:left; valign:center; clip:false; wrap:false; eatsmice:false"/>
+					<TextInput id="IBChatInput" dimensions="dock:fill" class="#TextInput" style="font:Demi_11; valign:center; wrap:false; maxlen:256; color:#FFFFFF; texture:colors; region:transparent;">
 						<Events>
 							<OnGotFocus bind="IBChat_OnGotFocus"/>
 							<OnLostFocus bind="IBChat_OnLostFocus"/>
@@ -1756,12 +1756,13 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 							<OnTab bind="IBChat_OnTabKey"/>
 							<OnPrevious bind="IBChat_OnUpArrow"/>
 							<OnNext bind="IBChat_OnDownArrow"/>
+							<OnEscape bind="IBChat_OnInputEscape"/>
 						</Events>
 					</TextInput>
 					<!-- The base game chat (R5Chat) is moved ("fostered") into this clipped strip.
 					     Its input bar sits at the bottom of the strip; its tabs and message log
 					     are above the strip and clipped away. The base game handles all typing. -->
-					<Group id="IBChatInputHost" dimensions="dock:fill" style="clip:true"/>
+					<Group id="IBChatInputHost" dimensions="dock:fill" style="clip:true; visible:false"/>
 				</Group>
 				<!-- resize wedge: triangle in the lower-right corner, shown only while the mouse cursor is visible -->
 				<Group id="IBChatWedge_main" dimensions="right:100%; width:18; bottom:100%; height:18" style="visible:false">

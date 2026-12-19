@@ -132,6 +132,7 @@ local IBCHAT_WaitingRecords = {}     -- those messages, for unread marks later
 local IBCHAT_ClosedAt = nil         -- time when typing ended (Enter / Esc)
 local IBCHAT_ClosedSerial = -1      -- opening number that was closed by Esc / submit
 local IBCHAT_PendingText = nil   -- text to put in our input when it opens
+local IBCHAT_ShowStock = true    -- compare mode: base game chat window shown (declared here so earlier functions see it)
 local IBCHAT_OpenSerial = 0      -- counts how often the input was opened
 local IBCHAT_SubmitArmed = true  -- false right after opening, until the opening key is released
 local IBCHAT_SettingText = false -- true while we change the input text ourselves
@@ -211,7 +212,7 @@ local function IBCHAT_UpdateChannelTag()
 	end
 	IBCHAT_CHANNEL:SetText(text)
 	IBCHAT_CHANNEL:SetTextColor(color)
-	IBCHAT_INPUT:SetTextColor(color)
+	IBCHAT_INPUT:SetTextColor("#FFFFFF")
 	local dims = IBCHAT_CHANNEL:GetTextDims(true)
 	IBCHAT_INPUT:SetDims("left:" .. (dims.width + 14) .. "; right:100%-4")
 end
@@ -491,15 +492,54 @@ function IBChat_CloseInput(fromEscape)
 	IBCHAT_SetInputText("")
 	if IBCHAT_INPUT.HasFocus == nil or IBCHAT_INPUT:HasFocus() then IBCHAT_INPUT:ReleaseFocus() end
 	Component.SetTextInput(nil)
-	Component.SetInputMode("game")
+	-- always release InfoBucket's own cursor lock (same as stock LeaveChatMode)
+	Component.SetInputMode(nil)
 	-- the window stays clickable so the input bar and mouse wheel work
 end
 
 -- args = {command = true} for "/", {reply = true}, {text = "..."} or {}
 function IBChat_OnBeginChat(args)
-	-- The base game chat input sits in our input strip and handles Enter / /
-	-- itself. We do not open our own (hidden) input any more.
-	return
+	-- Enter / "/" / reply ("r"). While the base game chat window is shown
+	-- (Stock: on) the base game chat opens its own input, so we stay closed and
+	-- never show two input boxes. With Stock: off the base game chat is parked
+	-- with inputLock and ignores these keys, so we open our own input bar.
+	if IBCHAT_ShowStock then return end
+	if not IBCHAT_ShouldShow() then return end
+	if type(args) ~= "table" then args = {} end
+	local text = ""
+	if args.command then
+		text = "/"
+	elseif args.reply then
+		if #IBCHAT_Whispers == 0 then return end
+		text = "/r "
+	elseif type(args.text) == "string" then
+		text = args.text
+	end
+	if IBCHAT_Typing then
+		if text ~= "" then IBCHAT_SetInputText(text) end
+		IBCHAT_TakeFocus()
+		return
+	end
+	IBCHAT_PendingText = text
+	IBCHAT_OpenNow()
+	-- "/r " or "/tell name " given by the key / menu: apply the channel switch now
+	if IBCHAT_Typing and text ~= "" and text ~= "/" then IBChat_OnTextChange({}) end
+end
+
+IBCHAT_OpenWhisperTo = function (name)
+	if name == nil or name == "" or not IBCHAT_ShouldShow() then return end
+	if not IBCHAT_Typing then
+		IBCHAT_PendingText = ""
+		IBCHAT_OpenNow()
+	end
+	IBCHAT_WhisperTo = name
+	IBCHAT_UpdateChannelTag()
+	IBCHAT_SetInputText("")
+	IBCHAT_TakeFocus()
+end
+
+function IBChat_OnInputEscape()
+	IBChat_CloseInput(true)
 end
 
 -- Clicking the input bar opens chat
@@ -604,6 +644,10 @@ function IBChat_OnEscape()
 	-- If our rename popup is open, Esc cancels it.
 	if IBCHAT_RenameIsOpen ~= nil and IBCHAT_RenameIsOpen() then
 		IBCHAT_CloseRename()
+		return
+	end
+	if IBCHAT_Typing then
+		IBChat_CloseInput(true)
 		return
 	end
 	-- The base game chat frame is hidden while it sits in our input strip, so
@@ -733,9 +777,24 @@ function IBChat_OnSubmit(args)
 					else
 						IBCHAT_System("You are not connected to the " .. IBCHAT_ChannelLabel(ch) .. " channel.")
 					end
-				elseif IBCHAT_REPLY_SLASH[cmd] and IBCHAT_Whispers[1] then
-					IBCHAT_WhisperTo = IBCHAT_Whispers[1]
-					IBCHAT_UpdateChannelTag()
+				elseif IBCHAT_WHISPER_SLASH[cmd] then
+					-- "/w name message" sent with Enter before the channel switch happened
+					local name, msg = string.match(rest, "^(%S+)%s*(.*)$")
+					if name ~= nil then
+						IBCHAT_WhisperTo = name
+						IBCHAT_UpdateChannelTag()
+						if IBCHAT_Trim(msg) ~= "" then IBCHAT_Send(msg) end
+					end
+				elseif IBCHAT_REPLY_SLASH[cmd] then
+					local last = IBCHAT_Whispers[1]
+					if last == nil then
+						IBCHAT_System("Nobody has whispered you yet.")
+					else
+						IBCHAT_WhisperTo = last
+						IBCHAT_WhisperIdx = 1
+						IBCHAT_UpdateChannelTag()
+						if IBCHAT_Trim(rest) ~= "" then IBCHAT_Send(rest) end
+					end
 				end
 			elseif IBCHAT_StockSlash(cmd, rest) then
 				-- handled above
@@ -915,13 +974,13 @@ local IBCHAT_HolderPath = nil
 local IBCHAT_StockParked = false     -- true while the stock chat is in our off-screen holder
 -- Compare mode: show the base game chat window in its normal spot next to ours.
 -- Default ON for testing. Saved as IBChatShowStock ("1" / "0").
-local IBCHAT_ShowStock = true
+IBCHAT_ShowStock = true   -- declared near the top (used by IBChat_OnBeginChat)
 local IBCHAT_ApplyStockMode   -- defined below
 local IBCHAT_ExternalFoster = false  -- true while Lobby / Garage / etc. borrowed the stock chat
 
 local function IBCHAT_GetHolderPath()
 	if IBCHAT_HolderPath == nil then
-		IBCHAT_HolderPath = Component.GetInfo() .. ":IBChatInputHost"
+		IBCHAT_HolderPath = Component.GetInfo() .. ":IBChatStockHolder"
 	end
 	return IBCHAT_HolderPath
 end
@@ -940,6 +999,7 @@ IBCHAT_ParkStockChat = function ()
 	Component.GenerateEvent("MY_FOSTER_CHAT_TAB", {
 		foster = IBCHAT_GetHolderPath(),
 		fosterheight = h,
+		inputLock = true,   -- stock chat ignores Enter / "/" / reply: only our input opens
 	})
 	-- the base game chat was just added to our input strip: put the resize
 	-- wedges back on top of it
@@ -2304,8 +2364,9 @@ function IBChat_OnPlayerMenuClick(args)
 	IBCHAT_CloseMenu()
 	if action == nil or name == nil then return end
 	if action == "whisper" then
-		-- same as the stock Friends list "Whisper": opens chat with "/tell name "
-		Component.GenerateEvent("MY_BEGIN_CHAT", { text = "/tell " .. name .. " " })
+		-- open InfoBucket's own input bar in whisper mode for this player
+		-- (no MY_BEGIN_CHAT, so the base game chat input does not open too)
+		IBCHAT_OpenWhisperTo(name)
 	elseif action == "invite" then
 		if Squad ~= nil and Squad.Invite ~= nil then
 			Squad.Invite(name)
