@@ -434,8 +434,16 @@ function OnComponentLoad() --Starter
 		local v = Component.GetSetting("IBChatInstalled")
 		if v == nil then v = Component.GetSetting("ibchatinstalled") end
 		IB_ChatSeenLastTime = (v == "1" or v == 1 or v == true or v == "true")
+		IB_ChatSeenRaw = v
 	end
-	log("[IBOptionsDBG] InfoBucket OnComponentLoad, chat seen last time=" .. tostring(IB_ChatSeenLastTime) .. " t=" .. tostring(System ~= nil and System.GetClientTime ~= nil and System.GetClientTime() or "?"))
+	-- Also look for InfoBucket Chat itself: its own saved settings exist once it has run.
+	-- (System.GetSettings reads another component's settings; nil if there are none.)
+	IB_ChatSettingsFound = false
+	if System ~= nil and System.GetSettings ~= nil then
+		local t = System.GetSettings("infobucketchat")
+		IB_ChatSettingsFound = (type(t) == "table" and next(t) ~= nil)
+	end
+	log("[IBOptionsDBG] InfoBucket OnComponentLoad, chat seen last time=" .. tostring(IB_ChatSeenLastTime) .. " raw=" .. tostring(IB_ChatSeenRaw) .. " type=" .. type(IB_ChatSeenRaw) .. " chatSettings=" .. tostring(IB_ChatSettingsFound) .. " t=" .. tostring(System ~= nil and System.GetClientTime ~= nil and System.GetClientTime() or "?"))
 	-- Start with target window hidden (no target yet)
 	-- Thumper Monitor starts hidden until a thumper is nearby
 	if Component.GetFrame("ThumperInfo") then
@@ -8326,12 +8334,10 @@ function IB_FinishAddonOptions()
 	if IB_OptionsBuilt then return end
 	IB_OptionsBuilt = true
 	local chatNow = IB_RegisteredComponents.chat == true
-	if not chatNow and IB_ChatSeenLastTime and Component.SaveSetting ~= nil then
-		-- chat did not announce itself in time this load (or was uninstalled): forget it for next time
-		Component.SaveSetting("IBChatInstalled", nil)
-	end
-	local chatHere = chatNow or IB_ChatSeenLastTime == true
-	log("[IBOptionsDBG] InfoBucket IB_FinishAddonOptions t=" .. tostring(System ~= nil and System.GetClientTime ~= nil and System.GetClientTime() or "?") .. " chat=" .. tostring(IB_RegisteredComponents.chat == true) .. " seenLastTime=" .. tostring(IB_ChatSeenLastTime == true))
+	-- Do NOT clear the remembered flag here: a late announcement is not the same as
+	-- an uninstall, and clearing it made "Show chat" and the Chat tab disappear again.
+	local chatHere = chatNow or IB_ChatSeenLastTime == true or IB_ChatSettingsFound == true
+	log("[IBOptionsDBG] InfoBucket IB_FinishAddonOptions t=" .. tostring(System ~= nil and System.GetClientTime ~= nil and System.GetClientTime() or "?") .. " chat=" .. tostring(IB_RegisteredComponents.chat == true) .. " seenLastTime=" .. tostring(IB_ChatSeenLastTime == true) .. " chatSettings=" .. tostring(IB_ChatSettingsFound == true) .. " chatHere=" .. tostring(chatHere))
 	if chatHere then
 		InterfaceOptions.AddCheckBox({id="GeneralToggleChat", label="Show chat", default=true, subtab = {"General"},
 			tooltip = "Turns the InfoBucket Chat window on or off. Same as Show InfoBucket Chat in the Chat tab."})
