@@ -8,26 +8,28 @@ The **General** tab in the Interface Options has the settings that apply to all 
 
 ## General options
 
-- Enable InfoBucket (on by default): turns the whole addon on or off
 - Shorten big numbers (12.3K, 1.2M) (on by default)
 - Background darkness: 10% to 100% (default 100%)
 - Hide the stock health bar (off by default): hides the base game's health number on the bottom bar (and the stock Health Bar, if you turned that on). The bottom bar also holds the abilities, so they hide with it.
 - Hide the stock energy bar (off by default): hides the base game's energy bar (the arc beside your crosshair).
 - Reset all positions and scales: puts every InfoBucket frame back where it started, at 100% size. It is a tick box because this client has no option buttons: every click resets.
+- Show Reload UI button on ESC menu (on by default): shows a Reload UI button near the bottom center of the screen while the ESC / Dashboard menu is open. Clicking it reloads the UI, same as /reloadui.
+
+InfoBucket itself is always on. There is no master on/off checkbox; each section is turned on or off with the Show / Hide Sections tick boxes below.
 
 The bottom bar stays hidden while either "Hide the stock health bar" or the Skill Slots option "Hide the stock bottom bar and charge bar" is on.
 
 ## Show / Hide Sections
 
-New in 1.6.1. The **Show / Hide Sections** group is a bordered box under the General options, with one tick box for every section:
+New in 1.6.1. The **Show / Hide Sections** group is a bordered box under the General options, with one tick box for each of the core InfoBucket sections:
 
 - Show health
 - Show ammo
 - Show energy
 - Show target info
-- Show Thumper Monitor
-- Show squad
 - Show skill slots
+
+Since 2.0.0, Chat, Deployables, Nameplates, Shields, Squads and Thumper Monitor are standalone addons. Each of them has its own entry in the Interface Options, where it can be turned on or off.
 
 Each tick box does the same as the "Show ..." tick box on that section's own tab, and the two stay in sync. A change made in one place is saved as that section's own setting, so it stays after `/reloadui`.
 
