@@ -3439,9 +3439,24 @@ function IBCHAT_HIST.Trim()
 		end
 	end
 end
+-- history text: one record per line, fields separated by tabs.
+-- Kept on IBCHAT_HIST (not local) so the save and load functions can always find them.
+function IBCHAT_HIST.Esc(v)
+	v = tostring(v or "")
+	v = string.gsub(v, "\\", "\\\\")
+	v = string.gsub(v, "\t", "\\t")
+	v = string.gsub(v, "\n", "\\n")
+	return v
+end
+function IBCHAT_HIST.Unesc(v)
+	v = string.gsub(v, "\\t", "\t")
+	v = string.gsub(v, "\\n", "\n")
+	v = string.gsub(v, "\\\\", "\\")
+	return v
+end
 function IBCHAT_HIST.Line(r)
-	return table.concat({ IBCHAT_Esc(r.channel), IBCHAT_Esc(r.color), IBCHAT_Esc(r.stamp),
-		r.fromSelf and "1" or "0", IBCHAT_Esc(r.author), IBCHAT_Esc(r.itemColor), IBCHAT_Esc(r.itemName), IBCHAT_Esc(r.body),
+	return table.concat({ IBCHAT_HIST.Esc(r.channel), IBCHAT_HIST.Esc(r.color), IBCHAT_HIST.Esc(r.stamp),
+		r.fromSelf and "1" or "0", IBCHAT_HIST.Esc(r.author), IBCHAT_HIST.Esc(r.itemColor), IBCHAT_HIST.Esc(r.itemName), IBCHAT_HIST.Esc(r.body),
 		tostring(r.seq or "") }, "\t")
 end
 local IBCHAT_HistorySaveTimer = nil
@@ -3494,21 +3509,6 @@ local function IBCHAT_ApplyUnreadOption()
 	end
 end
 
--- history text: one record per line, fields separated by tabs
-local function IBCHAT_Esc(v)
-	v = tostring(v or "")
-	v = string.gsub(v, "\\", "\\\\")
-	v = string.gsub(v, "\t", "\\t")
-	v = string.gsub(v, "\n", "\\n")
-	return v
-end
-local function IBCHAT_Unesc(v)
-	v = string.gsub(v, "\\t", "\t")
-	v = string.gsub(v, "\\n", "\n")
-	v = string.gsub(v, "\\\\", "\\")
-	return v
-end
-
 function IBCHAT_SaveHistory()
 	if not IBCHAT_OptHistory then return end
 	local chat, activity = {}, {}
@@ -3554,9 +3554,9 @@ function IBCHAT_HIST.Parse(v, base)
 		local f = {}
 		for field in string.gmatch(lines[i] .. "\t", "([^\t]*)\t") do table.insert(f, field) end
 		if #f >= 8 then
-			local rec = { channel = IBCHAT_Unesc(f[1]), color = IBCHAT_Unesc(f[2]), stamp = IBCHAT_Unesc(f[3]),
-				fromSelf = f[4] == "1", author = IBCHAT_Unesc(f[5]), itemColor = IBCHAT_Unesc(f[6]),
-				itemName = IBCHAT_Unesc(f[7]), body = IBCHAT_Unesc(f[8]) }
+			local rec = { channel = IBCHAT_HIST.Unesc(f[1]), color = IBCHAT_HIST.Unesc(f[2]), stamp = IBCHAT_HIST.Unesc(f[3]),
+				fromSelf = f[4] == "1", author = IBCHAT_HIST.Unesc(f[5]), itemColor = IBCHAT_HIST.Unesc(f[6]),
+				itemName = IBCHAT_HIST.Unesc(f[7]), body = IBCHAT_HIST.Unesc(f[8]) }
 			if rec.color == "" then rec.color = nil end
 			if rec.author == "" then rec.author = nil end
 			if rec.itemColor == "" then rec.itemColor = nil end
