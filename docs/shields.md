@@ -2,7 +2,7 @@
 
 [<- Back to the InfoBucket README](../README.md)
 
-InfoBucket shows shield info and %. The shield panels come from the **InfobucketShields** part, which is included in the InfoBucket zip and has its own entry in the Interface Options (InfoBucketShields).
+InfoBucket shows shield info and %. The shield panels come from the **InfobucketShields** addon, which is included in the InfoBucket zip and has its own entry in the Interface Options (InfoBucketShields).
 
 Shield info was added in v8 (thanks to Afterfriday). Later versions added support for the Deployable Shield, the Hacked Chosen Drone and the Shielded Crater, and fixed the Bastion deployable shield so it updates when it loses health.
 

@@ -2,7 +2,7 @@
 
 [<- Back to the InfoBucket README](../README.md)
 
-New in 1.3. The Thumper Monitor shows the thumpers near you.
+New in 1.3. The Thumper Monitor shows the thumpers near you. Since 2.0.0 it is its own addon, **InfobucketThumper**, included in the InfoBucket zip, with its own entry in the Interface Options.
 
 ![InfoBucket 1.3 Thumper Monitor next to the stock Thumper Status](../screenshots/infobucket-1.3-thumper.png)
 
@@ -18,10 +18,12 @@ New in 1.5: the direction arrows follow the camera while you are in a vehicle or
 
 The **Thumper** tab in the Interface Options has these options:
 
-- Show Thumper Monitor (on or off). You can also turn it on or off under [General -> Show / Hide Sections](general.md#show--hide-sections).
+- Show Thumper Monitor (on or off).
 - Show background
 - Show distance
 - Show other players' thumpers
 - Show while in a vehicle
 - Most thumpers to show (1 to 3)
 - Reset position and scale: puts this panel back where it started, at 100% size. It is a tick box because this client has no option buttons: every click resets.
+
+New in 2.0.0: your own thumpers show as P0-P3 and S0-S3 (0 = Stock). Heavy thumpers count as tier 3 and Improved thumpers as tier 2.

@@ -2,7 +2,7 @@
 
 [<- Back to the InfoBucket README](../README.md)
 
-New in 1.4. The Squads part (merged from the InfoSquads addon) adds squad frames to the HUD and a Squad Menu window.
+New in 1.4. The Squads part (merged from the InfoSquads addon) adds squad frames to the HUD and a Squad Menu window. Since 2.0.0 it is its own addon, **InfobucketSquads**, included in the InfoBucket zip, with its own entry in the Interface Options.
 
 ![InfoBucket 1.4 squad frames on the HUD](../screenshots/infobucket-1.4-squads.png)
 
@@ -36,7 +36,7 @@ New in 1.5: the Squad frames start where the stock squad list sits (top left), a
 
 The **Squads** tab in the Interface Options has these options:
 
-- Show squad (master switch for all squad features, on by default). You can also turn it on or off under [General -> Show / Hide Sections](general.md#show--hide-sections).
+- Show squad (master switch for all squad features, on by default).
 - Show squad frames on the HUD
 - Show health numbers
 - Health text: Cur/Max, Cur, % or % Cur/Max
@@ -51,3 +51,5 @@ The **Squads** tab in the Interface Options has these options:
 - Reset position and scale: puts the squad frames back where they started, at 100% size. It is a tick box because this client has no option buttons: every click resets.
 
 If you used the separate InfoSquads addon, remove it so the two don't run together.
+
+New in 2.0.0: incoming squad invites are answered by name.

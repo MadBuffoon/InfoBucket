@@ -12,10 +12,11 @@ Original thread: [Addon] Info Bucket (archived) - https://web.archive.org/web/20
 - Shield info and %
 - Your deployables, with timers and health, plus 3D timer circles above them in the world
 - Nameplates for players, creatures, vendors and objects
+- Your chat, in the InfoBucket Chat window with tabs
 
 You can move each part anywhere and scale it, turn parts on or off, make them fade away, and change the options in the in-game Interface Options.
 
-> **Every section can be turned on or off individually.** You can do it all in one place under **General -> Show / Hide Sections**, or on each section's own tab. When you hide a section, its move box in the HUD Editor is hidden too.
+> **Every section can be turned on or off individually.** Health, Ammo, Energy, Target and Skill Slots can be turned on or off in one place under **General -> Show / Hide Sections**, or on each section's own tab. Thumper Monitor, Squads, Deployables, Nameplates, Shields and Chat are separate addons, and each one has its own entry in the Interface Options where it can be turned on or off. When you hide a section, its move box in the HUD Editor is hidden too.
 
 ![InfoBucket General options with the Show / Hide Sections group](screenshots/infobucket-1.6.1-general-options.png)
 
@@ -31,22 +32,31 @@ You can move each part anywhere and scale it, turn parts on or off, make them fa
 
 ![InfoBucket 1.2 in game, dusk](screenshots/infobucket-1.2-2.png)
 
-## Sections
+### InfoBucket Chat
 
-| Section | What it does |
-| --- | --- |
-| [General](docs/general.md) | Turn InfoBucket on or off, Show / Hide Sections, HUD Editor boxes, short numbers, background darkness, stock health and energy bars, reset all |
-| [Health](docs/health.md) | Your own health and max health |
-| [Ammo](docs/ammo.md) | Your clip ammo and stored ammo |
-| [Energy](docs/energy.md) | Your energy % |
-| [Target](docs/target.md) | Your target: health, max health, % of health, health bar, level, name and title |
-| [Thumper Monitor](docs/thumper.md) | The thumpers near you, with distance, direction, health and capacity |
-| [Squads](docs/squads.md) | Squad frames on the HUD and the Squad Menu window |
-| [Skill Slots](docs/skill-slots.md) | Your abilities as 5 round slots, cooldowns, Multi Turret charges and the slot 4 H.K.M. charge ring |
-| [Deployables](docs/changelog.md) | Your own deployables with name, timer and health, 3D timer circles above them, and Restock Station + badges |
-| Nameplates | Nameplates for players, creatures, vendors and objects, with all nameplate settings on the Nameplates tab |
-| [Shields](docs/shields.md) | Shield info and %, from the InfobucketShields part |
-| [Changelog](docs/changelog.md) | Full version history |
+![InfoBucket Chat main window with tabs, and an undocked Whispers window with clickable coordinates](screenshots/infobucket-2.0.0-chat-main-undocked-coords.png)
+
+![Right-click menu on a chat tab: choose the channels shown in the tab, Rename Tab, Dock to Main Chat, Remove Tab](screenshots/infobucket-2.0.0-chat-tab-menu.png)
+
+![Right-click menu on a player name: Whisper, Invite, Add Friend, Copy Name](screenshots/infobucket-2.0.0-chat-player-menu.png)
+
+![A ;loc coordinate posted in chat and clicked to set a waypoint, with the nav trail leading to it](screenshots/infobucket-2.0.0-chat-loc-waypoint.png)
+
+## Addons
+
+Since 2.0.0, InfoBucket is split into 7 addons that are installed together from one zip. Each one has its own entry in the Interface Options, so one part can be turned off without the others. Settings from older versions are moved over to the new addons automatically the first time they load.
+
+| Addon | Folder | Pages |
+| --- | --- | --- |
+| InfoBucket (core) | `Infobucket` | [General](docs/general.md), [Health](docs/health.md), [Ammo](docs/ammo.md), [Energy](docs/energy.md), [Target](docs/target.md), [Skill Slots](docs/skill-slots.md) |
+| InfoBucket Chat | `InfobucketChat` | [Chat](docs/chat.md) |
+| InfoBucket Deployables | `InfobucketDeployables` | [Deployables](docs/deployables.md) |
+| InfoBucket Nameplates | `InfobucketNameplates` | [Nameplates](docs/nameplates.md) |
+| InfoBucket Shields | `InfobucketShields` | [Shields](docs/shields.md) |
+| InfoBucket Squads | `InfobucketSquads` | [Squads](docs/squads.md) |
+| InfoBucket Thumper | `InfobucketThumper` | [Thumper Monitor](docs/thumper.md) |
+
+[Changelog](docs/changelog.md) - full version history
 
 ## Install / Update with Meldii
 

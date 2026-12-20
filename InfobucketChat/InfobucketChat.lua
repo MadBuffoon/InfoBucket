@@ -166,8 +166,8 @@ local IBCHAT_GlobalCursor = false
 
 local IBCHAT_DEBUG = false
 
--- ---------- temporary debug log (ON by default, /ibchat debug turns it off/on) ----------
-IBCHAT_DBG_ON = true
+-- ---------- temporary debug log (OFF by default, /ibchat debug turns it on/off) ----------
+IBCHAT_DBG_ON = false
 function IBCHAT_DbgTime()
 	if System ~= nil and System.GetClientTime ~= nil then return tostring(tonumber(System.GetClientTime())) end
 	return "?"
