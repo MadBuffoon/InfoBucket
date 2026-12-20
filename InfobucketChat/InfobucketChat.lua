@@ -1127,20 +1127,47 @@ end
 
 -- "/loc" or "/LOC thumper here" -> "(-620, -664)" / "(-620, -664) thumper here"
 -- ";loc" anywhere (any case, more than once) -> coordinates
+-- Settings (Options > InfoBucket > Chat). Blank turns that one off.
+IBCHAT_LOC.slash = "/loc"
+IBCHAT_LOC.tag = ";loc"
+
+function IBCHAT_LOC.CleanSetting(v, isSlash)
+	if type(v) ~= "string" then return "" end
+	v = string.gsub(v, "^%s+", "")
+	v = string.gsub(v, "%s+$", "")
+	if v == "" then return "" end
+	if isSlash and string.sub(v, 1, 1) ~= "/" then v = "/" .. v end
+	return v
+end
+
+-- Plain (no pattern) case-insensitive search from byte position `init`.
+function IBCHAT_LOC.FindPlain(text, needle, init)
+	return string.find(string.lower(text), string.lower(needle), init, true)
+end
+
+-- "/loc" or "/LOC thumper here" -> "(-620, -664)" / "(-620, -664) thumper here"
+-- ";loc" anywhere (any case, more than once) -> coordinates
 function IBCHAT_LOC.Expand(text)
 	if type(text) ~= "string" then return text end
-	local cmd, rest = string.match(text, "^/(%a+)(.*)$")
-	if cmd ~= nil and string.lower(cmd) == "loc" and (rest == "" or string.match(rest, "^%s")) then
-		local loc = IBCHAT_LOC.Text()
-		if loc == nil then return text end
-		return loc .. rest
+	local slash = IBCHAT_LOC.slash or ""
+	if slash ~= "" and string.sub(text, 1, 1) == "/" then
+		local n = string.len(slash)
+		local head = string.sub(text, 1, n)
+		local rest = string.sub(text, n + 1)
+		if string.lower(head) == string.lower(slash) and (rest == "" or string.match(rest, "^%s")) then
+			local loc = IBCHAT_LOC.Text()
+			if loc == nil then return text end
+			return loc .. rest
+		end
 	end
-	if string.find(string.lower(text), ";loc", 1, true) == nil then return text end
+	local tag = IBCHAT_LOC.tag or ""
+	if tag == "" then return text end
+	if IBCHAT_LOC.FindPlain(text, tag, 1) == nil then return text end
 	local loc = IBCHAT_LOC.Text()
 	if loc == nil then return text end
 	local out, pos = {}, 1
 	while true do
-		local s, e = string.find(string.lower(text), ";loc", pos, true)
+		local s, e = IBCHAT_LOC.FindPlain(text, tag, pos)
 		if s == nil then break end
 		table.insert(out, string.sub(text, pos, s - 1))
 		table.insert(out, loc)
@@ -1307,7 +1334,6 @@ function IBCHAT_LOC.Go(x, y)
 			Game.ShowTrailTo(IBCHAT_LOC.trail, x, y, z)
 		end
 	end
-	IBCHAT_System(string.format("Waypoint set: (%d, %d)", x, y))
 end
 
 function IBChat_OnLocClick(args)
@@ -3467,6 +3493,10 @@ function IBChat_OnChatSetting(id, value)
 		local n = tonumber(value) or 50
 		IBCHAT_Fade.to = math.max(0, math.min(100, n))
 		IBCHAT_FadeWakeAll()
+	elseif id == "IBChatOptLocSlash" then
+		IBCHAT_LOC.slash = IBCHAT_LOC.CleanSetting(value, true)
+	elseif id == "IBChatOptLocTag" then
+		IBCHAT_LOC.tag = IBCHAT_LOC.CleanSetting(value, false)
 	elseif id == "IBChatOptHistory" then
 		IBCHAT_OptHistory = IBCHAT_OptBool(value, true)
 		if not IBCHAT_OptHistory then Component.SaveSetting(IBCHAT_HISTORY_KEY, "") end
@@ -3505,6 +3535,8 @@ InterfaceOptions.AddSlider({ id = "IBChatOptFadeDelay", label = "Fade Delay", de
 	tooltip = "Seconds without activity before the whole chat window fades. 0 = never fade." })
 InterfaceOptions.AddSlider({ id = "IBChatOptFadeTo", label = "Fade To Opacity", default = 50, min = 0, max = 100, inc = 5, suffix = "%", subtab = { "Chat" },
 	tooltip = "How visible the whole chat window is after it fades. 100 = no fade." })
+InterfaceOptions.AddTextInput({ id = "IBChatOptLocSlash", label = "Location Slash Command (blank = off)", default = "/loc", maxlen = 24, subtab = { "Chat" } })
+InterfaceOptions.AddTextInput({ id = "IBChatOptLocTag", label = "Inline Location Tag (blank = off)", default = ";loc", maxlen = 24, subtab = { "Chat" } })
 InterfaceOptions.AddCheckBox({ id = "IBChatOptHistory", label = "Save Chat History Across /reloadui", default = true, subtab = { "Chat" },
 	tooltip = "Keeps the last 60 messages after /reloadui." })
 InterfaceOptions.StopGroup({ subtab = { "Chat" } })
