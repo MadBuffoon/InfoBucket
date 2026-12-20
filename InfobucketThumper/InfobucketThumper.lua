@@ -142,11 +142,16 @@ function UI.Thumper.GetTier(raw)
 	local w = " " .. string.gsub(s, "[^%a%d]", " ") .. " "
 	if string.find(w, " stock ", 1, true) then
 		return "Stock"
-	elseif string.find(w, " iii ", 1, true) or string.find(w, " large ", 1, true) then
+	elseif string.find(w, " iii ", 1, true) or string.find(w, " large ", 1, true)
+		or string.find(w, " t3 ", 1, true) or string.find(w, " tier 3 ", 1, true) then
 		return "T3"
-	elseif string.find(w, " ii ", 1, true) or string.find(w, " medium ", 1, true) then
+	elseif string.find(w, " ii ", 1, true) or string.find(w, " medium ", 1, true)
+		or string.find(w, " heavy ", 1, true) or string.find(w, " t2 ", 1, true)
+		or string.find(w, " tier 2 ", 1, true) then
 		return "T2"
-	elseif string.find(w, " i ", 1, true) or string.find(w, " small ", 1, true) then
+	elseif string.find(w, " i ", 1, true) or string.find(w, " small ", 1, true)
+		or string.find(w, " improved ", 1, true) or string.find(w, " t1 ", 1, true)
+		or string.find(w, " tier 1 ", 1, true) then
 		return "T1"
 	end
 	return nil
@@ -177,8 +182,26 @@ function UI.Thumper.ShortName(raw, kind, knownTier)
 		who = "Personal"
 	end
 
+	-- Names of thumpers I put down: P0-P3 personal, S0-S3 squad. 0 = Stock.
+	-- An untiered Personal or Squad thumper counts as Stock.
+	if kind == "mine" then
+		local letter = "P"
+		if who == "Squad" then
+			letter = "S"
+		end
+		local digit = "0"
+		if tier == "T1" then
+			digit = "1"
+		elseif tier == "T2" then
+			digit = "2"
+		elseif tier == "T3" then
+			digit = "3"
+		end
+		return letter .. digit
+	end
+
 	if tier == nil then
-		return who .. " Thumper"   -- tier not in the name (other players' thumpers): do not guess
+		return who .. " Thumper"   -- tier not in the name: do not guess
 	end
 	return who .. " " .. tier
 end
@@ -401,7 +424,7 @@ end
 -- In layout mode, show example thumpers so the panel can be found and moved
 function UI.Thumper.PreviewRows()
 	local all = {
-		{ name = "Personal T2", kind = "mine", health = 1.0, capacity = 0.40, state = "thumping", seconds = 179, distance = 5, angle = 0 },
+		{ name = "P2", kind = "mine", health = 1.0, capacity = 0.40, state = "thumping", seconds = 179, distance = 5, angle = 0 },
 		{ name = "Thumper", kind = "squad", health = 0.85, capacity = 0.65, state = "thumping", seconds = 95, distance = 120, angle = 90 },
 		{ name = "Thumper", kind = "other", health = 0.6, capacity = 0.3, state = "thumping", seconds = 60, distance = 200, angle = 200 },
 	}
