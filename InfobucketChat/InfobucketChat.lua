@@ -1970,6 +1970,7 @@ local function IBCHAT_OpenMenu(tabIndex)
 	IBCHAT_SetMenuLabels()
 	IBCHAT_CATCHER:Show(true)
 	IBCHAT_MENU:Show(true)
+	IBCHAT_MarkMenuOpened()
 end
 
 function IBChat_OnTabRightClick(args)
@@ -1984,7 +1985,21 @@ function IBChat_OnFloatRightClick(args)
 	if f ~= nil and IBCHAT_Floats[f] ~= nil then IBCHAT_OpenMenu(IBCHAT_Floats[f].tab) end
 end
 
+-- The right-click that opens a menu can also reach the click-catcher behind it
+-- (for example when the button is released after the catcher appeared). Ignore
+-- "clicked outside" for a moment after a menu opens, so the menu stays open.
+IBCHAT_MenuOpenedAt = nil
+function IBCHAT_MarkMenuOpened()
+	IBCHAT_MenuOpenedAt = IBCHAT_Now()
+end
 function IBChat_OnMenuOutside()
+	if IBCHAT_MenuOpenedAt ~= nil then
+		local now = IBCHAT_Now()
+		if now ~= nil and now - IBCHAT_MenuOpenedAt < 300 then
+			IBCHAT_DBG("clicked outside ignored: menu just opened")
+			return
+		end
+	end
 	IBCHAT_CloseMenu()
 end
 
@@ -2653,6 +2668,7 @@ function IBChat_OnLineRightClick(args)
 	f:SetDims(string.format("left:%d; top:%d; width:%d; height:%d", math.floor(x), math.floor(y), IBCHAT_PMENU_W, h))
 	if IBCHAT_CATCHER ~= nil then IBCHAT_CATCHER:Show(true) end
 	f:Show(true)
+	IBCHAT_MarkMenuOpened()
 end
 
 local function IBCHAT_HoverRow(args, on)
