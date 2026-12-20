@@ -493,6 +493,11 @@ function IBCHAT_ScrollView(view, lines)
 	IBCHAT_RefocusAfterScroll()
 end
 
+-- Forward declaration: IBCHAT_TakeFocus is a local defined further down, and a
+-- local is only visible below its declaration. Without this line the call in
+-- IBCHAT_RefocusAfterScroll looked for a global that does not exist.
+local IBCHAT_TakeFocus
+
 -- Scrolling moves message widgets, which can take the keyboard away while
 -- typing. Give it back (same rules as auto-refocus), keeping the typed text.
 function IBCHAT_RefocusAfterScroll()
@@ -575,7 +580,7 @@ local function IBCHAT_SetInputText(text)
 	IBCHAT_SettingText = false
 end
 
-local function IBCHAT_TakeFocus()
+IBCHAT_TakeFocus = function ()
 	Component.SetInputMode("cursor")
 	Component.SetTextInput(IBCHAT_INPUT)
 	IBCHAT_INPUT:SetFocus()
@@ -2500,6 +2505,11 @@ end
 
 -- ---------- tab menu ----------
 
+-- Forward declaration of the player menu's name (set further down). A local is
+-- only visible below its declaration, so without this IBCHAT_MenuKeepsCursor
+-- read a global that is always nil and never saw the player menu open.
+local IBCHAT_PlayerMenuName
+
 -- true while a tab menu, player menu, Rename Tab or Copy Name box is open
 function IBCHAT_MenuKeepsCursor()
 	if IBCHAT_MenuTab ~= nil then return true end
@@ -3231,7 +3241,7 @@ end
 local IBCHAT_PMENU_W = 150
 local IBCHAT_PMENU_ROW_H = 19
 local IBCHAT_PMENU_HEAD_H = 22
-local IBCHAT_PlayerMenuName = nil
+IBCHAT_PlayerMenuName = nil
 local IBCHAT_PlayerMenuItems = {}   -- row number -> action
 
 -- Friends.GetList() returns { unique_name = ..., status_type = ... } entries
