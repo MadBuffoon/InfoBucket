@@ -425,6 +425,17 @@ end
 --#######################################
 do
 function OnComponentLoad() --Starter
+	-- InfoBucket Chat registration can arrive too late on /reloadui (timers may run
+	-- before the other addons load). When chat registers, InfoBucket saves
+	-- "IBChatInstalled". Read that here (after the component is loaded, never while
+	-- the file is loading): if it was seen last time, treat chat as installed.
+	IB_ChatSeenLastTime = false
+	if Component.GetSetting ~= nil then
+		local v = Component.GetSetting("IBChatInstalled")
+		if v == nil then v = Component.GetSetting("ibchatinstalled") end
+		IB_ChatSeenLastTime = (v == "1" or v == 1 or v == true or v == "true")
+	end
+	log("[IBOptionsDBG] InfoBucket OnComponentLoad, chat seen last time=" .. tostring(IB_ChatSeenLastTime) .. " t=" .. tostring(System ~= nil and System.GetClientTime ~= nil and System.GetClientTime() or "?"))
 	-- Start with target window hidden (no target yet)
 	-- Thumper Monitor starts hidden until a thumper is nearby
 	if Component.GetFrame("ThumperInfo") then
@@ -8295,6 +8306,7 @@ end
 -- ##########################################################################
 IB_RegisteredComponents = {}
 IB_OptionsBuilt = false
+IB_ChatSeenLastTime = false
 
 function IB_OnRegisterComponent(args)
 	if type(args) ~= "table" or type(args.id) ~= "string" then return end
@@ -8329,15 +8341,3 @@ function IB_FinishAddonOptions()
 		IB_ChatTabOptions()
 	end
 end
-
--- InfoBucket Chat registration can arrive too late on /reloadui (timers may run
--- before the other addons load). So when chat registers, InfoBucket saves
--- "IBChatInstalled". On the next load that saved flag counts as "chat installed",
--- so "Show chat" and the Chat tab are added even if the announcement is late.
-IB_ChatSeenLastTime = false
-if Component.GetSetting ~= nil then
-	local v = Component.GetSetting("IBChatInstalled")
-	if v == nil then v = Component.GetSetting("ibchatinstalled") end
-	IB_ChatSeenLastTime = (v == "1" or v == 1 or v == true or v == "true")
-end
-log("[IBOptionsDBG] InfoBucket file loaded, chat seen last time=" .. tostring(IB_ChatSeenLastTime) .. " t=" .. tostring(System ~= nil and System.GetClientTime ~= nil and System.GetClientTime() or "?"))
