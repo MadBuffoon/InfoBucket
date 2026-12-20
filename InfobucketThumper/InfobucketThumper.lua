@@ -20,6 +20,15 @@ UI = {
 
 
 
+local COLORS = {
+	WHITE = Colors.Create("ffffff"),
+	STOCK_GREEN = Colors.Create("5AE332"),
+	STOCK_BLUE = Colors.Create("70A6D0"),
+	LOW_YELLOW = Colors.Create("FFE033"),
+	LOW_ORANGE = Colors.Create("FF9A2E"),
+	LOW_RED = Colors.Create("FF4040"),
+}
+
 local Warn = { HealthYellow = 60, HealthOrange = 40, HealthRed = 25 }
 
 function HealthTextColor(ratio)
@@ -607,13 +616,15 @@ function IBRestoreFrameScale(frame, settingName)
 	if frame == nil then
 		return
 	end
-	local scale = tonumber(Component.GetSetting(settingName))
+	local raw = Component.GetSetting(settingName)
+	local scale = nil
+	if raw ~= nil then scale = tonumber(raw) end
 	if scale == nil then
 		local v = Component.GetSetting(string.lower(settingName))
 		if type(v) == "string" then
 			v = string.match(v, "[%d%.]+")
 		end
-		scale = tonumber(v)
+		if v ~= nil then scale = tonumber(v) end
 	end
 	if scale ~= nil and scale > 0 and scale ~= 100 then
 		frame:SetParam("ScaleX", scale / 100)

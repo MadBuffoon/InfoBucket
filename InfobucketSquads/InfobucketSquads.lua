@@ -41,10 +41,12 @@ end
 
 local function IBSquads_RestoreFrameScale(frame, settingName)
 	if frame == nil then return end
-	local scale = tonumber(Component.GetSetting(settingName))
+	local raw = Component.GetSetting(settingName)
+	local scale = nil
+	if raw ~= nil then scale = tonumber(raw) end
 	if scale == nil then
 		local v = Component.GetSetting(string.lower(settingName))
-		scale = tonumber(v)
+		if v ~= nil then scale = tonumber(v) end
 	end
 	if scale ~= nil and scale > 0 then
 		local k = scale / 100
@@ -2365,6 +2367,8 @@ function OnSquadsEnterZone(args)
 	SquadsRefreshAll()
 	SquadsApplyStockFrame()
 end
+-- SquadsSettings is local to this block; share it with the code below
+IB_SquadsSettings = SquadsSettings
 end
 
 function SquadsOnLookAt(args)
@@ -2429,7 +2433,7 @@ local function IBSquads_UpdateMobility()
 	if InterfaceOptions.DisableFrameMobility ~= nil then
 		local f = Component.GetFrame("SquadFrames")
 		if f ~= nil then
-			InterfaceOptions.DisableFrameMobility(f, not SquadsSettings.Show)
+			InterfaceOptions.DisableFrameMobility(f, not IB_SquadsSettings.Show)
 		end
 	end
 end

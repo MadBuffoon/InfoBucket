@@ -36,10 +36,12 @@ end
 
 local function DEP_RestoreFrameScale(frame, settingName)
 	if frame == nil then return end
-	local scale = tonumber(Component.GetSetting(settingName))
+	local raw = Component.GetSetting(settingName)
+	local scale = nil
+	if raw ~= nil then scale = tonumber(raw) end
 	if scale == nil then
 		local v = Component.GetSetting(string.lower(settingName))
-		scale = tonumber(v)
+		if v ~= nil then scale = tonumber(v) end
 	end
 	if scale ~= nil and scale > 0 then
 		local k = scale / 100
@@ -618,9 +620,9 @@ function IB_Deployables_OnLoad()
 			IB_Deployables_HandleOption(id, val)
 		end
 	end, "InfoBucket Deployables")
+	InterfaceOptions.AddMovableFrame({ frame = Component.GetFrame("DeployablesInfo"), label = "Deployables", scalable = true })
 	DEP_RestoreFrameScale(Component.GetFrame("DeployablesInfo"), "FrameScale:DeployablesInfo")
 	DEP_RequestMigration()
-	InterfaceOptions.AddMovableFrame({ frame = Component.GetFrame("DeployablesInfo"), label = "Deployables", scalable = true })
 	local f = Component.GetFrame("DeployablesInfo")
 	if f ~= nil then f:Show(false) end
 	DEP_StartTimer()
