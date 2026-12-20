@@ -997,7 +997,11 @@ function DEP_DUR.MigrateLearned()
 		local n = tonumber(saved)
 		if n ~= nil then
 			n = math.min(DEP_DUR.max, math.ceil(n))
-			local sliderSaved = tonumber(Component.GetSetting(DEP_DUR.SliderKey(t)))
+			-- read into a local first: when nothing is saved, Component.GetSetting returns
+			-- no value at all, and tonumber() with no argument stops the addon with an error
+			local sliderRaw = Component.GetSetting(DEP_DUR.SliderKey(t))
+			local sliderSaved = nil
+			if sliderRaw ~= nil then sliderSaved = tonumber(sliderRaw) end
 			local manual = sliderSaved ~= nil and sliderSaved > 0 and sliderSaved ~= DEP_DUR.Default(t)
 			if not manual and n > DEP_DUR.Default(t) then
 				DEP_DUR.SetSlider(t, n)
