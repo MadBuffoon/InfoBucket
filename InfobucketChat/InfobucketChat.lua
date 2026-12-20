@@ -1334,6 +1334,8 @@ function IBCHAT_LOC.Go(x, y)
 			Game.ShowTrailTo(IBCHAT_LOC.trail, x, y, z)
 		end
 	end
+	-- close typing the same way Esc does, so the player can move right away
+	if IBCHAT_Typing and IBChat_CloseInput ~= nil then IBChat_CloseInput(true, "waypoint click") end
 end
 
 function IBChat_OnLocClick(args)
