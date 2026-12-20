@@ -2947,7 +2947,7 @@ end
 
 local IBCHAT_MAIN_DEFAULT_W, IBCHAT_MAIN_DEFAULT_H = 800, 250   -- InfoBucket.xml IBChat frame
 local function IBCHAT_MinSize(key)
-	if key == "main" then return IBCHAT_MAIN_DEFAULT_W, IBCHAT_MAIN_DEFAULT_H end
+	if key == "main" then return 320, 160 end   -- smallest main window size (default stays 800x250)
 	return 200, 100
 end
 
@@ -2990,6 +2990,27 @@ local function IBCHAT_RestoreGeom(key)
 	if x == nil then return end
 	x, y, w, h = IBCHAT_ClampRect(key, tonumber(x), tonumber(y), tonumber(w), tonumber(h))
 	IBCHAT_PlaceFrame(frame, x, y, w, h)
+end
+
+-- Reset the main chat window to its default place and size (Options tick box).
+-- Floating windows are left alone.
+IBCHAT_RESET = { loaded = false }
+function IBCHAT_RESET.Main()
+	if IBCHAT_FRAME == nil then return end
+	Component.SaveSetting("IBChatGeom_main", nil)
+	Component.SaveSetting("FrameDims:IBChat", nil)
+	Component.SaveSetting("FrameScale:IBChat", nil)
+	if IBCHAT_FRAME.GetInitialDims ~= nil then
+		IBCHAT_FRAME:SetDims(IBCHAT_FRAME:GetInitialDims())
+	end
+	local sw, sh = IBCHAT_ScreenSize()
+	local x, y, w, h = IBCHAT_ClampRect("main", 0, sh - 2 - IBCHAT_MAIN_DEFAULT_H, IBCHAT_MAIN_DEFAULT_W, IBCHAT_MAIN_DEFAULT_H)
+	IBCHAT_PlaceFrame(IBCHAT_FRAME, x, y, w, h)
+	IBCHAT_FRAME:SetParam("ScaleX", 1)
+	IBCHAT_FRAME:SetParam("ScaleY", 1)
+	IBCHAT_UpdateTabBar()
+	IBCHAT_Layout()
+	IBCHAT_UpdateWedges()
 end
 
 local function IBCHAT_RestoreAllGeom()
@@ -3620,6 +3641,9 @@ function IBChat_OnChatSetting(id, value)
 			Component.SaveSetting(IBCHAT_HISTORY_KEY, "")
 			Component.SaveSetting(IBCHAT_HIST.activityKey, "")
 		end
+	elseif id == "IBChatOptResetGeom" then
+		-- tick box used as a button: every click (tick or untick) resets
+		if IBCHAT_RESET.loaded and IBCHAT_Loaded then IBCHAT_RESET.Main() end
 	end
 end
 
@@ -3660,6 +3684,9 @@ InterfaceOptions.AddTextInput({ id = "IBChatOptLocSlash", label = "Location Slas
 InterfaceOptions.AddTextInput({ id = "IBChatOptLocTag", label = "Inline Location Tag (blank = off)", default = ";loc", maxlen = 24 })
 InterfaceOptions.AddCheckBox({ id = "IBChatOptHistory", label = "Save Chat History Across /reloadui", default = true,
 	tooltip = "Keeps up to 150 chat messages, plus a separate activity log (XP capped at the last 20 lines), after /reloadui." })
+-- Reset "button" (made from a tick box, because this client has no option buttons)
+InterfaceOptions.AddCheckBox({ id = "IBChatOptResetGeom", label = "Reset Window Size & Position", default = false,
+	tooltip = "Tick this box to put the main chat window back at the bottom left, at its default size (800x250) and 100% scale. Floating chat windows are not changed. Click it again to untick it; every click resets." })
 InterfaceOptions.StopGroup({})
 
 -- ##########################################################################
@@ -3670,8 +3697,10 @@ function IBChat_OnPreReloadUI(args)
 end
 
 -- Title "InfoBucket Chat": this addon's own entry in Options > Interface.
+InterfaceOptions.NotifyOnLoaded(true)
 InterfaceOptions.SetCallbackFunc(function(id, val)
-	if id == "__LOADED" or id == "__DISPLAY" or id == "IBChatOptHeader" then return end
+	if id == "__LOADED" then IBCHAT_RESET.loaded = true; return end
+	if id == "__DISPLAY" or id == "IBChatOptHeader" then return end
 	IBChat_OnChatSetting(id, val)
 end, "InfoBucket Chat")
 
