@@ -110,6 +110,7 @@ local DEP_DURATIONS = {
 	{ "anti-personnel", 20 },
 	{ "forcefield", 8 },
 	{ "sin beacon", 30 },
+	{ "sentinel pod", 180 },
 }
 
 local function DEP_Now()
@@ -150,6 +151,66 @@ local function DEP_FallbackDuration(name, typeName)
 		end
 	end
 	return nil
+end
+
+-- ---------------------------------------------------------------- Durations subtab
+-- One slider per deployable type. 0 = Auto: use the game's live duration when it
+-- reports one, otherwise the stock fallback above. A value above 0 overrides the
+-- countdown length of that deployable (useful for modded or perked deployables).
+-- keys = parts of the name (lower case) that identify the type.
+DEP_DUR = {
+	types = {
+		{ id = "DEP_DurHeavyTurret",   label = "Heavy Turret",          keys = { "heavy turret" } },
+		{ id = "DEP_DurMultiTurret",   label = "Multi-Turret",          keys = { "multi turret", "multi deploy turret" } },
+		{ id = "DEP_DurRocketTurret",  label = "Rocket Turret",         keys = { "rocket turret" } },
+		{ id = "DEP_DurAPTurret",      label = "Anti-Personnel Turret", keys = { "anti-personnel" } },
+		{ id = "DEP_DurSupplyStation", label = "Supply Station",        keys = { "supply station" } },
+		{ id = "DEP_DurRestockStation",label = "Restock Station",       keys = { "restock station" } },
+		{ id = "DEP_DurShield",        label = "Deployable Shield",     keys = { "deployable shield" } },
+		{ id = "DEP_DurBulwark",       label = "Bulwark",               keys = { "bulwark" } },
+		{ id = "DEP_DurForcefield",    label = "Forcefield",            keys = { "forcefield" } },
+		{ id = "DEP_DurSentinelPod",   label = "Sentinel Pod",          keys = { "sentinel" } },
+		{ id = "DEP_DurSinBeacon",     label = "SIN Beacon",            keys = { "sin beacon" } },
+	},
+	custom = {},   -- option id -> seconds chosen by the user (0 = Auto)
+}
+
+-- Custom duration (seconds) for this deployable, or nil when it is Auto / unknown type.
+function DEP_DUR.Custom(name, typeName)
+	for _, t in ipairs(DEP_DUR.types) do
+		for _, k in ipairs(t.keys) do
+			if DEP_Contains(name, k) or DEP_Contains(typeName, k) then
+				local v = DEP_DUR.custom[t.id]
+				if v ~= nil and v > 0 then return v end
+				return nil
+			end
+		end
+	end
+	return nil
+end
+
+-- Option id -> slider value. Returns true when the id belongs to the Durations subtab.
+function DEP_DUR.Option(id, val)
+	if id == "DEP_DurReset" then
+		-- tick box used as a button: every click (tick or untick) resets.
+		-- The saved tick value sent while options load is only remembered, not treated as a click.
+		-- (not DEP_Bool: that local is declared further down, so it is not visible here)
+		local on = (val == true or val == "true" or val == 1 or val == "1")
+		if DEP_OptionsLoaded and DEP_DUR.resetLast ~= nil and on ~= DEP_DUR.resetLast then
+			DEP_DUR.Reset()
+		end
+		DEP_DUR.resetLast = on
+		return true
+	end
+	for _, t in ipairs(DEP_DUR.types) do
+		if t.id == id then
+			local n = tonumber(val) or 0
+			DEP_DUR.custom[id] = math.max(0, math.min(600, n))
+			DEP_DUR.Refresh()
+			return true
+		end
+	end
+	return false
 end
 
 -- "Heavy Turret - Rank I" -> "Heavy Turret" (drop the rank at the end of the name)
@@ -313,7 +374,8 @@ end
 local function DEP_UpdateRow(row)
 	local now = DEP_Now()
 	if row.estimated then
-		local duration = DEP_FallbackDuration(row.name) or 45
+		local duration = DEP_DUR.Custom(row.name) or DEP_FallbackDuration(row.name) or 45
+		row.customDur = (DEP_DUR.Custom(row.name) ~= nil)
 		row.duration = duration
 		row.remaining = math.max(0, duration - (now - row.created) / 1000)
 		return row.remaining > 0
@@ -348,11 +410,20 @@ local function DEP_UpdateRow(row)
 		row.liveDuration = liveTotal
 		row.liveExpiry = now + liveRemaining * 1000
 	end
-	if row.liveExpiry ~= nil and (row.restock or duration == nil or row.created == nil or DEP_Contains(row.name, "turret")) then
+	-- Auto (Durations subtab at 0): the game's live duration when it reports one, otherwise the stock fallback.
+	if row.liveExpiry ~= nil then
 		duration = row.liveDuration
 		remaining = (row.liveExpiry - now) / 1000
 	elseif duration ~= nil and row.created ~= nil then
 		remaining = duration - (now - row.created) / 1000
+	end
+	-- Durations subtab: a custom value replaces both the live and the stock duration,
+	-- counted from when the deployable was placed.
+	local custom = DEP_DUR.Custom(row.name, row.typeName)
+	row.customDur = (custom ~= nil)
+	if custom ~= nil then
+		duration = custom
+		remaining = custom - (now - (row.created or row.firstSeen)) / 1000
 	end
 	row.duration = duration
 	row.remaining = remaining ~= nil and math.max(0, remaining) or nil
@@ -616,7 +687,7 @@ function DEP_SendPlateTimer(key, row)
 	local created = row.created or row.firstSeen or 0
 	local duration = row.duration or 0
 	-- live timers: send the moment it ends, so the circle matches the panel even if the clock differs
-	if row.liveExpiry ~= nil and row.duration ~= nil and duration > 0 then
+	if row.liveExpiry ~= nil and row.duration ~= nil and duration > 0 and not row.customDur then
 		created = row.liveExpiry - duration * 1000
 	end
 	created = math.floor(created)
@@ -811,6 +882,39 @@ InterfaceOptions.AddChoiceEntry({menuId = "DEP_CircleStyle", val = "solid", labe
 InterfaceOptions.AddCheckBox({subtab = {"3D Timers"}, id = "DEP_HideNames", label = "Hide Deployable Names", default = true, tooltip = "Hide the normal nameplate (name and health bar) of deployables that show a 3D timer circle or Restock + in the world, so the name does not overlap it."})
 InterfaceOptions.StopGroup({subtab = {"3D Timers"}})
 
+-- Durations: one slider per deployable type. 0s = Auto.
+InterfaceOptions.StartGroup({subtab = {"Durations"}, label = "Durations (0s = Auto)"})
+for _, t in ipairs(DEP_DUR.types) do
+	InterfaceOptions.AddSlider({subtab = {"Durations"}, id = t.id, label = t.label, default = 0, min = 0, max = 600, inc = 5, suffix = "s",
+		tooltip = "0s = Auto: uses the game's own duration when it reports one, otherwise the built-in stock duration. Any higher value overrides the countdown duration of " .. t.label .. " (useful for modded or perked deployables)."})
+end
+-- Reset "button" (made from a tick box, because this client has no option buttons)
+InterfaceOptions.AddCheckBox({subtab = {"Durations"}, id = "DEP_DurReset", label = "Reset Durations to Default", default = false,
+	tooltip = "Tick this box to set every duration slider back to 0s (Auto). Click it again to untick it; every click resets."})
+InterfaceOptions.StopGroup({subtab = {"Durations"}})
+
+-- Re-time every tracked deployable now and redraw the HUD list, the nameplate
+-- circles and the 3D world timers.
+function DEP_DUR.Refresh()
+	for key, row in pairs(DEPLOYABLES.List) do
+		DEP_UpdateRow(row)
+	end
+	DEP_SendAllPlateTimers()
+	if DEP_WF ~= nil and DEP_WF.SyncAll ~= nil then DEP_WF.SyncAll() end
+	IB_Deployables_Draw()
+end
+
+-- Reset Durations to Default: all sliders back to 0 (Auto), saved values cleared.
+-- This client has no way to move the slider handles on screen, so they show the
+-- old value until the options are opened again, but the new value is used right away.
+function DEP_DUR.Reset()
+	for _, t in ipairs(DEP_DUR.types) do
+		DEP_DUR.custom[t.id] = 0
+		Component.SaveSetting("Option-slider:" .. t.id, nil)
+	end
+	DEP_DUR.Refresh()
+end
+
 local function DEP_Bool(v, default)
 	if v == true or v == "true" then return true end
 	if v == false or v == "false" then return false end
@@ -867,6 +971,8 @@ function IB_Deployables_HandleOption(id, val)
 		if DEP_OptionsLoaded then
 			Component.PostMessage(Component.GetInfo() .. ":_Liaison", "ApplyDefaults", "")
 		end
+	elseif DEP_DUR.Option(id, val) then
+		-- Durations subtab (sliders and Reset Durations to Default)
 	else
 		return false
 	end
@@ -1030,7 +1136,7 @@ function DEP_WF.DrawCircle(M, t)
 	if style ~= "drain" and style ~= "solid" then style = "both" end
 	local now = DEP_Now()
 	local created = t.created or now
-	if t.liveExpiry ~= nil and t.duration ~= nil and t.duration > 0 then
+	if t.liveExpiry ~= nil and t.duration ~= nil and t.duration > 0 and not t.customDur then
 		created = t.liveExpiry - t.duration * 1000
 	end
 	local elapsed = (now - created) / 1000
