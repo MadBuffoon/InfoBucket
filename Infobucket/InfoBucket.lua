@@ -23,7 +23,7 @@ local OnMessageOption = {}
 
 local UI = {
 	General = {
-		Enabled,
+		Enabled = true,   -- always on (the Enable InfoBucket option was removed)
 		HudShow = true,
 		InterfaceShow = false,
 		Scope,
@@ -318,7 +318,9 @@ InterfaceOptions.NotifyOnDisplay(true)
 InterfaceOptions.NotifyOnLoaded(true)
  
 --## General
-InterfaceOptions.StartGroup({id="ENABLED", label="Enable InfoBucket", checkbox = true, default=true, subtab = {"General"}})
+-- The Enable InfoBucket master switch was removed: sections are turned on/off
+-- with the Show / Hide Sections tick boxes below. InfoBucket itself is always on.
+InterfaceOptions.StartGroup({label = "General", subtab = {"General"}})
 InterfaceOptions.AddCheckBox({id="ShortNumbers", label="Shorten big numbers (12.3K, 1.2M)", default=true, subtab = {"General"}})
 InterfaceOptions.AddSlider({id="BackGroundOpacity", label="Background darkness", default=100, min = 10, max = 100, inc = 5, suffix = "%", subtab = {"General"}})
 	-- Stock HUD: hide the base game's own health and energy displays (both off by default)
@@ -554,7 +556,8 @@ UI.General.UpdateVisibility =
 --## Enabled
 OnMessageOption.ENABLED =
 	function (message)
-		UI.General.Enabled = (message == true)
+		-- Enable InfoBucket was removed: ignore any old saved value, always stay on
+		UI.General.Enabled = true
 		UI.General.UpdateVisibility()
 	end	
 	
@@ -8296,7 +8299,11 @@ IB_OptionsBuilt = false
 function IB_OnRegisterComponent(args)
 	if type(args) ~= "table" or type(args.id) ~= "string" then return end
 	IB_RegisteredComponents[args.id] = true
-	log("[IBOptionsDBG] InfoBucket got IB_REGISTER_COMPONENT id=" .. args.id .. " t=" .. tostring(System ~= nil and System.GetClientTime ~= nil and System.GetClientTime() or "?") .. " optionsBuilt=" .. tostring(IB_OptionsBuilt))
+	if args.id == "chat" and Component.SaveSetting ~= nil then
+		-- remember for the next load / reloadui (see IB_ChatSeenLastTime)
+		Component.SaveSetting("IBChatInstalled", "1")
+	end
+	log("[IBOptionsDBG] InfoBucket got IB_REGISTER_COMPONENT id=" .. args.id .. " t=" .. tostring(System ~= nil and System.GetClientTime ~= nil and System.GetClientTime() or "?") .. " optionsBuilt=" .. tostring(IB_OptionsBuilt) .. " late=" .. tostring(IB_OptionsBuilt == true))
 end
 
 -- Called once, 0.03 s after ON_COMPONENT_LOAD (before the options are sent at
@@ -8306,13 +8313,31 @@ end
 function IB_FinishAddonOptions()
 	if IB_OptionsBuilt then return end
 	IB_OptionsBuilt = true
-	log("[IBOptionsDBG] InfoBucket IB_FinishAddonOptions t=" .. tostring(System ~= nil and System.GetClientTime ~= nil and System.GetClientTime() or "?") .. " chat=" .. tostring(IB_RegisteredComponents.chat == true))
-	if IB_RegisteredComponents.chat then
+	local chatNow = IB_RegisteredComponents.chat == true
+	if not chatNow and IB_ChatSeenLastTime and Component.SaveSetting ~= nil then
+		-- chat did not announce itself in time this load (or was uninstalled): forget it for next time
+		Component.SaveSetting("IBChatInstalled", nil)
+	end
+	local chatHere = chatNow or IB_ChatSeenLastTime == true
+	log("[IBOptionsDBG] InfoBucket IB_FinishAddonOptions t=" .. tostring(System ~= nil and System.GetClientTime ~= nil and System.GetClientTime() or "?") .. " chat=" .. tostring(IB_RegisteredComponents.chat == true) .. " seenLastTime=" .. tostring(IB_ChatSeenLastTime == true))
+	if chatHere then
 		InterfaceOptions.AddCheckBox({id="GeneralToggleChat", label="Show chat", default=true, subtab = {"General"},
 			tooltip = "Turns the InfoBucket Chat window on or off. Same as Show InfoBucket Chat in the Chat tab."})
 	end
 	InterfaceOptions.StopGroup({subtab = {"General"}})	-- closes Show / Hide Sections
-	if IB_RegisteredComponents.chat then
+	if chatHere then
 		IB_ChatTabOptions()
 	end
 end
+
+-- InfoBucket Chat registration can arrive too late on /reloadui (timers may run
+-- before the other addons load). So when chat registers, InfoBucket saves
+-- "IBChatInstalled". On the next load that saved flag counts as "chat installed",
+-- so "Show chat" and the Chat tab are added even if the announcement is late.
+IB_ChatSeenLastTime = false
+if Component.GetSetting ~= nil then
+	local v = Component.GetSetting("IBChatInstalled")
+	if v == nil then v = Component.GetSetting("ibchatinstalled") end
+	IB_ChatSeenLastTime = (v == "1" or v == 1 or v == true or v == "true")
+end
+log("[IBOptionsDBG] InfoBucket file loaded, chat seen last time=" .. tostring(IB_ChatSeenLastTime) .. " t=" .. tostring(System ~= nil and System.GetClientTime ~= nil and System.GetClientTime() or "?"))
