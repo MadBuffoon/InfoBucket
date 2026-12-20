@@ -1664,15 +1664,18 @@ end
 
 -- ---------- tab bar ----------
 local IBCHAT_TabBarPending = false
-IBCHAT_UpdateTabBar = function ()
+-- force = true: the player changed the tabs (added, switched, renamed,
+-- removed, docked / undocked), so redraw now even while typing.
+IBCHAT_UpdateTabBar = function (force)
 	if not IBCHAT_Loaded then return end
 	-- Showing / moving / hiding the tab buttons while our input is open can
 	-- take the keyboard away from the text box (the input mode change to
 	-- "cursor" when typing starts runs this through IBCHAT_DragOnModeChanged).
-	if IBCHAT_Typing then
+	if IBCHAT_Typing and not force then
 		IBCHAT_TabBarPending = true
 		return
 	end
+	if force then IBCHAT_TabBarPending = false end
 	-- width of the tab bar
 	local barW = 800
 	local tabsGroup = Component.GetWidget("IBChatTabs")
@@ -1801,6 +1804,19 @@ local function IBCHAT_RefreshAll()
 end
 
 -- ---------- tab actions ----------
+-- After the player clicked a tab or + while typing: keep typing, keep the
+-- typed text, and give the text box the keyboard back if the tab redraw took it.
+function IBCHAT_KeepTypingAfterTabAction()
+	if not IBCHAT_Typing then return end
+	if IBCHAT_HasInputFocus ~= nil and IBCHAT_HasInputFocus() then return end
+	if IBCHAT_CanAutoRefocus ~= nil then
+		local ok = IBCHAT_CanAutoRefocus()
+		if not ok then return end
+	end
+	IBCHAT_DBG("tab action while typing: giving the keyboard back, textLen=" .. tostring(IBCHAT_DbgLen()))
+	IBCHAT_TakeFocus()
+end
+
 local function IBCHAT_SelectTab(i)
 	local tab = IBCHAT_Tabs[i]
 	if tab == nil or not tab.docked then return end
@@ -1808,7 +1824,8 @@ local function IBCHAT_SelectTab(i)
 	tab.unread = false
 	IBCHAT_MainView.tab = i
 	IBCHAT_ViewRebuild(IBCHAT_MainView)
-	IBCHAT_UpdateTabBar()
+	IBCHAT_UpdateTabBar(true)
+	IBCHAT_KeepTypingAfterTabAction()
 	IBCHAT_SaveTabs()
 end
 
@@ -1824,8 +1841,8 @@ function IBChat_OnPlusClick()
 		return
 	end
 	local n = #IBCHAT_Tabs + 1
-	table.insert(IBCHAT_Tabs, { name = "Tab " .. n, groups = IBCHAT_AllGroups(), docked = true, unread = false })
-	IBCHAT_UpdateTabBar()
+	table.insert(IBCHAT_Tabs, { name = "Tab " .. n, groups = {}, docked = true, unread = false })
+	IBCHAT_UpdateTabBar(true)
 	IBCHAT_SelectTab(#IBCHAT_Tabs)
 end
 
@@ -1963,7 +1980,7 @@ local function IBCHAT_DockToggle(i)
 		tab.unread = false
 	end
 	IBCHAT_RefreshFloats()
-	IBCHAT_UpdateTabBar()
+	IBCHAT_UpdateTabBar(true)
 	IBCHAT_MainView.tab = IBCHAT_ActiveTab
 	IBCHAT_ViewRebuild(IBCHAT_MainView)
 	IBCHAT_SaveTabs()
@@ -1995,7 +2012,7 @@ local function IBCHAT_CloseTab(i)
 	for _, t in ipairs(IBCHAT_Tabs) do if t.docked then anyDocked = true end end
 	if not anyDocked then IBCHAT_Tabs[1].docked = true IBCHAT_ActiveTab = 1 end
 	IBCHAT_RefreshFloats()
-	IBCHAT_UpdateTabBar()
+	IBCHAT_UpdateTabBar(true)
 	IBCHAT_MainView.tab = IBCHAT_ActiveTab
 	IBCHAT_ViewRebuild(IBCHAT_MainView)
 	IBCHAT_SaveTabs()
@@ -2054,7 +2071,7 @@ function IBChat_OnRenameSubmit(args)
 	local name = IBCHAT_Trim(IBCHAT_RENAME_INPUT:GetText() or "")
 	if i ~= nil and IBCHAT_Tabs[i] ~= nil and name ~= "" then
 		IBCHAT_Tabs[i].name = name
-		IBCHAT_UpdateTabBar()
+		IBCHAT_UpdateTabBar(true)
 		IBCHAT_RefreshFloats()
 		IBCHAT_SaveTabs()
 	end
