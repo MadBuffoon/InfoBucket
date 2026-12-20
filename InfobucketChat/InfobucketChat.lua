@@ -1258,6 +1258,9 @@ function IBCHAT_LOC.Decorate(L)
 			end
 			if bar ~= nil then
 				IBCHAT_LOC.boxes[bar] = { L = L, h = h }
+				-- the game may hand the click a different wrapper for the same widget,
+				-- so the coordinates are also written on the box itself as its tag
+				if bar.SetTag ~= nil and h.x ~= nil and h.y ~= nil then bar:SetTag(tostring(h.x) .. "," .. tostring(h.y)) end
 				local u = bar.GetChild ~= nil and bar:GetChild("bar") or nil
 				if u ~= nil and u.SetParam ~= nil then u:SetParam("tint", IBCHAT_LOC.color) end
 				bar:SetDims("left:" .. math.floor(4 + h.x1) .. "; top:" .. math.floor(h.row * lh) .. "; width:" .. math.ceil(h.x2 - h.x1) .. "; height:" .. math.ceil(lh))
@@ -1314,8 +1317,20 @@ function IBChat_OnLocClick(args)
 		local p = args.widget:GetParent()
 		if p ~= nil then b = IBCHAT_LOC.boxes[p] end
 	end
-	IBCHAT_DBG("coord box click mapped=" .. tostring(b ~= nil and b.h ~= nil))
-	if b ~= nil and b.h ~= nil then IBCHAT_LOC.Go(b.h.x, b.h.y) end
+	local x, y = nil, nil
+	if b ~= nil and b.h ~= nil then x, y = b.h.x, b.h.y end
+	if x == nil and type(args) == "table" and args.widget ~= nil and args.widget.GetTag ~= nil then
+		local w = args.widget
+		for _ = 1, 3 do
+			if w == nil then break end
+			local tx, ty = string.match(tostring(w:GetTag() or ""), "^(%-?%d+),(%-?%d+)$")
+			if tx ~= nil then x, y = tonumber(tx), tonumber(ty); break end
+			if w.GetParent == nil then break end
+			w = w:GetParent()
+		end
+	end
+	IBCHAT_DBG("coord box click mapped=" .. tostring(x ~= nil) .. " args=" .. IBCHAT_DbgArgs(args) .. " tag=" .. tostring(type(args) == "table" and args.widget ~= nil and args.widget.GetTag ~= nil and args.widget:GetTag()))
+	if x ~= nil and y ~= nil then IBCHAT_LOC.Go(x, y) end
 end
 
 function IBChat_OnLocRightClick(args)
