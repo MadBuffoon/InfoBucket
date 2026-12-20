@@ -246,7 +246,8 @@ local function IBCHAT_UpdateChannelTag()
 	end
 	IBCHAT_CHANNEL:SetText(text)
 	IBCHAT_CHANNEL:SetTextColor(color)
-	IBCHAT_INPUT:SetTextColor("#FFFFFF")
+	-- typed text uses the same colour as the channel label (stock R5Chat does this with SetTextColor)
+	IBCHAT_INPUT:SetTextColor(color or "#FFFFFF")
 	local dims = IBCHAT_CHANNEL:GetTextDims(true)
 	IBCHAT_INPUT:SetDims("left:" .. (dims.width + 14) .. "; right:100%-4")
 end
