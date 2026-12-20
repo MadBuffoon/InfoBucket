@@ -282,9 +282,14 @@ end
 --                health, maxHealth, pct, bleed, state }
 function SquadsReadSquad()
 	SquadsState.Members = {}
+	SquadsState.IsMine = nil
 	local roster = Squad.GetRoster()
 	if roster == nil or roster.members == nil then
 		return
+	end
+	-- roster.is_mine is the stock way to know if you are the squad leader
+	if roster.is_mine ~= nil then
+		SquadsState.IsMine = (roster.is_mine == true)
 	end
 	-- vitals by lower-case name
 	SquadsState.Vitals = {}
@@ -322,6 +327,10 @@ end
 
 -- True if I am the squad leader
 function SquadsIAmLeader()
+	-- Prefer the game's own "this squad is mine" flag (stock Squad UI uses roster.is_mine)
+	if SquadsState.IsMine ~= nil then
+		return SquadsState.IsMine == true
+	end
 	for _, m in ipairs(SquadsState.Members) do
 		if m.isMe then
 			return m.isLeader
@@ -1702,7 +1711,7 @@ function SquadsIsFriend(name)
 		return nil
 	end
 	for _, f in pairs(list) do
-		if type(f) == "table" and SquadsSameName(f.player_name, name) then
+		if type(f) == "table" and (SquadsSameName(f.player_name, name) or SquadsSameName(f.unique_name, name)) then
 			return true
 		end
 	end
@@ -1780,15 +1789,23 @@ function SquadsAnswerInvite()
 			if SquadsSettings.Debug then log("[InfoBucket Squads] auto accept skipped: already in a squad") end
 			return
 		end
-		-- Let the stock SquadManager accept: it accepts the last invite it showed
-		-- (Squad.AcceptInvite) AND removes its "Squad Invitation" notification.
+		-- First ask the stock Squad Manager, so it accepts and removes its
+		-- "Squad Invitation" notification. That path does nothing if the note
+		-- is not stored yet. Then accept by name directly, which does not need the note.
 		Component.GenerateEvent("MY_SQUAD_HANDLER", { action = "accept" })
-		if SquadsSettings.Debug then log("[InfoBucket Squads] auto accept " .. tostring(name) .. " (via stock SquadManager)") end
+		local ok = nil
+		if Squad ~= nil and Squad.AcceptInvite ~= nil and not SquadsInSquadNow() then
+			ok = Squad.AcceptInvite(name)
+		end
+		if SquadsSettings.Debug then log("[InfoBucket Squads] auto accept " .. tostring(name) .. ": " .. tostring(ok)) end
 		SquadsTellUser("Auto-accepted squad invite from " .. tostring(name))
 	else
-		-- Let the stock SquadManager decline, so it also removes its notification
+		if Squad ~= nil and Squad.DeclineInvite ~= nil then
+			Squad.DeclineInvite(name, "SQUAD_DECLINE_AUTO")
+		end
+		-- Clear the stock "Squad Invitation" notification when it is still showing
 		Component.GenerateEvent("MY_SQUAD_HANDLER", { action = "decline" })
-		if SquadsSettings.Debug then log("[InfoBucket Squads] auto decline " .. tostring(name) .. " (via stock SquadManager)") end
+		if SquadsSettings.Debug then log("[InfoBucket Squads] auto decline " .. tostring(name)) end
 		SquadsTellUser("Auto-declined squad invite from " .. tostring(name))
 	end
 end
