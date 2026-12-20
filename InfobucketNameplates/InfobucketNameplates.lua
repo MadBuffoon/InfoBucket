@@ -193,6 +193,7 @@ end
 function NP_HandleOption(id, val)
 	if id == "__LOADED" then
 		NP_Loaded = true
+		if IB_MarkPlatesLoaded ~= nil then IB_MarkPlatesLoaded() end
 		NP_SendAll()
 		NP_UpdateAvailability()
 		return false
@@ -241,6 +242,10 @@ function IBNP_OnDepPlateOpt(args)
 		if st ~= "drain" and st ~= "solid" then st = "both" end
 		IBNP_DepOpts.style = st
 		IB_OnNameplateOption("DEP_CIRCLE_STYLE|s|" .. st)
+	end
+	WF_DepActive = true;
+	if args.enabled ~= nil then
+		WF_DepEnabled = (args.enabled == true or args.enabled == "true");
 	end
 	if args.hideNames ~= nil then
 		IBNP_DepOpts.hideNames = (args.hideNames == true or args.hideNames == "true")

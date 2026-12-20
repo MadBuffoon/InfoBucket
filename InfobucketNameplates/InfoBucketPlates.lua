@@ -1000,6 +1000,9 @@ function PP_OnComponentLoad()
 	-- ARES-35 fix: refresh plates twice a second (see PP_RefreshPulse).
 	CYCLE_PPRefresh = Callback2.CreateCycle(PP_RefreshPulse);
 	CYCLE_PPRefresh:Run(0.5);
+	if (Player.IsReady ~= nil and Player.IsReady()) then
+		IB_MarkPlatesLoaded();
+	end
 
 	-- ARES-35 port: ARES-35 Squad sends "dock_squadmates" (Steam used "dock_groupmates")
 	Liaison.BindMessage("dock_squadmates", function(data)
@@ -1027,17 +1030,25 @@ g_InPvP = Game.IsInPvP()
 end
 
 
-function PP_OnPlayerReady()
-	if (not IB_GotSync and IB_PushNameplateSettings ~= nil) then
-		IB_PushNameplateSettings()
-	end
-	-- ARES-35 fix: do not depend only on the "__LOADED" option signal for showing names.
+-- Names (show_header) only draw once g_Loaded is true. Before, only ON_PLAYER_READY
+-- set it, because the options "__LOADED" signal stops in InfobucketNameplates.lua.
+-- If the player was already ready when this component loaded (fresh install or
+-- /reloadui timing), that event never came and no names were drawn.
+function IB_MarkPlatesLoaded()
 	if (not g_Loaded) then
 		g_Loaded = true;
 		for _,PLATE in pairs(w_PLATES) do
 			PLATE_UpdateConfiguration(PLATE, 0.1);
 		end
 	end
+end
+
+function PP_OnPlayerReady()
+	if (not IB_GotSync and IB_PushNameplateSettings ~= nil) then
+		IB_PushNameplateSettings()
+	end
+	-- ARES-35 fix: do not depend only on the "__LOADED" option signal for showing names.
+	IB_MarkPlatesLoaded()
 	g_myId = Player.GetTargetId();
 	--g_myBattleframe = Player.GetCurrentLoadout().name;
 	-- destroy own PLATE, if exists
@@ -4674,233 +4685,47 @@ end
 
 
 -- ##########################################################################
--- 3D world markers: deployable timer circle and Restock Station "+"
--- These are no longer drawn on the nameplate. Each deployable that needs one
--- gets its own TrackingFrame, attached to the deployable (same FX_Head point as
--- the nameplate) and facing the camera with LookAt("camera"), the way the stock
--- objective markers and loot labels sit in the world. That keeps it a fixed size
--- in the 3D world, so it gets smaller as you walk away.
+-- 3D world markers (deployable timer circle and Restock Station "+") are now
+-- drawn by InfobucketDeployables itself, so they also work when Nameplates is
+-- not installed or turned off. Nameplates no longer creates any 3D markers.
+-- WF_Markers only remembers which plates have a marker drawn by Deployables,
+-- so "Hide Deployable Names" can still hide the nameplate behind that marker.
 -- ##########################################################################
-local WF_Markers = {};          -- tag -> marker {FRAME, ANCHOR, GROUP, ...}
-local WF_WORLD_SCALE = 1;       -- size of the marker (1 = same pixel size as a normal nameplate)
+local WF_Markers = {};          -- tag -> true when Deployables draws a 3D marker on this entity
 WF_Remove = nil;
-
-local function WF_Create(tag, entityId)
-	local M = {};
-	M.tag = tag;
-	M.entityId = entityId;
-	M.FRAME = Component.CreateFrame("TrackingFrame");
-	M.FRAME:SetBounds(-80, -100, 160, 200);
-	M.FRAME:SetScene("world");
-	M.FRAME:SetParam("cullalpha", 1);   -- 1 = fully visible even where the deployable model is in front (0 = hidden behind it)
-	M.ANCHOR = M.FRAME:GetAnchor();
-	local ok = M.ANCHOR:BindToEntity(entityId, "FX_Head", false, true);
-	if (ok) then
-		M.ANCHOR:SetParam("translation", {x=0, y=0, z=0.6});
-		M.ANCHOR:SetParam("entity_bounds_offset", {x=0, y=0, z=0});
-	else
-		M.ANCHOR:SetParam("entity_bounds_offset", {x=0, y=0, z=1});
-	end
-	M.ANCHOR:LookAt("camera", 0);
-	M.ANCHOR:SetParam("scale", {x=WF_WORLD_SCALE, y=WF_WORLD_SCALE, z=WF_WORLD_SCALE});
-	M.GROUP = Component.CreateWidget("world_dep_marker", M.FRAME);
-	local g = M.GROUP:GetChild("dep_timer");
-	M.CIRCLE = { GROUP = g, RING = g:GetChild("ring"), TRACK = g:GetChild("track"), SOLID = g:GetChild("solid"), HEALTH = g:GetChild("health"), TEXT = g:GetChild("text") };
-	M.BADGE = M.GROUP:GetChild("rs_plus");
-	M.FRAME:Show(true);
-	WF_Markers[tag] = M;
-	return M;
-end
+WF_DepActive = false;           -- true once InfobucketDeployables has sent its options
+WF_DepEnabled = true;           -- InfobucketDeployables "Enable Deployables"
 
 WF_Remove = function(tag)
-	local M = WF_Markers[tag];
-	if (M == nil) then
-		return;
-	end
 	WF_Markers[tag] = nil;
-	if (M.ANCHOR ~= nil) then
-		M.ANCHOR:BindToEntity(nil);
-	end
-	if (M.GROUP ~= nil) then
-		Component.RemoveWidget(M.GROUP);
-	end
-	if (M.FRAME ~= nil) then
-		M.FRAME:Show(false);
-		Component.RemoveFrame(M.FRAME);
-	end
 end
 
--- Draw the timer circle on a marker (same look as before on the nameplate).
-local function WF_DrawCircle(M, t)
-	local C = M.CIRCLE;
-	local elapsed = (DEP_NowMs() - t.created) / 1000;
-	local text, color, frame;
-	if (t.duration ~= nil and t.duration > 0) then
-		local remaining = math.max(0, t.duration - elapsed);
-		local ratio = remaining / t.duration;
-		text = DEP_FormatCircle(remaining, false);
-		frame = math.floor(ratio * 100 + 0.5);
-		if (frame > 100) then frame = 100; end
-		if (ratio > 0.5) then
-			color = "#33FF33";
-		elseif (ratio >= 0.2) then
-			color = "#FFDD00";
-		else
-			color = "#FF3333";
-		end
-	else
-		text = DEP_FormatCircle(elapsed, true);
-		color = "#80E0FF";
-		frame = 100;
+-- Would Deployables draw a 3D marker (timer circle or Restock "+") on this plate?
+local function WF_HasMarker(tag, PLATE)
+	if (not WF_DepActive or not WF_DepEnabled or PLATE == nil or PLATE.entityId == nil) then
+		return false;
 	end
-	if (M.STYLE ~= DEP_CircleStyle) then
-		local style = DEP_CircleStyle;
-		if (C.TRACK ~= nil) then
-			C.TRACK:Show(style ~= "solid");
-		end
-		if (C.SOLID ~= nil) then
-			C.SOLID:SetDims("center-x:50%; center-y:50%; width:100%; height:100%;");
-			-- Solid Ring mode: the solid chrome ring. Both mode: the inner ring drains
-			-- during the second half of the time (charge sheet).
-			if (C.SOLID.SetTexture ~= nil) then
-				if (style == "both") then
-					C.SOLID:SetTexture("dep_charge", "c100");
-				else
-					C.SOLID:SetTexture("dep_ring");
-				end
-			end
-			C.SOLID:Show(style == "solid" or style == "both");
-		end
-		if (C.HEALTH ~= nil) then
-			C.HEALTH:Show(false);
-		end
-		M.INNER_FRAME = nil;
-		M.INNER_SHOWN = nil;
-		if (style == "both") then
-			C.RING:SetDims("center-x:50%; center-y:50%; width:138%; height:138%;");
-		else
-			C.RING:SetDims("center-x:50%; center-y:50%; width:100%; height:100%;");
-		end
-		M.STYLE = style;
-		M.FRAME_NO = nil;
+	if (DEP_CirclesOn and DEP_Timers[tag] ~= nil) then
+		return true;
 	end
-	-- Both mode, countdown: outer ring drains over the first half of the time.
-	local outerFrame = frame;
-	local bothSplit = (DEP_CircleStyle == "both" and t.duration ~= nil and t.duration > 0);
-	if (bothSplit) then
-		local remaining = math.max(0, t.duration - elapsed);
-		local ratio = math.min(1, remaining / t.duration);
-		outerFrame = math.floor(math.max(0, (ratio - 0.5) * 2) * 100 + 0.5);
-		if (outerFrame > 100) then outerFrame = 100; end
-	end
-	if (M.FRAME_NO ~= outerFrame) then
-		if (outerFrame < 1 or DEP_CircleStyle == "solid") then
-			C.RING:Show(false);
-		else
-			C.RING:SetRegion("c" .. outerFrame);
-			C.RING:Show(true);
-		end
-		M.FRAME_NO = outerFrame;
-	end
-	-- Both mode: inner ring stays full during the first half, then drains over the second half.
-	if (DEP_CircleStyle == "both" and C.SOLID ~= nil) then
-		local innerFrame = 100;
-		if (bothSplit) then
-			local remaining = math.max(0, t.duration - elapsed);
-			local ratio = math.min(1, remaining / t.duration);
-			innerFrame = math.floor(math.min(1, ratio * 2) * 100 + 0.5);
-		end
-		if (M.INNER_FRAME ~= innerFrame) then
-			if (innerFrame >= 1) then
-				C.SOLID:SetRegion("c" .. innerFrame);
-			end
-			M.INNER_FRAME = innerFrame;
-		end
-		local innerShown = (innerFrame >= 1);
-		if (M.INNER_SHOWN ~= innerShown) then
-			C.SOLID:Show(innerShown);
-			M.INNER_SHOWN = innerShown;
-		end
-	end
-	if (M.TEXT ~= text) then
-		C.TEXT:SetText(text);
-		M.TEXT = text;
-	end
-	if (M.COLOR ~= color) then
-		C.RING:SetParam("tint", color);
-		if (C.SOLID ~= nil) then
-			C.SOLID:SetParam("tint", color);
-		end
-		M.COLOR = color;
-	end
-	if (not M.CIRCLE_SHOWN) then
-		C.GROUP:Show(true);
-		M.CIRCLE_SHOWN = true;
-	end
+	return RS_IsFriendlyRestock(PLATE);
 end
 
--- Update one marker: which entity, does it need a circle and/or a "+".
-local function WF_Update(tag, PLATE)
-	local t = nil;
-	-- Nameplates turned off (Enable Nameplates / Show nameplates): no 3D markers either.
-	if (DEP_CirclesOn and io_Enabled) then
-		t = DEP_Timers[tag];
-	end
-	local restock = false;
-	if (PLATE ~= nil and io_Enabled) then
-		restock = RS_IsFriendlyRestock(PLATE);
-	end
-	if ((t == nil and not restock) or PLATE == nil or PLATE.entityId == nil) then
-		WF_Remove(tag);
-		return;
-	end
-	local M = WF_Markers[tag];
-	if (M == nil) then
-		M = WF_Create(tag, PLATE.entityId);
-	end
-	if (t ~= nil) then
-		WF_DrawCircle(M, t);
-	elseif (M.CIRCLE_SHOWN) then
-		M.CIRCLE.GROUP:Show(false);
-		M.CIRCLE_SHOWN = false;
-	end
-	if (restock) then
-		local pos = (t ~= nil) and "below" or "center";
-		if (M.BADGE_POS ~= pos) then
-			if (t ~= nil) then
-				-- own Restock Station: smaller "+" above the timer circle.
-				-- Outer ring ~61 px (top ~30 px above centre) + ~5 px gap + 16 px half badge = ~51 px.
-				-- The timer circle itself is not moved; the frame reaches 100 px above its centre.
-				M.BADGE:SetDims("center-x:50%; center-y:50%-51; width:32; height:32;");
-			else
-				-- other players' Restock Station: "+" where the timer circle would be, same size
-				M.BADGE:SetDims("center-x:50%; center-y:50%; width:44; height:44;");
-			end
-			M.BADGE_POS = pos;
-		end
-		if (not M.BADGE_SHOWN) then
-			M.BADGE:Show(true);
-			M.BADGE_SHOWN = true;
-		end
-	elseif (M.BADGE_SHOWN) then
-		M.BADGE:Show(false);
-		M.BADGE_SHOWN = false;
-	end
-end
-
--- Sync all markers with the current timers and Restock Stations.
+-- Work out which plates have a Deployables 3D marker.
 function WF_SyncAll()
 	local want = {};
 	for tag, PLATE in pairs(w_PLATES) do
-		want[tag] = PLATE;
-	end
-	for tag in pairs(WF_Markers) do
-		if (want[tag] == nil) then
-			WF_Remove(tag);
+		if (WF_HasMarker(tag, PLATE)) then
+			want[tag] = true;
 		end
 	end
-	for tag, PLATE in pairs(want) do
-		WF_Update(tag, PLATE);
+	for tag in pairs(WF_Markers) do
+		if (not want[tag]) then
+			WF_Markers[tag] = nil;
+		end
+	end
+	for tag in pairs(want) do
+		WF_Markers[tag] = true;
 	end
 end
 
@@ -4910,7 +4735,7 @@ PP_RefreshPulse = function(...)
 	WF_SyncAll();
 end
 
--- 1 second timer updates: redraw the world markers too.
+-- 1 second timer updates: check the markers again too.
 local WF_OldUpdateAllCircles = DEP_UpdateAllCircles;
 DEP_UpdateAllCircles = function()
 	WF_OldUpdateAllCircles();

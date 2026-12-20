@@ -579,6 +579,11 @@ local function DEP_Tick()
 		if DEP_SendPlateTimers ~= nil then
 			DEP_SendPlateTimers()   -- tell the nameplates about deployables that went away
 		end
+		if not DEPLOYABLES.Enabled then
+			DEP_WF.RemoveAll()      -- Deployables turned off: no 3D circles or Restock "+"
+		elseif DEP_WF.SyncAll ~= nil then
+			DEP_WF.SyncAll()        -- not ready yet: still show friendly Restock Station "+"
+		end
 		return
 	end
 	DEP_MatchCasts()
@@ -605,6 +610,7 @@ local function DEP_Tick()
 		end
 	end
 	DEP_SendPlateTimers()
+	DEP_WF.SyncAll()
 	IB_Deployables_Draw()
 end
 
@@ -666,6 +672,7 @@ local function DEP_Clear()
 	DEPLOYABLES.Casts = {}
 	DEPLOYABLES.Seen = {}
 	DEPLOYABLES.SeenIds = {}
+	if DEP_WF ~= nil and DEP_WF.RemoveAll ~= nil then DEP_WF.RemoveAll() end
 end
 
 -- ---------------------------------------------------------------- events (called from InfoBucket handlers)
@@ -832,6 +839,7 @@ function IB_Deployables_HandleOption(id, val)
 	if id == "DEP_Enabled" then
 		DEPLOYABLES.Enabled = DEP_Bool(val, true)
 		DEP_UpdateListEditorBox()
+		if DEP_OnPlateSyncReq ~= nil then DEP_OnPlateSyncReq() end
 	elseif id == "DEP_ShowList" then
 		DEPLOYABLES.ShowList = DEP_Bool(val, true)
 		DEP_UpdateListEditorBox()
@@ -881,6 +889,7 @@ end
 
 function DEP_OnPlateSyncReq()
 	Component.GenerateEvent("IB_DEP_PLATE_OPT", {
+		enabled = tostring(DEPLOYABLES.Enabled ~= false),
 		circles = tostring(DEPLOYABLES.Circles ~= false),
 		style = tostring(DEPLOYABLES.CircleStyle or "both"),
 		hideNames = tostring(DEPLOYABLES.HideNames ~= false),
@@ -949,4 +958,278 @@ function DEP_OnMigrateData(args)
 		IB_Deployables_Draw()
 	end
 	Component.SaveSetting("IB_MigratedFromCore", true)
+end
+
+-- ##########################################################################
+-- 3D world markers: deployable timer circle and Restock Station "+"
+-- Moved here from InfobucketNameplates so Deployables works on its own.
+-- Each deployable that needs one gets its own TrackingFrame, attached to the
+-- deployable (FX_Head) and facing the camera with LookAt("camera").
+-- ##########################################################################
+DEP_WF = {
+	markers = {},     -- key -> marker
+	restocks = {},    -- key -> entity id of friendly Restock Stations nearby
+	scale = 1,
+}
+
+function DEP_WF.FormatCircle(seconds, plus)
+	seconds = math.max(0, math.floor(seconds + 0.5))
+	if plus then
+		return string.format("+%d:%02d", math.floor(seconds / 60), seconds % 60)
+	end
+	if seconds < 60 then
+		return tostring(seconds) .. "s"
+	end
+	return string.format("%d:%02d", math.floor(seconds / 60), seconds % 60)
+end
+
+function DEP_WF.Create(tag, entityId)
+	local M = {}
+	M.tag = tag
+	M.entityId = entityId
+	M.FRAME = Component.CreateFrame("TrackingFrame")
+	M.FRAME:SetBounds(-80, -100, 160, 200)
+	M.FRAME:SetScene("world")
+	M.FRAME:SetParam("cullalpha", 1)
+	M.ANCHOR = M.FRAME:GetAnchor()
+	local ok = M.ANCHOR:BindToEntity(entityId, "FX_Head", false, true)
+	if ok then
+		M.ANCHOR:SetParam("translation", {x=0, y=0, z=0.6})
+		M.ANCHOR:SetParam("entity_bounds_offset", {x=0, y=0, z=0})
+	else
+		M.ANCHOR:SetParam("entity_bounds_offset", {x=0, y=0, z=1})
+	end
+	M.ANCHOR:LookAt("camera", 0)
+	M.ANCHOR:SetParam("scale", {x=DEP_WF.scale, y=DEP_WF.scale, z=DEP_WF.scale})
+	M.GROUP = Component.CreateWidget("world_dep_marker", M.FRAME)
+	local g = M.GROUP:GetChild("dep_timer")
+	M.CIRCLE = { GROUP = g, RING = g:GetChild("ring"), TRACK = g:GetChild("track"), SOLID = g:GetChild("solid"), HEALTH = g:GetChild("health"), TEXT = g:GetChild("text") }
+	M.BADGE = M.GROUP:GetChild("rs_plus")
+	M.FRAME:Show(true)
+	DEP_WF.markers[tag] = M
+	return M
+end
+
+function DEP_WF.Remove(tag)
+	local M = DEP_WF.markers[tag]
+	if M == nil then return end
+	DEP_WF.markers[tag] = nil
+	if M.ANCHOR ~= nil then
+		M.ANCHOR:BindToEntity(nil)
+	end
+	if M.GROUP ~= nil then
+		Component.RemoveWidget(M.GROUP)
+	end
+	if M.FRAME ~= nil then
+		M.FRAME:Show(false)
+		Component.RemoveFrame(M.FRAME)
+	end
+end
+
+function DEP_WF.RemoveAll()
+	local keys = {}
+	for tag in pairs(DEP_WF.markers) do table.insert(keys, tag) end
+	for _, tag in ipairs(keys) do DEP_WF.Remove(tag) end
+end
+
+-- Draw the timer circle on a marker. t = { created = ms, duration = seconds (nil/0 = count up) }
+function DEP_WF.DrawCircle(M, t)
+	local C = M.CIRCLE
+	local style = DEPLOYABLES.CircleStyle or "both"
+	if style ~= "drain" and style ~= "solid" then style = "both" end
+	local now = DEP_Now()
+	local created = t.created or now
+	if t.liveExpiry ~= nil and t.duration ~= nil and t.duration > 0 then
+		created = t.liveExpiry - t.duration * 1000
+	end
+	local elapsed = (now - created) / 1000
+	local text, color, frame
+	if t.duration ~= nil and t.duration > 0 then
+		local remaining = math.max(0, t.duration - elapsed)
+		local ratio = remaining / t.duration
+		text = DEP_WF.FormatCircle(remaining, false)
+		frame = math.floor(ratio * 100 + 0.5)
+		if frame > 100 then frame = 100 end
+		if ratio > 0.5 then
+			color = "#33FF33"
+		elseif ratio >= 0.2 then
+			color = "#FFDD00"
+		else
+			color = "#FF3333"
+		end
+	else
+		text = DEP_WF.FormatCircle(elapsed, true)
+		color = "#80E0FF"
+		frame = 100
+	end
+	if M.STYLE ~= style then
+		if C.TRACK ~= nil then
+			C.TRACK:Show(style ~= "solid")
+		end
+		if C.SOLID ~= nil then
+			C.SOLID:SetDims("center-x:50%; center-y:50%; width:100%; height:100%;")
+			if C.SOLID.SetTexture ~= nil then
+				if style == "both" then
+					C.SOLID:SetTexture("dep_charge", "c100")
+				else
+					C.SOLID:SetTexture("dep_ring")
+				end
+			end
+			C.SOLID:Show(style == "solid" or style == "both")
+		end
+		if C.HEALTH ~= nil then
+			C.HEALTH:Show(false)
+		end
+		M.INNER_FRAME = nil
+		M.INNER_SHOWN = nil
+		if style == "both" then
+			C.RING:SetDims("center-x:50%; center-y:50%; width:138%; height:138%;")
+		else
+			C.RING:SetDims("center-x:50%; center-y:50%; width:100%; height:100%;")
+		end
+		M.STYLE = style
+		M.FRAME_NO = nil
+	end
+	local bothSplit = (style == "both" and t.duration ~= nil and t.duration > 0)
+	local outerFrame = frame
+	local ratio = nil
+	if t.duration ~= nil and t.duration > 0 then
+		ratio = math.min(1, math.max(0, t.duration - elapsed) / t.duration)
+	end
+	if bothSplit then
+		outerFrame = math.floor(math.max(0, (ratio - 0.5) * 2) * 100 + 0.5)
+		if outerFrame > 100 then outerFrame = 100 end
+	end
+	if M.FRAME_NO ~= outerFrame then
+		if outerFrame < 1 or style == "solid" then
+			C.RING:Show(false)
+		else
+			C.RING:SetRegion("c" .. outerFrame)
+			C.RING:Show(true)
+		end
+		M.FRAME_NO = outerFrame
+	end
+	if style == "both" and C.SOLID ~= nil then
+		local innerFrame = 100
+		if bothSplit then
+			innerFrame = math.floor(math.min(1, ratio * 2) * 100 + 0.5)
+		end
+		if M.INNER_FRAME ~= innerFrame then
+			if innerFrame >= 1 then
+				C.SOLID:SetRegion("c" .. innerFrame)
+			end
+			M.INNER_FRAME = innerFrame
+		end
+		local innerShown = (innerFrame >= 1)
+		if M.INNER_SHOWN ~= innerShown then
+			C.SOLID:Show(innerShown)
+			M.INNER_SHOWN = innerShown
+		end
+	end
+	if M.TEXT ~= text then
+		C.TEXT:SetText(text)
+		M.TEXT = text
+	end
+	if M.COLOR ~= color then
+		C.RING:SetParam("tint", color)
+		if C.SOLID ~= nil then
+			C.SOLID:SetParam("tint", color)
+		end
+		M.COLOR = color
+	end
+	if not M.CIRCLE_SHOWN then
+		C.GROUP:Show(true)
+		M.CIRCLE_SHOWN = true
+	end
+end
+
+-- Find friendly Restock Stations nearby (yours and other players').
+function DEP_WF.ScanRestocks()
+	local found = {}
+	if Game.GetAvailableTargets ~= nil and Game.GetTargetInfo ~= nil then
+		for _, entityId in pairs(Game.GetAvailableTargets() or {}) do
+			local info = Game.GetTargetInfo(entityId)
+			if info ~= nil and not info.hostile and (DEP_IsRestock(info.name) or DEP_IsRestock(info.deployableType)) then
+				local status = Game.GetTargetStatus ~= nil and Game.GetTargetStatus(entityId) or nil
+				if status == nil or status.state ~= "dead" then
+					found[tostring(entityId)] = entityId
+				end
+			end
+		end
+	end
+	-- own restock stations we already track
+	for key, row in pairs(DEPLOYABLES.List) do
+		if row.id ~= nil and row.restock then
+			found[tostring(row.id)] = row.id
+		end
+	end
+	DEP_WF.restocks = found
+end
+
+function DEP_WF.Update(tag, entityId, row, restock)
+	local showCircle = row ~= nil and DEPLOYABLES.Circles ~= false
+	if not showCircle and not restock then
+		DEP_WF.Remove(tag)
+		return
+	end
+	local M = DEP_WF.markers[tag]
+	if M ~= nil and M.entityId ~= entityId then
+		DEP_WF.Remove(tag)
+		M = nil
+	end
+	if M == nil then
+		M = DEP_WF.Create(tag, entityId)
+	end
+	if showCircle then
+		DEP_WF.DrawCircle(M, row)
+	elseif M.CIRCLE_SHOWN then
+		M.CIRCLE.GROUP:Show(false)
+		M.CIRCLE_SHOWN = false
+	end
+	if restock then
+		local pos = showCircle and "below" or "center"
+		if M.BADGE_POS ~= pos then
+			if showCircle then
+				-- own Restock Station: smaller "+" above the timer circle
+				M.BADGE:SetDims("center-x:50%; center-y:50%-51; width:32; height:32;")
+			else
+				-- other players' Restock Station: "+" where the timer circle would be
+				M.BADGE:SetDims("center-x:50%; center-y:50%; width:44; height:44;")
+			end
+			M.BADGE_POS = pos
+		end
+		if not M.BADGE_SHOWN then
+			M.BADGE:Show(true)
+			M.BADGE_SHOWN = true
+		end
+	elseif M.BADGE_SHOWN then
+		M.BADGE:Show(false)
+		M.BADGE_SHOWN = false
+	end
+end
+
+function DEP_WF.SyncAll()
+	if DEPLOYABLES.Enabled == false then
+		DEP_WF.RemoveAll()
+		return
+	end
+	DEP_WF.ScanRestocks()
+	local want = {}
+	for key, row in pairs(DEPLOYABLES.List) do
+		if row.id ~= nil then
+			want[tostring(row.id)] = { id = row.id, row = row }
+		end
+	end
+	for key, entityId in pairs(DEP_WF.restocks) do
+		if want[key] == nil then want[key] = { id = entityId } end
+		want[key].restock = true
+	end
+	local gone = {}
+	for tag in pairs(DEP_WF.markers) do
+		if want[tag] == nil then table.insert(gone, tag) end
+	end
+	for _, tag in ipairs(gone) do DEP_WF.Remove(tag) end
+	for tag, w in pairs(want) do
+		DEP_WF.Update(tag, w.id, w.row, w.restock == true)
+	end
 end
