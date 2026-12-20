@@ -513,6 +513,11 @@ function IBChat_OnFloatClick(args)
 end
 
 function IBChat_OnLineClick(args)
+	if IBCHAT_LOC ~= nil then
+		local L = IBCHAT_LOC.LineOf(args)
+		local h = L ~= nil and IBCHAT_LOC.HitAt(L) or nil
+		if h ~= nil then IBCHAT_LOC.Go(h.x, h.y) end
+	end
 	local view = nil
 	if type(args) == "table" and args.widget ~= nil then
 		view = IBCHAT_LineViews[args.widget]
@@ -1102,6 +1107,200 @@ local function IBCHAT_FindAddonSlash(cmd)
 	return nil
 end
 
+-- ------------------------------------------
+-- Location sharing: /loc and ;loc, and clickable (x, y) coordinates
+-- ------------------------------------------
+IBCHAT_LOC = { lines = setmetatable({}, { __mode = "k" }), color = "#66CCFF", pattern = "%(%s*%-?%d+%s*,%s*%-?%d+%s*%)" }
+
+-- Same rounding as the World Map: math.floor(v + 0.5)
+function IBCHAT_LOC.Text()
+	local p = nil
+	if Player ~= nil and Player.GetPosition ~= nil then p = Player.GetPosition() end
+	if type(p) ~= "table" or type(p.x) ~= "number" or type(p.y) ~= "number" then return nil end
+	return string.format("(%d, %d)", math.floor(p.x + 0.5), math.floor(p.y + 0.5))
+end
+
+-- "/loc" or "/LOC thumper here" -> "(-620, -664)" / "(-620, -664) thumper here"
+-- ";loc" anywhere (any case, more than once) -> coordinates
+function IBCHAT_LOC.Expand(text)
+	if type(text) ~= "string" then return text end
+	local cmd, rest = string.match(text, "^/(%a+)(.*)$")
+	if cmd ~= nil and string.lower(cmd) == "loc" and (rest == "" or string.match(rest, "^%s")) then
+		local loc = IBCHAT_LOC.Text()
+		if loc == nil then return text end
+		return loc .. rest
+	end
+	if string.find(string.lower(text), ";loc", 1, true) == nil then return text end
+	local loc = IBCHAT_LOC.Text()
+	if loc == nil then return text end
+	local out, pos = {}, 1
+	while true do
+		local s, e = string.find(string.lower(text), ";loc", pos, true)
+		if s == nil then break end
+		table.insert(out, string.sub(text, pos, s - 1))
+		table.insert(out, loc)
+		pos = e + 1
+	end
+	table.insert(out, string.sub(text, pos))
+	return table.concat(out)
+end
+
+-- All "(x, y)" in a line: { {s=, e=, x=, y=}, ... } (s/e are byte positions, 1-based)
+function IBCHAT_LOC.Find(text)
+	local out = {}
+	if type(text) ~= "string" or string.find(text, "(", 1, true) == nil then return out end
+	local pos = 1
+	while true do
+		local s, e = string.find(text, IBCHAT_LOC.pattern, pos)
+		if s == nil then break end
+		local x, y = string.match(string.sub(text, s, e), "%(%s*(%-?%d+)%s*,%s*(%-?%d+)%s*%)")
+		table.insert(out, { s = s, e = e, x = tonumber(x), y = tonumber(y) })
+		pos = e + 1
+	end
+	return out
+end
+
+function IBCHAT_LOC.Width(TEXT, str)
+	if str == nil or str == "" then return 0 end
+	local d = TEXT:GetTextDims(str, false)
+	if type(d) == "table" and type(d.width) == "number" then return d.width end
+	return string.len(str) * 6
+end
+
+-- Lay the text out the way the widget wraps it (at spaces) and remember where
+-- each coordinate sits: row, left and right edge in pixels inside the text box.
+function IBCHAT_LOC.Place(L)
+	local text = L.locText
+	local hits = IBCHAT_LOC.Find(text)
+	L.locHits = hits
+	if #hits == 0 then return hits end
+	local bounds = L.TEXT:GetBounds()
+	local W = bounds and tonumber(bounds.width) or 0
+	if W <= 0 then W = 400 end
+	-- split into words, keeping the spaces
+	local pieces = {}
+	for piece in string.gmatch(text, "%S+%s*") do table.insert(pieces, piece) end
+	local lead = string.match(text, "^%s*") or ""
+	local row, x, bytePos = 0, IBCHAT_LOC.Width(L.TEXT, lead), string.len(lead)
+	local chars = {}   -- byte position -> { row, x }
+	for _, piece in ipairs(pieces) do
+		local word = string.match(piece, "^%S+")
+		local ww = IBCHAT_LOC.Width(L.TEXT, word)
+		if x > 0 and x + ww > W then row = row + 1; x = 0 end
+		-- place each byte of the piece
+		local plen = string.len(piece)
+		for k = 1, plen do
+			chars[bytePos + k] = { row = row, x = x + IBCHAT_LOC.Width(L.TEXT, string.sub(piece, 1, k - 1)) }
+		end
+		x = x + IBCHAT_LOC.Width(L.TEXT, piece)
+		if x > W then
+			-- trailing spaces past the edge: next word starts a new row anyway
+		end
+		bytePos = bytePos + plen
+	end
+	for _, h in ipairs(hits) do
+		local a = chars[h.s]
+		local b = chars[h.e]
+		if a ~= nil and b ~= nil then
+			h.row = a.row
+			h.x1 = a.x
+			h.x2 = b.x + IBCHAT_LOC.Width(L.TEXT, string.sub(text, h.e, h.e))
+			h.row2 = b.row
+		end
+	end
+	return hits
+end
+
+-- Colour the coordinates and draw a thin line under each one.
+function IBCHAT_LOC.Decorate(L)
+	if L == nil or L.TEXT == nil then return end
+	local text = L.TEXT:GetText()
+	if L.locText ~= text then
+		L.locText = text
+		L.locPlaced = nil
+	end
+	local hits = IBCHAT_LOC.Find(text)
+	if #hits == 0 then
+		if L.locBars ~= nil then for _, bar in ipairs(L.locBars) do bar:Show(false) end end
+		L.locHits = hits
+		return
+	end
+	for _, h in ipairs(hits) do
+		L.TEXT:SetTextColor(IBCHAT_LOC.color, nil, h.s - 1, h.e - 1)
+	end
+	IBCHAT_LOC.Place(L)
+	L.locBars = L.locBars or {}
+	local lh = L.lh or IBCHAT_LineHeight(L)
+	local used = 0
+	for _, h in ipairs(L.locHits) do
+		if h.row ~= nil and h.row == h.row2 and h.x2 > h.x1 then
+			used = used + 1
+			local bar = L.locBars[used]
+			if bar == nil then
+				bar = Component.CreateWidget("<StillArt dimensions='left:0; top:0; width:1; height:1' style='texture:colors; region:white'/>", L.GROUP)
+				L.locBars[used] = bar
+			end
+			if bar ~= nil then
+				if bar.SetParam ~= nil then bar:SetParam("tint", IBCHAT_LOC.color) end
+				bar:SetDims("left:" .. math.floor(4 + h.x1) .. "; top:" .. math.floor((h.row + 1) * lh - 1) .. "; width:" .. math.floor(h.x2 - h.x1) .. "; height:1")
+				bar:Show(true)
+			end
+		end
+	end
+	for i = used + 1, #L.locBars do L.locBars[i]:Show(false) end
+end
+
+-- Which coordinate (if any) is under the mouse cursor?
+function IBCHAT_LOC.HitAt(L)
+	if L == nil or L.locHits == nil or #L.locHits == 0 then return nil end
+	if Component.GetCursorPos == nil then return nil end
+	local cx, cy = Component.GetCursorPos()
+	if type(cx) ~= "number" or type(cy) ~= "number" then return nil end
+	local b = L.GROUP:GetBounds()
+	if type(b) ~= "table" then return nil end
+	local lh = L.lh or IBCHAT_LineHeight(L)
+	local tx, ty = cx - b.left - 4, cy - b.top
+	for _, h in ipairs(L.locHits) do
+		if h.row ~= nil and h.row == h.row2 then
+			local top = h.row * lh
+			if ty >= top - 1 and ty <= top + lh + 1 and tx >= h.x1 - 2 and tx <= h.x2 + 2 then return h end
+		end
+	end
+	return nil
+end
+
+-- Set the personal waypoint at (x, y) and draw the nav trail there.
+function IBCHAT_LOC.Go(x, y)
+	local z = 0
+	local p = Player ~= nil and Player.GetPosition ~= nil and Player.GetPosition() or nil
+	if type(p) == "table" and type(p.z) == "number" then z = p.z end
+	if Game ~= nil and Game.SetWayPoint ~= nil then
+		if Game.GetWayPoint ~= nil and Game.GetWayPoint() ~= nil and Game.ClearWayPoint ~= nil then Game.ClearWayPoint() end
+		Game.SetWayPoint(x, y, z)
+	end
+	if Game ~= nil and Game.ShowTrailTo ~= nil and Game.GetFreeTrailHandle ~= nil then
+		if IBCHAT_LOC.trail == nil then IBCHAT_LOC.trail = Game.GetFreeTrailHandle() end
+		if IBCHAT_LOC.trail ~= nil then
+			if Game.SetTrailTitle ~= nil then Game.SetTrailTitle(IBCHAT_LOC.trail, string.format("(%d, %d)", x, y)) end
+			Game.ShowTrailTo(IBCHAT_LOC.trail, x, y, z)
+		end
+	end
+	IBCHAT_System(string.format("Waypoint set: (%d, %d)", x, y))
+end
+
+-- Find the message line widget that was clicked.
+function IBCHAT_LOC.LineOf(args)
+	if type(args) ~= "table" or args.widget == nil then return nil end
+	local w = args.widget
+	for _ = 1, 3 do
+		if w == nil then break end
+		if IBCHAT_LOC.lines[w] ~= nil then return IBCHAT_LOC.lines[w] end
+		if w.GetParent == nil then break end
+		w = w:GetParent()
+	end
+	return nil
+end
+
 function IBChat_OnSubmit(args)
 	IBCHAT_DBG("OnSubmit textLen=" .. tostring(IBCHAT_DbgLen()) .. " armed=" .. tostring(IBCHAT_SubmitArmed))
 	IBCHAT_Log("submit: " .. tostring(IBCHAT_INPUT:GetText()) .. " armed=" .. tostring(IBCHAT_SubmitArmed))
@@ -1114,6 +1313,7 @@ function IBChat_OnSubmit(args)
 		return
 	end
 	local text = IBCHAT_INPUT:GetText() or ""
+	if IBCHAT_LOC ~= nil then text = IBCHAT_LOC.Expand(text) end
 	IBCHAT_LogSent(text)
 	if IBCHAT_Trim(text) ~= "" then
 		if string.sub(text, 1, 2) == "//" then
@@ -1843,6 +2043,7 @@ IBCHAT_ViewLayout = function (view)
 		end
 		L.GROUP:SetDims("left:0; right:100%; " .. anchor .. "; height:" .. h)
 		L.GROUP:Show(bottom > 0 and top < listH)
+		if IBCHAT_LOC ~= nil then IBCHAT_LOC.Decorate(L) end
 		-- below = messages hidden under the bottom edge (fully, or cut off there)
 		if fromBottom < 0 then below = below + 1 end
 		-- y must not carry skipPx, or the scroll offset is added again for every
@@ -1872,6 +2073,11 @@ local function IBCHAT_ViewAddRecord(view, rec, isNew)
 	if hit ~= nil then IBCHAT_LineViews[hit] = view end
 	L.TEXT:SetTextColor(rec.color or IBCHAT_COLORS[rec.channel] or "#FFFFFF")
 	L.TEXT:SetText(rec.text)
+	if IBCHAT_LOC ~= nil then
+		IBCHAT_LOC.lines[L.GROUP] = L
+		if hit ~= nil then IBCHAT_LOC.lines[hit] = L end
+		IBCHAT_LOC.lines[L.TEXT] = L
+	end
 	if rec.itemColor ~= nil and rec.itemName ~= nil and rec.itemName ~= "" then
 		local s = string.find(rec.text, rec.itemName, 1, true)
 		if s ~= nil then
