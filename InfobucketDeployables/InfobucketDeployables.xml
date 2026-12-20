@@ -1,0 +1,127 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Component xmlns="http://www.red5studios.com/"
+xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xsd">
+	<Info
+		title="InfoBucket Deployables"
+		author="MadBuffoon"
+		description="InfoBucket Deployables"
+		uiVersion="1000"
+	/>
+
+	<Events>
+		<Event name="ON_COMPONENT_LOAD"           bind="IB_Deployables_OnLoad"/>
+		<Event name="ON_PLAYER_READY"             bind="IB_Deployables_OnPlayerReady"/>
+		<Event name="ON_DEPLOYABLE_ROSTER_UPDATE" bind="IB_Deployables_OnRoster"/>
+		<Event name="ON_UI_ENTITY_AVAILABLE"      bind="IB_Deployables_OnAvailable"/>
+		<Event name="ON_UI_ENTITY_LOST"           bind="IB_Deployables_OnLost"/>
+		<Event name="ON_ABILITY_USED"             bind="IB_Deployables_OnAbilityUsed"/>
+		<Event name="ON_ENTER_ZONE"               bind="IB_Deployables_OnZoneChange"/>
+		<Event name="ON_EXIT_ZONE"                bind="IB_Deployables_OnExitZone"/>
+		<Event name="MY_HUD_SHOW"                 bind="IB_Deployables_OnHudShow"/>
+		<Event name="IB_DEP_PLATE_SYNC_REQ"       bind="DEP_OnPlateSyncReq"/>
+		<Event name="IB_MIGRATE_READY"            bind="DEP_OnMigrateReady"/>
+		<Event name="IB_MIGRATE_DATA"             bind="DEP_OnMigrateData"/>
+	</Events>
+
+	<Textures>
+		<Texture name="Plate" src="./textures/EntityPlates.dds" premultiplied="true">
+			<Region name="bar" top="0" left="0" width="128" height="16"/>
+		</Texture>
+		<Texture name="SoftPanel" src="./textures/SoftPanel.dds" premultiplied="true">
+			<Region name="panel" top="0" left="0" width="128" height="128" edge="24"/>
+		</Texture>
+	</Textures>
+
+	<Frames>
+		<HUDFrame name="DeployablesInfo" dimensions="left:22%; width:360; top:58%; height:508">
+			<Children>
+				<StillArt id="DepBack" dimensions="left:0; width:260; top:0; height:200" style="texture:SoftPanel; region:panel; visible:false"/>
+				<!-- deployable 1 -->
+				<Text id="DepName1" dimensions="left:8; width:166; top:3; height:22" style="font:Bold_13; halign:left; valign:center; clip:true; wrap:false; drop-shadow:true; visible:false;"/>
+				<Text id="DepTimer1" dimensions="left:186; width:66; top:3; height:22" style="font:Bold_13; halign:right; valign:center; clip:true; wrap:false; drop-shadow:true; color:#FFFFFF; visible:false;"/>
+				<StillArt id="DepHpTrack1" dimensions="left:8; width:224; top:28; height:4;" style="texture:Plate; region:bar; tint:#000000; alpha:0.6; visible:false;"/>
+				<StillArt id="DepHpBar1" dimensions="left:8; width:0; top:28; height:4;" style="texture:Plate; region:bar; tint:#5AE332; visible:false;"/>
+				<StillArt id="DepTimeTrack1" dimensions="left:8; width:224; top:34; height:4;" style="texture:Plate; region:bar; tint:#000000; alpha:0.6; visible:false;"/>
+				<StillArt id="DepTimeBar1" dimensions="left:8; width:0; top:34; height:4;" style="texture:Plate; region:bar; tint:#B8B8B8; visible:false;"/>
+				<!-- deployable 2 -->
+				<Text id="DepName2" dimensions="left:8; width:166; top:3; height:22" style="font:Bold_13; halign:left; valign:center; clip:true; wrap:false; drop-shadow:true; visible:false;"/>
+				<Text id="DepTimer2" dimensions="left:186; width:66; top:3; height:22" style="font:Bold_13; halign:right; valign:center; clip:true; wrap:false; drop-shadow:true; color:#FFFFFF; visible:false;"/>
+				<StillArt id="DepHpTrack2" dimensions="left:8; width:224; top:28; height:4;" style="texture:Plate; region:bar; tint:#000000; alpha:0.6; visible:false;"/>
+				<StillArt id="DepHpBar2" dimensions="left:8; width:0; top:28; height:4;" style="texture:Plate; region:bar; tint:#5AE332; visible:false;"/>
+				<StillArt id="DepTimeTrack2" dimensions="left:8; width:224; top:34; height:4;" style="texture:Plate; region:bar; tint:#000000; alpha:0.6; visible:false;"/>
+				<StillArt id="DepTimeBar2" dimensions="left:8; width:0; top:34; height:4;" style="texture:Plate; region:bar; tint:#B8B8B8; visible:false;"/>
+				<!-- deployable 3 -->
+				<Text id="DepName3" dimensions="left:8; width:166; top:3; height:22" style="font:Bold_13; halign:left; valign:center; clip:true; wrap:false; drop-shadow:true; visible:false;"/>
+				<Text id="DepTimer3" dimensions="left:186; width:66; top:3; height:22" style="font:Bold_13; halign:right; valign:center; clip:true; wrap:false; drop-shadow:true; color:#FFFFFF; visible:false;"/>
+				<StillArt id="DepHpTrack3" dimensions="left:8; width:224; top:28; height:4;" style="texture:Plate; region:bar; tint:#000000; alpha:0.6; visible:false;"/>
+				<StillArt id="DepHpBar3" dimensions="left:8; width:0; top:28; height:4;" style="texture:Plate; region:bar; tint:#5AE332; visible:false;"/>
+				<StillArt id="DepTimeTrack3" dimensions="left:8; width:224; top:34; height:4;" style="texture:Plate; region:bar; tint:#000000; alpha:0.6; visible:false;"/>
+				<StillArt id="DepTimeBar3" dimensions="left:8; width:0; top:34; height:4;" style="texture:Plate; region:bar; tint:#B8B8B8; visible:false;"/>
+				<!-- deployable 4 -->
+				<Text id="DepName4" dimensions="left:8; width:166; top:3; height:22" style="font:Bold_13; halign:left; valign:center; clip:true; wrap:false; drop-shadow:true; visible:false;"/>
+				<Text id="DepTimer4" dimensions="left:186; width:66; top:3; height:22" style="font:Bold_13; halign:right; valign:center; clip:true; wrap:false; drop-shadow:true; color:#FFFFFF; visible:false;"/>
+				<StillArt id="DepHpTrack4" dimensions="left:8; width:224; top:28; height:4;" style="texture:Plate; region:bar; tint:#000000; alpha:0.6; visible:false;"/>
+				<StillArt id="DepHpBar4" dimensions="left:8; width:0; top:28; height:4;" style="texture:Plate; region:bar; tint:#5AE332; visible:false;"/>
+				<StillArt id="DepTimeTrack4" dimensions="left:8; width:224; top:34; height:4;" style="texture:Plate; region:bar; tint:#000000; alpha:0.6; visible:false;"/>
+				<StillArt id="DepTimeBar4" dimensions="left:8; width:0; top:34; height:4;" style="texture:Plate; region:bar; tint:#B8B8B8; visible:false;"/>
+				<!-- deployable 5 -->
+				<Text id="DepName5" dimensions="left:8; width:166; top:3; height:22" style="font:Bold_13; halign:left; valign:center; clip:true; wrap:false; drop-shadow:true; visible:false;"/>
+				<Text id="DepTimer5" dimensions="left:186; width:66; top:3; height:22" style="font:Bold_13; halign:right; valign:center; clip:true; wrap:false; drop-shadow:true; color:#FFFFFF; visible:false;"/>
+				<StillArt id="DepHpTrack5" dimensions="left:8; width:224; top:28; height:4;" style="texture:Plate; region:bar; tint:#000000; alpha:0.6; visible:false;"/>
+				<StillArt id="DepHpBar5" dimensions="left:8; width:0; top:28; height:4;" style="texture:Plate; region:bar; tint:#5AE332; visible:false;"/>
+				<StillArt id="DepTimeTrack5" dimensions="left:8; width:224; top:34; height:4;" style="texture:Plate; region:bar; tint:#000000; alpha:0.6; visible:false;"/>
+				<StillArt id="DepTimeBar5" dimensions="left:8; width:0; top:34; height:4;" style="texture:Plate; region:bar; tint:#B8B8B8; visible:false;"/>
+				<!-- deployable 6 -->
+				<Text id="DepName6" dimensions="left:8; width:166; top:3; height:22" style="font:Bold_13; halign:left; valign:center; clip:true; wrap:false; drop-shadow:true; visible:false;"/>
+				<Text id="DepTimer6" dimensions="left:186; width:66; top:3; height:22" style="font:Bold_13; halign:right; valign:center; clip:true; wrap:false; drop-shadow:true; color:#FFFFFF; visible:false;"/>
+				<StillArt id="DepHpTrack6" dimensions="left:8; width:224; top:28; height:4;" style="texture:Plate; region:bar; tint:#000000; alpha:0.6; visible:false;"/>
+				<StillArt id="DepHpBar6" dimensions="left:8; width:0; top:28; height:4;" style="texture:Plate; region:bar; tint:#5AE332; visible:false;"/>
+				<StillArt id="DepTimeTrack6" dimensions="left:8; width:224; top:34; height:4;" style="texture:Plate; region:bar; tint:#000000; alpha:0.6; visible:false;"/>
+				<StillArt id="DepTimeBar6" dimensions="left:8; width:0; top:34; height:4;" style="texture:Plate; region:bar; tint:#B8B8B8; visible:false;"/>
+				<!-- deployable 7 -->
+				<Text id="DepName7" dimensions="left:8; width:166; top:3; height:22" style="font:Bold_13; halign:left; valign:center; clip:true; wrap:false; drop-shadow:true; visible:false;"/>
+				<Text id="DepTimer7" dimensions="left:186; width:66; top:3; height:22" style="font:Bold_13; halign:right; valign:center; clip:true; wrap:false; drop-shadow:true; color:#FFFFFF; visible:false;"/>
+				<StillArt id="DepHpTrack7" dimensions="left:8; width:224; top:28; height:4;" style="texture:Plate; region:bar; tint:#000000; alpha:0.6; visible:false;"/>
+				<StillArt id="DepHpBar7" dimensions="left:8; width:0; top:28; height:4;" style="texture:Plate; region:bar; tint:#5AE332; visible:false;"/>
+				<StillArt id="DepTimeTrack7" dimensions="left:8; width:224; top:34; height:4;" style="texture:Plate; region:bar; tint:#000000; alpha:0.6; visible:false;"/>
+				<StillArt id="DepTimeBar7" dimensions="left:8; width:0; top:34; height:4;" style="texture:Plate; region:bar; tint:#B8B8B8; visible:false;"/>
+				<!-- deployable 8 -->
+				<Text id="DepName8" dimensions="left:8; width:166; top:3; height:22" style="font:Bold_13; halign:left; valign:center; clip:true; wrap:false; drop-shadow:true; visible:false;"/>
+				<Text id="DepTimer8" dimensions="left:186; width:66; top:3; height:22" style="font:Bold_13; halign:right; valign:center; clip:true; wrap:false; drop-shadow:true; color:#FFFFFF; visible:false;"/>
+				<StillArt id="DepHpTrack8" dimensions="left:8; width:224; top:28; height:4;" style="texture:Plate; region:bar; tint:#000000; alpha:0.6; visible:false;"/>
+				<StillArt id="DepHpBar8" dimensions="left:8; width:0; top:28; height:4;" style="texture:Plate; region:bar; tint:#5AE332; visible:false;"/>
+				<StillArt id="DepTimeTrack8" dimensions="left:8; width:224; top:34; height:4;" style="texture:Plate; region:bar; tint:#000000; alpha:0.6; visible:false;"/>
+				<StillArt id="DepTimeBar8" dimensions="left:8; width:0; top:34; height:4;" style="texture:Plate; region:bar; tint:#B8B8B8; visible:false;"/>
+				<!-- deployable 9 -->
+				<Text id="DepName9" dimensions="left:8; width:166; top:3; height:22" style="font:Bold_13; halign:left; valign:center; clip:true; wrap:false; drop-shadow:true; visible:false;"/>
+				<Text id="DepTimer9" dimensions="left:186; width:66; top:3; height:22" style="font:Bold_13; halign:right; valign:center; clip:true; wrap:false; drop-shadow:true; color:#FFFFFF; visible:false;"/>
+				<StillArt id="DepHpTrack9" dimensions="left:8; width:224; top:28; height:4;" style="texture:Plate; region:bar; tint:#000000; alpha:0.6; visible:false;"/>
+				<StillArt id="DepHpBar9" dimensions="left:8; width:0; top:28; height:4;" style="texture:Plate; region:bar; tint:#5AE332; visible:false;"/>
+				<StillArt id="DepTimeTrack9" dimensions="left:8; width:224; top:34; height:4;" style="texture:Plate; region:bar; tint:#000000; alpha:0.6; visible:false;"/>
+				<StillArt id="DepTimeBar9" dimensions="left:8; width:0; top:34; height:4;" style="texture:Plate; region:bar; tint:#B8B8B8; visible:false;"/>
+				<!-- deployable 10 -->
+				<Text id="DepName10" dimensions="left:8; width:166; top:3; height:22" style="font:Bold_13; halign:left; valign:center; clip:true; wrap:false; drop-shadow:true; visible:false;"/>
+				<Text id="DepTimer10" dimensions="left:186; width:66; top:3; height:22" style="font:Bold_13; halign:right; valign:center; clip:true; wrap:false; drop-shadow:true; color:#FFFFFF; visible:false;"/>
+				<StillArt id="DepHpTrack10" dimensions="left:8; width:224; top:28; height:4;" style="texture:Plate; region:bar; tint:#000000; alpha:0.6; visible:false;"/>
+				<StillArt id="DepHpBar10" dimensions="left:8; width:0; top:28; height:4;" style="texture:Plate; region:bar; tint:#5AE332; visible:false;"/>
+				<StillArt id="DepTimeTrack10" dimensions="left:8; width:224; top:34; height:4;" style="texture:Plate; region:bar; tint:#000000; alpha:0.6; visible:false;"/>
+				<StillArt id="DepTimeBar10" dimensions="left:8; width:0; top:34; height:4;" style="texture:Plate; region:bar; tint:#B8B8B8; visible:false;"/>
+				<!-- deployable 11 -->
+				<Text id="DepName11" dimensions="left:8; width:166; top:3; height:22" style="font:Bold_13; halign:left; valign:center; clip:true; wrap:false; drop-shadow:true; visible:false;"/>
+				<Text id="DepTimer11" dimensions="left:186; width:66; top:3; height:22" style="font:Bold_13; halign:right; valign:center; clip:true; wrap:false; drop-shadow:true; color:#FFFFFF; visible:false;"/>
+				<StillArt id="DepHpTrack11" dimensions="left:8; width:224; top:28; height:4;" style="texture:Plate; region:bar; tint:#000000; alpha:0.6; visible:false;"/>
+				<StillArt id="DepHpBar11" dimensions="left:8; width:0; top:28; height:4;" style="texture:Plate; region:bar; tint:#5AE332; visible:false;"/>
+				<StillArt id="DepTimeTrack11" dimensions="left:8; width:224; top:34; height:4;" style="texture:Plate; region:bar; tint:#000000; alpha:0.6; visible:false;"/>
+				<StillArt id="DepTimeBar11" dimensions="left:8; width:0; top:34; height:4;" style="texture:Plate; region:bar; tint:#B8B8B8; visible:false;"/>
+				<!-- deployable 12 -->
+				<Text id="DepName12" dimensions="left:8; width:166; top:3; height:22" style="font:Bold_13; halign:left; valign:center; clip:true; wrap:false; drop-shadow:true; visible:false;"/>
+				<Text id="DepTimer12" dimensions="left:186; width:66; top:3; height:22" style="font:Bold_13; halign:right; valign:center; clip:true; wrap:false; drop-shadow:true; color:#FFFFFF; visible:false;"/>
+				<StillArt id="DepHpTrack12" dimensions="left:8; width:224; top:28; height:4;" style="texture:Plate; region:bar; tint:#000000; alpha:0.6; visible:false;"/>
+				<StillArt id="DepHpBar12" dimensions="left:8; width:0; top:28; height:4;" style="texture:Plate; region:bar; tint:#5AE332; visible:false;"/>
+				<StillArt id="DepTimeTrack12" dimensions="left:8; width:224; top:34; height:4;" style="texture:Plate; region:bar; tint:#000000; alpha:0.6; visible:false;"/>
+				<StillArt id="DepTimeBar12" dimensions="left:8; width:0; top:34; height:4;" style="texture:Plate; region:bar; tint:#B8B8B8; visible:false;"/>
+			</Children>
+		</HUDFrame>
+	</Frames>
+</Component>

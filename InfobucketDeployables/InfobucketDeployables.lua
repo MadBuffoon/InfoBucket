@@ -1,0 +1,879 @@
+-- ##########################################################################
+-- InfoBucket Deployables (standalone addon component)
+-- ##########################################################################
+
+require "unicode"
+require "math"
+require "string"
+require "table"
+require "lib/lib_Colors"
+require "lib/lib_InterfaceOptions"
+require "lib/lib_Callback2"
+
+InterfaceOptions.NotifyOnDisplay(true)
+InterfaceOptions.NotifyOnLoaded(true)
+
+local DEP_OptionsLoaded = false
+
+local DEP_COLORS = {
+	STOCK_GREEN = Colors.Create("5AE332"),
+	LOW_YELLOW  = Colors.Create("F3D642"),
+	LOW_ORANGE  = Colors.Create("FF9A2E"),
+	LOW_RED     = Colors.Create("FF3B30"),
+}
+
+local function HealthBarColor(ratio)
+	local pct = (tonumber(ratio) or 0) * 100
+	if pct >= 60 then
+		return DEP_COLORS.STOCK_GREEN
+	elseif pct >= 40 then
+		return DEP_COLORS.LOW_YELLOW
+	elseif pct >= 25 then
+		return DEP_COLORS.LOW_ORANGE
+	end
+	return DEP_COLORS.LOW_RED
+end
+
+local function DEP_RestoreFrameScale(frame, settingName)
+	if frame == nil then return end
+	local scale = tonumber(Component.GetSetting(settingName))
+	if scale == nil then
+		local v = Component.GetSetting(string.lower(settingName))
+		scale = tonumber(v)
+	end
+	if scale ~= nil and scale > 0 then
+		local k = scale / 100
+		frame:SetParam("ScaleX", k)
+		frame:SetParam("ScaleY", k)
+	end
+end
+
+-- ##########################################################################
+-- Deployables: your own deployables (turrets, stations, shields...) with
+-- name, timer, a health bar and a remaining-time bar of the same thickness.
+-- Same simple look as the Target, Thumper and Squad bars.
+-- Based on the idea of DeployableHelper, written fresh for InfoBucket.
+-- ##########################################################################
+DEPLOYABLES = {
+	Enabled = true,
+	ShowList = true,  -- Show Deployables List (HUD list only; the 3D circles keep working when off)
+	ShowHealth = true,
+	ShowTimer = true,
+	ShowTimerBar = true,
+	TimeBarColor = {tint = "B8B8B8", alpha = 1},     -- Time Bar Color (normal, more than 50% time left)
+	TimeBarWarnColor = {tint = "FFDD00", alpha = 1}, -- Time Bar Warning Color (20% to 50% left)
+	TimeBarLowColor = {tint = "FF3333", alpha = 1},  -- Time Bar Low Color (less than 20% left)
+	GrowUp = false,
+	Width = 260,
+	MaxRows = 8,
+	List = {},        -- key -> deployable record
+	Pending = {},     -- key -> {id, created} waiting for the game to give info
+	Seen = {},        -- key -> client time (ms) when the entity first appeared
+	SeenIds = {},     -- key -> entity id
+	Casts = {},       -- recent deployable ability uses {time, ability, name, typeId, multi}
+	PlayerId = nil,
+	Ready = false,
+	Preview = false,
+	HudShown = true,
+	Timer = nil,
+	Circles = true,   -- Show Nameplate Timer Circles (sent to InfobucketPlates)
+	CircleStyle = "both", -- Timer Circle Style: "both", "drain" or "solid"
+	HideNames = true,    -- Hide Deployable Names (sent to InfobucketPlates)
+	SentTimers = {}, -- key -> "created|duration" last sent to InfobucketPlates
+}
+
+local DEP_MAX_ROWS = 12
+local DEP_ROW_HEIGHT = 42
+local DEP_FRAME_WIDTH = 360
+local DEP_CAST_WINDOW = 3000
+
+-- Deployable abilities (ARES-35 ids seen by DeployableHelper)
+local DEP_ABILITIES = {
+	["34629"] = { typeId = "606", multi = true },
+	["34651"] = { typeId = "612" },
+	["34744"] = { typeId = "658", name = "Restock Station" },
+	["35542"] = { typeId = "946" },
+	["35569"] = { typeId = "983", name = "Engineer Anti-Personnel Turret" },
+}
+
+-- Fallback lifetimes in seconds, matched by part of the name (lower case).
+-- Heavy Turret lasts 10 minutes. If the game gives a live duration for it, that is used instead.
+local DEP_DURATIONS = {
+	{ "heavy turret", 600 },
+	{ "multi turret", 180 },
+	{ "multi deploy turret", 180 },
+	{ "restock station", 45 },
+	{ "supply station", 45 },
+	{ "anti-personnel", 20 },
+	{ "forcefield", 8 },
+	{ "sin beacon", 30 },
+}
+
+local function DEP_Now()
+	if System ~= nil and System.GetClientTime ~= nil then
+		local t = tonumber(System.GetClientTime())
+		if t ~= nil then
+			return t
+		end
+	end
+	return 0
+end
+
+local function DEP_Lower(s)
+	if s == nil then return "" end
+	return string.lower(tostring(s))
+end
+
+local function DEP_Contains(text, part)
+	return string.find(DEP_Lower(text), part, 1, true) ~= nil
+end
+
+local function DEP_SameId(a, b)
+	if a == nil or b == nil then return false end
+	if isequal ~= nil then
+		return isequal(a, b) or tostring(a) == tostring(b)
+	end
+	return tostring(a) == tostring(b)
+end
+
+local function DEP_IsRestock(name)
+	return DEP_Contains(name, "restock station")
+end
+
+local function DEP_FallbackDuration(name, typeName)
+	for _, d in ipairs(DEP_DURATIONS) do
+		if DEP_Contains(name, d[1]) or DEP_Contains(typeName, d[1]) then
+			return d[2]
+		end
+	end
+	return nil
+end
+
+-- "Heavy Turret - Rank I" -> "Heavy Turret" (drop the rank at the end of the name)
+local function DEP_DisplayName(name)
+	if name == nil then return nil end
+	return (string.gsub(name, "%s*%-%s*[Rr]ank%s+[%w]+$", ""))
+end
+
+local function DEP_FormatTime(seconds, plus)
+	seconds = math.max(0, math.floor(seconds + 0.5))
+	local m = math.floor(seconds / 60)
+	local s = seconds % 60
+	local text = string.format("%02d:%02d", m, s)
+	if plus then
+		text = "+" .. text
+	end
+	return text
+end
+
+-- ---------------------------------------------------------------- tracking
+
+local function DEP_Queue(entityId, created, ability)
+	local key = tostring(entityId)
+	if DEPLOYABLES.List[key] == nil then
+		local p = DEPLOYABLES.Pending[key] or { id = entityId }
+		p.created = p.created or created
+		p.ability = p.ability or ability
+		DEPLOYABLES.Pending[key] = p
+	end
+end
+
+-- Looks at one entity and queues it if it is one of our deployables
+local function DEP_Check(entityId, created)
+	if entityId == nil or Game.GetTargetInfo == nil then return nil end
+	local info = Game.GetTargetInfo(entityId)
+	if info == nil then return nil end
+	if not (info.type == "deployable" or info.type == "turret" or info.deployableTypeId ~= nil
+		or DEP_ABILITIES[tostring(info.sourceAbilityId)] ~= nil) then
+		return nil
+	end
+	local key = tostring(entityId)
+	DEPLOYABLES.SeenIds[key] = entityId
+	if DEPLOYABLES.Seen[key] == nil then
+		DEPLOYABLES.Seen[key] = created or false
+	end
+	if info.ownerId ~= nil and DEP_SameId(info.ownerId, DEPLOYABLES.PlayerId) then
+		DEP_Queue(entityId, DEPLOYABLES.Seen[key] or nil)
+	end
+	return info
+end
+
+local function DEP_ReadRoster()
+	if Player.GetActiveDeployables ~= nil then
+		for _, id in pairs(Player.GetActiveDeployables() or {}) do
+			DEP_Queue(id)
+		end
+	end
+	if Game.GetAvailableTargets ~= nil then
+		for _, id in ipairs(Game.GetAvailableTargets() or {}) do
+			DEP_Check(id)
+		end
+	end
+end
+
+-- Restock Station: ARES-35 can confirm the cast without giving an entity.
+-- Show an estimated row until the real entity shows up.
+local function DEP_StartStation(now)
+	for _, row in pairs(DEPLOYABLES.List) do
+		if row.restock and row.created ~= nil and math.abs(now - row.created) < 500 then
+			return
+		end
+	end
+	local key = "station:" .. tostring(now)
+	DEPLOYABLES.List[key] = { key = key, id = nil, name = "Restock Station", created = now, estimated = true, restock = true, health = 1 }
+end
+
+local function DEP_AdoptStation(info, entry)
+	if not (DEP_IsRestock(info.name) or DEP_IsRestock(info.deployableType) or tostring(entry.ability) == "34744") then
+		return
+	end
+	local now = DEP_Now()
+	for key, row in pairs(DEPLOYABLES.List) do
+		if row.estimated and now - row.created <= DEP_CAST_WINDOW + 1000 then
+			entry.created = row.created
+			entry.ability = "34744"
+			DEPLOYABLES.List[key] = nil
+			return
+		end
+	end
+end
+
+local function DEP_MatchesCast(cast, info)
+	local source = tonumber(info.sourceAbilityId)
+	if source ~= nil and source > 0 then
+		return tostring(source) == cast.ability
+	end
+	if cast.typeId ~= nil and tostring(info.deployableTypeId) == cast.typeId then return true end
+	if cast.name ~= nil and (info.name == cast.name or info.deployableType == cast.name) then return true end
+	if cast.multi then
+		return tostring(info.deployableTypeId) == "606" or DEP_Contains(info.name, "multi turret") or DEP_Contains(info.deployableType, "multi turret")
+	end
+	if cast.ability == "35542" then
+		return tonumber(info.deployableTypeId) == 947 or DEP_Contains(info.name, "heavy turret")
+	end
+	if cast.ability == "34744" then
+		return DEP_IsRestock(info.name) or DEP_IsRestock(info.deployableType)
+	end
+	return false
+end
+
+-- Match deployables that have no owner info to our recent ability uses
+local function DEP_MatchCasts()
+	if #DEPLOYABLES.Casts == 0 then return end
+	local now = DEP_Now()
+	local ids = {}
+	if Game.GetAvailableTargets ~= nil then
+		for _, id in pairs(Game.GetAvailableTargets() or {}) do ids[tostring(id)] = id end
+	end
+	for key, created in pairs(DEPLOYABLES.Seen) do
+		if created and now - created <= DEP_CAST_WINDOW and ids[key] == nil then
+			ids[key] = DEPLOYABLES.SeenIds[key]
+		end
+	end
+	local targets = {}
+	for _, id in pairs(ids) do
+		local info = DEP_Check(id)
+		local key = tostring(id)
+		local created = DEPLOYABLES.Seen[key]
+		if info ~= nil and created and not info.hostile and (info.ownerId == nil or tostring(info.ownerId) == "0") then
+			table.insert(targets, { id = id, info = info, created = created })
+		end
+	end
+	local waiting = {}
+	for _, cast in ipairs(DEPLOYABLES.Casts) do
+		if now - cast.time <= DEP_CAST_WINDOW then
+			local best = nil
+			for _, t in ipairs(targets) do
+				local key = tostring(t.id)
+				if t.created - cast.time >= -500 and DEPLOYABLES.Pending[key] == nil and DEPLOYABLES.List[key] == nil
+					and DEP_MatchesCast(cast, t.info) then
+					best = t
+					if not cast.multi then break end
+				end
+			end
+			if best ~= nil then
+				DEP_Queue(best.id, cast.time, cast.ability)
+				best.used = true
+			else
+				table.insert(waiting, cast)
+			end
+		end
+	end
+	DEPLOYABLES.Casts = waiting
+end
+
+-- Update one tracked deployable. Returns false if it is gone.
+local function DEP_UpdateRow(row)
+	local now = DEP_Now()
+	if row.estimated then
+		local duration = DEP_FallbackDuration(row.name) or 45
+		row.duration = duration
+		row.remaining = math.max(0, duration - (now - row.created) / 1000)
+		return row.remaining > 0
+	end
+	local info = Game.GetTargetInfo(row.id)
+	local status = Game.GetTargetStatus and Game.GetTargetStatus(row.id) or nil
+	if (status ~= nil and status.state == "dead") or (info == nil and Game.IsTargetAvailable ~= nil and not Game.IsTargetAvailable(row.id)) then
+		return false
+	end
+	if info ~= nil then
+		if info.name ~= nil and info.name ~= "" then row.name = info.name end
+		row.typeName = info.deployableType or row.typeName
+		if tonumber(info.sourceAbilityId) ~= nil and tonumber(info.sourceAbilityId) > 0 then
+			row.ability = tostring(info.sourceAbilityId)
+		end
+	end
+	row.restock = row.restock or DEP_IsRestock(row.name) or DEP_IsRestock(row.typeName)
+	local vitals = Game.GetTargetVitals and Game.GetTargetVitals(row.id) or nil
+	local pct = vitals ~= nil and tonumber(vitals.health_pct) or nil
+	if pct == nil and vitals ~= nil and tonumber(vitals.Health) ~= nil and tonumber(vitals.MaxHealth) ~= nil and tonumber(vitals.MaxHealth) > 0 then
+		pct = tonumber(vitals.Health) / tonumber(vitals.MaxHealth)
+	end
+	if pct ~= nil then row.health = math.max(0, math.min(1, pct)) end
+	if row.created == nil then row.created = row.firstSeen end
+	row.elapsed = math.max(0, (now - (row.created or row.firstSeen)) / 1000)
+
+	local duration = DEP_FallbackDuration(row.name, row.typeName)
+	local remaining = nil
+	local liveTotal = status ~= nil and tonumber(status.state_dur_total) or nil
+	local liveRemaining = status ~= nil and tonumber(status.state_dur_remaining) or nil
+	if liveTotal ~= nil and liveTotal > 0 and liveRemaining ~= nil and liveRemaining >= 0 then
+		row.liveDuration = liveTotal
+		row.liveExpiry = now + liveRemaining * 1000
+	end
+	if row.liveExpiry ~= nil and (row.restock or duration == nil or row.created == nil or DEP_Contains(row.name, "turret")) then
+		duration = row.liveDuration
+		remaining = (row.liveExpiry - now) / 1000
+	elseif duration ~= nil and row.created ~= nil then
+		remaining = duration - (now - row.created) / 1000
+	end
+	row.duration = duration
+	row.remaining = remaining ~= nil and math.max(0, remaining) or nil
+	return true
+end
+
+-- Time bar colours from the Deployables colour pickers.
+-- Reads a colour picker value as tint "#RRGGBB" and alpha 0..1. Accepts a table {tint=..., alpha=...},
+-- saved JSON text, "RRGGBB", "#RRGGBB" or "AARRGGBB".
+function DEP_ReadColor(c, defaultTint)
+	local tint, alpha = nil, 1
+	if type(c) == "string" and string.find(c, "tint", 1, true) then
+		local t = string.match(c, '"tint"%s*:%s*"#?(%x+)"')
+		local a = string.match(c, '"alpha"%s*:%s*([%d%.]+)')
+		if a ~= nil then alpha = tonumber(a) or 1 end
+		c = t or c
+	end
+	if type(c) == "table" then
+		tint = c.tint or c.Tint or c.color
+		if c.alpha ~= nil then alpha = tonumber(c.alpha) or 1 end
+	else
+		tint = c
+	end
+	if type(tint) ~= "string" then tint = defaultTint end
+	tint = string.gsub(tint, "#", "")
+	if string.len(tint) == 8 then tint = string.sub(tint, 3) end
+	if string.len(tint) ~= 6 or string.match(tint, "^%x+$") == nil then tint = defaultTint end
+	if alpha < 0 then alpha = 0 end
+	if alpha > 1 then alpha = 1 end
+	return "#" .. string.upper(tint), alpha
+end
+
+-- Same steps as the 3D timer circle: normal while more than 50% of the time is left,
+-- warning from 20% to 50%, low below 20%.
+function DEP_TimeBarColor(ratio)
+	if ratio ~= nil and ratio < 0.2 then
+		return DEP_ReadColor(DEPLOYABLES.TimeBarLowColor, "FF3333")
+	elseif ratio ~= nil and ratio <= 0.5 then
+		return DEP_ReadColor(DEPLOYABLES.TimeBarWarnColor, "FFDD00")
+	end
+	return DEP_ReadColor(DEPLOYABLES.TimeBarColor, "B8B8B8")
+end
+
+-- ---------------------------------------------------------------- drawing
+
+-- Top of row number index (1 = first). Grow Down: from the top. Grow Up: stacked upward from the bottom.
+local function DEP_RowTop(index, count)
+	if DEPLOYABLES.GrowUp then
+		return (DEP_MAX_ROWS - (count - index + 1)) * DEP_ROW_HEIGHT + 2
+	end
+	return (index - 1) * DEP_ROW_HEIGHT + 2
+end
+
+local DEP_WIDGETS = { "DepName", "DepTimer", "DepHpTrack", "DepHpBar", "DepTimeTrack", "DepTimeBar" }
+
+local function DEP_HideRow(i)
+	for _, w in ipairs(DEP_WIDGETS) do
+		Component.GetWidget(w .. i):Show(false)
+	end
+end
+
+local function DEP_SetRow(i, top, name, timer, health, timeRatio)
+	local w = DEPLOYABLES.Width
+	local barW = w - 16
+	local nameW = Component.GetWidget("DepName" .. i)
+	-- name ends 12 px before the timer starts (timer box is 66 px, 8 px from the right edge)
+	nameW:SetDims("left:8; width:" .. (w - 16 - 66 - 12) .. "; top:" .. (top + 3) .. "; height:22")
+	nameW:SetText(name or "")
+	nameW:Show(true)
+	local timerW = Component.GetWidget("DepTimer" .. i)
+	timerW:SetDims("left:" .. (w - 8 - 66) .. "; width:66; top:" .. (top + 3) .. "; height:22")
+	timerW:SetText(timer or "")
+	timerW:Show(DEPLOYABLES.ShowTimer)
+
+	local hpTrack = Component.GetWidget("DepHpTrack" .. i)
+	local hpBar = Component.GetWidget("DepHpBar" .. i)
+	hpTrack:SetDims("left:8; width:" .. barW .. "; top:" .. (top + 28) .. "; height:4")
+	hpTrack:Show(DEPLOYABLES.ShowHealth)
+	if DEPLOYABLES.ShowHealth and health ~= nil then
+		hpBar:SetDims("left:8; width:" .. math.floor(barW * health + 0.5) .. "; top:" .. (top + 28) .. "; height:4")
+		hpBar:SetParam("tint", HealthBarColor(health):toRGB())
+		hpBar:Show(true)
+	else
+		hpBar:Show(false)
+	end
+
+	local tTrack = Component.GetWidget("DepTimeTrack" .. i)
+	local tBar = Component.GetWidget("DepTimeBar" .. i)
+	local showTime = DEPLOYABLES.ShowTimerBar and timeRatio ~= nil
+	tTrack:SetDims("left:8; width:" .. barW .. "; top:" .. (top + 34) .. "; height:4")
+	tTrack:Show(showTime)
+	if showTime then
+		tBar:SetDims("left:8; width:" .. math.floor(barW * timeRatio + 0.5) .. "; top:" .. (top + 34) .. "; height:4")
+		local timeTint, timeAlpha = DEP_TimeBarColor(timeRatio)
+		tBar:SetParam("tint", timeTint)
+		tBar:SetParam("alpha", timeAlpha)
+	end
+	tBar:Show(showTime)
+end
+
+local DEP_PREVIEW = {
+	{ name = "Heavy Turret - Rank I", timer = "09:42", health = 1.0, time = 0.97 },
+	{ name = "Multi Turret", timer = "02:51", health = 0.8, time = 0.95 },
+	{ name = "Multi Turret", timer = "02:51", health = 0.55, time = 0.95 },
+	{ name = "Multi Turret", timer = "02:52", health = 1.0, time = 0.96 },
+	{ name = "Restock Station", timer = "00:36", health = 1.0, time = 0.8 },
+}
+
+function IB_Deployables_Draw()
+	local frame = Component.GetFrame("DeployablesInfo")
+	if frame == nil then return end
+	local show = DEPLOYABLES.Enabled and DEPLOYABLES.HudShown and DEPLOYABLES.ShowList ~= false
+	if not show and not (DEPLOYABLES.Preview and DEPLOYABLES.ShowList ~= false) then
+		frame:Show(false)
+		return
+	end
+	local back = Component.GetWidget("DepBack")
+	local count = 0
+	if DEPLOYABLES.Preview then
+		count = math.min(#DEP_PREVIEW, DEPLOYABLES.MaxRows)
+		for i = 1, count do
+			local p = DEP_PREVIEW[i]
+			DEP_SetRow(i, DEP_RowTop(i, count), DEP_DisplayName(p.name), p.timer, p.health, p.time)
+		end
+	else
+		local rows = {}
+		for _, row in pairs(DEPLOYABLES.List) do
+			table.insert(rows, row)
+		end
+		table.sort(rows, function(a, b) return (a.created or a.firstSeen or 0) < (b.created or b.firstSeen or 0) end)
+		count = math.min(#rows, DEPLOYABLES.MaxRows)
+		for i = 1, count do
+			local row = rows[i]
+			local timer, ratio
+			if row.remaining ~= nil and row.duration ~= nil and row.duration > 0 then
+				timer = DEP_FormatTime(row.remaining, false)
+				ratio = math.max(0, math.min(1, row.remaining / row.duration))
+			else
+				timer = DEP_FormatTime(row.elapsed or 0, true)
+			end
+			local name = DEP_DisplayName(row.name) or "Deployable"
+			if row.estimated then name = "~" .. name end
+			DEP_SetRow(i, DEP_RowTop(i, count), name, timer, row.health or 1, ratio)
+		end
+	end
+	for i = count + 1, DEP_MAX_ROWS do
+		DEP_HideRow(i)
+	end
+	local rowsShown = math.max(count, DEPLOYABLES.Preview and 1 or 0)
+	local backTop = 0
+	if DEPLOYABLES.GrowUp then
+		backTop = (DEP_MAX_ROWS - rowsShown) * DEP_ROW_HEIGHT
+	end
+	back:SetDims("left:0; width:" .. DEPLOYABLES.Width .. "; top:" .. backTop .. "; height:" .. (rowsShown * DEP_ROW_HEIGHT + 4))
+	back:Show(rowsShown > 0)
+	frame:Show(count > 0 or DEPLOYABLES.Preview)
+end
+
+-- ---------------------------------------------------------------- update loop
+
+local function DEP_Tick()
+	if DEPLOYABLES.Timer ~= nil then
+		DEPLOYABLES.Timer:Schedule(0.25)
+	end
+	if not DEPLOYABLES.Ready or not DEPLOYABLES.Enabled then
+		if DEP_SendPlateTimers ~= nil then
+			DEP_SendPlateTimers()   -- tell the nameplates about deployables that went away
+		end
+		return
+	end
+	DEP_MatchCasts()
+	for key, entry in pairs(DEPLOYABLES.Pending) do
+		local info = Game.GetTargetInfo(entry.id)
+		if info ~= nil and ((info.name ~= nil and info.name ~= "") or info.deployableType ~= nil) then
+			DEP_AdoptStation(info, entry)
+			DEPLOYABLES.List[key] = {
+				key = key, id = entry.id, name = info.name or info.deployableType,
+				typeName = info.deployableType, created = entry.created, firstSeen = DEP_Now(),
+				ability = entry.ability, health = 1,
+			}
+			DEPLOYABLES.Pending[key] = nil
+		elseif DEP_Now() - (entry.firstSeen or DEP_Now()) > 10000 then
+			DEPLOYABLES.Pending[key] = nil
+		end
+		if DEPLOYABLES.Pending[key] ~= nil and entry.firstSeen == nil then
+			entry.firstSeen = DEP_Now()
+		end
+	end
+	for key, row in pairs(DEPLOYABLES.List) do
+		if not DEP_UpdateRow(row) then
+			DEPLOYABLES.List[key] = nil
+		end
+	end
+	DEP_SendPlateTimers()
+	IB_Deployables_Draw()
+end
+
+-- ---------------------------------------------------------------- nameplate timer circles
+-- InfobucketPlates draws a small timer circle on our own deployables' nameplates.
+-- We tell it once when a deployable appears or its timing changes, and once when it goes away:
+--   DEP_TIMER|<entityId>|<created ms>|<duration s>   (duration 0 = unknown, counts up)
+--   DEP_CLEAR|<entityId>
+-- InfobucketPlates counts the seconds itself, so nothing is sent every second.
+
+function DEP_SendPlateTimer(key, row)
+	local created = row.created or row.firstSeen or 0
+	local duration = row.duration or 0
+	-- live timers: send the moment it ends, so the circle matches the panel even if the clock differs
+	if row.liveExpiry ~= nil and row.duration ~= nil and duration > 0 then
+		created = row.liveExpiry - duration * 1000
+	end
+	created = math.floor(created)
+	duration = math.floor(duration * 10 + 0.5) / 10
+	local sig = tostring(created) .. "|" .. tostring(duration)
+	if DEPLOYABLES.SentTimers[key] ~= sig then
+		DEPLOYABLES.SentTimers[key] = sig
+		Component.GenerateEvent("IB_DEP_PLATE_TIMER", { id = tostring(key), created = created, duration = duration })
+	end
+end
+
+function DEP_SendPlateTimers()
+	for key, row in pairs(DEPLOYABLES.List) do
+		if row.id ~= nil then
+			DEP_SendPlateTimer(key, row)
+		end
+	end
+	for key in pairs(DEPLOYABLES.SentTimers) do
+		local row = DEPLOYABLES.List[key]
+		if row == nil or row.id == nil then
+			DEPLOYABLES.SentTimers[key] = nil
+			Component.GenerateEvent("IB_DEP_PLATE_CLEAR", { id = tostring(key) })
+		end
+	end
+end
+
+function DEP_SendAllPlateTimers()
+	DEPLOYABLES.SentTimers = {}
+	DEP_SendPlateTimers()
+end
+
+local function DEP_StartTimer()
+	if DEPLOYABLES.Timer == nil then
+		DEPLOYABLES.Timer = Callback2.Create()
+		DEPLOYABLES.Timer:Bind(DEP_Tick)
+	end
+	DEPLOYABLES.Timer:Cancel()
+	DEPLOYABLES.Timer:Schedule(0.25)
+end
+
+local function DEP_Clear()
+	DEPLOYABLES.List = {}
+	DEPLOYABLES.Pending = {}
+	DEPLOYABLES.Casts = {}
+	DEPLOYABLES.Seen = {}
+	DEPLOYABLES.SeenIds = {}
+end
+
+-- ---------------------------------------------------------------- events (called from InfoBucket handlers)
+
+function IB_Deployables_OnLoad()
+	InterfaceOptions.SetCallbackFunc(function(id, val)
+		if id == "__LOADED" then
+			DEP_OptionsLoaded = true
+			DEP_UpdateListEditorBox()
+			DEP_OnPlateSyncReq()
+			IB_Deployables_Draw()
+		elseif id == "__DISPLAY" then
+			IB_Deployables_SetPreview(val == true)
+		else
+			IB_Deployables_HandleOption(id, val)
+		end
+	end, "InfoBucket Deployables")
+	DEP_RestoreFrameScale(Component.GetFrame("DeployablesInfo"), "FrameScale:DeployablesInfo")
+	DEP_RequestMigration()
+	InterfaceOptions.AddMovableFrame({ frame = Component.GetFrame("DeployablesInfo"), label = "Deployables", scalable = true })
+	local f = Component.GetFrame("DeployablesInfo")
+	if f ~= nil then f:Show(false) end
+	DEP_StartTimer()
+end
+
+function IB_Deployables_OnPlayerReady()
+	if Player.IsReady ~= nil and not Player.IsReady() then return end
+	DEPLOYABLES.Ready = true
+	DEPLOYABLES.PlayerId = Player.GetTargetId()
+	DEP_ReadRoster()
+	DEP_StartTimer()
+end
+
+function IB_Deployables_OnRoster(args)
+	if args == nil or args.entityId == nil then return end
+	local key = tostring(args.entityId)
+	if args.tracking then
+		if DEPLOYABLES.Ready then
+			DEP_Queue(args.entityId, DEP_Now())
+		end
+	else
+		DEPLOYABLES.Pending[key] = nil
+		DEPLOYABLES.List[key] = nil
+	end
+end
+
+function IB_Deployables_OnAvailable(args)
+	if DEPLOYABLES.Ready and args ~= nil and args.entityId ~= nil
+		and (args.type == "deployable" or args.type == "turret" or args.type == nil) then
+		local key = tostring(args.entityId)
+		DEPLOYABLES.SeenIds[key] = args.entityId
+		if DEPLOYABLES.Seen[key] == nil then
+			DEPLOYABLES.Seen[key] = DEP_Now()
+		end
+		DEP_Check(args.entityId, DEPLOYABLES.Seen[key] or nil)
+	end
+end
+
+function IB_Deployables_OnLost(args)
+	if args ~= nil and args.entityId ~= nil then
+		local key = tostring(args.entityId)
+		DEPLOYABLES.Seen[key] = nil
+		DEPLOYABLES.SeenIds[key] = nil
+	end
+end
+
+function IB_Deployables_OnAbilityUsed(args)
+	if not DEPLOYABLES.Ready or args == nil or args.id == nil or not DEPLOYABLES.Enabled then return end
+	local ability = tostring(args.id)
+	local now = DEP_Now()
+	if ability == "34744" then
+		DEP_StartStation(now)
+	end
+	local expected = DEP_ABILITIES[ability]
+	local name = nil
+	if Player.GetAbilityInfo ~= nil then
+		local info = Player.GetAbilityInfo(args.id)
+		name = info ~= nil and info.name or nil
+	end
+	local multi = (expected ~= nil and expected.multi) or DEP_Contains(name, "multi turret") or DEP_Contains(name, "multi deploy turret")
+	if expected == nil and (name == nil or name == "") then return end
+	if expected == nil and not (DEP_Contains(name, "turret") or DEP_Contains(name, "station") or DEP_Contains(name, "deploy") or DEP_Contains(name, "shield") or DEP_Contains(name, "wall")) then
+		return
+	end
+	table.insert(DEPLOYABLES.Casts, {
+		time = now, ability = ability, typeId = expected ~= nil and expected.typeId or nil,
+		name = (expected ~= nil and expected.name) or name, multi = multi,
+	})
+end
+
+function IB_Deployables_OnZoneChange()
+	DEP_Clear()
+	if Player.IsReady ~= nil and Player.IsReady() then
+		DEPLOYABLES.PlayerId = Player.GetTargetId()
+		DEPLOYABLES.Ready = true
+		DEP_ReadRoster()
+	end
+end
+
+function IB_Deployables_OnHudShow(args)
+	if type(args) == "table" and args.show ~= nil then
+		DEPLOYABLES.HudShown = args.show ~= false
+		IB_Deployables_Draw()
+	end
+end
+
+function IB_Deployables_SetPreview(on)
+	DEPLOYABLES.Preview = on and true or false
+	IB_Deployables_Draw()
+end
+
+-- ---------------------------------------------------------------- options
+
+InterfaceOptions.StartGroup({id = "DEP_Enabled", label = "Enable Deployables", checkbox = true, default = true})
+InterfaceOptions.AddCheckBox({id = "DEP_ShowList", label = "Show Deployables List", default = true, tooltip = "Shows the Deployables list on the HUD. When off, the list is hidden, but the timer and health circles above your deployables keep working."})
+InterfaceOptions.AddCheckBox({id = "DEP_ShowHealth", label = "Show Health Bar", default = true})
+InterfaceOptions.AddCheckBox({id = "DEP_ShowTimer", label = "Show Timer", default = true})
+InterfaceOptions.AddCheckBox({id = "DEP_ShowTimerBar", label = "Show Timer Bar", default = true})
+if InterfaceOptions.AddColorPicker then
+	InterfaceOptions.AddColorPicker({id = "DEP_TimeBarColor", label = "Time Bar Color", default = {tint = "B8B8B8", alpha = 1},
+		tooltip = "Colour of the time bar under the health bar while more than 50% of the deployable's time is left. The Alpha slider makes it see-through."})
+	InterfaceOptions.AddColorPicker({id = "DEP_TimeBarWarnColor", label = "Time Bar Warning Color", default = {tint = "FFDD00", alpha = 1},
+		tooltip = "Colour of the time bar when 20% to 50% of the deployable's time is left."})
+	InterfaceOptions.AddColorPicker({id = "DEP_TimeBarLowColor", label = "Time Bar Low Color", default = {tint = "FF3333", alpha = 1},
+		tooltip = "Colour of the time bar when less than 20% of the deployable's time is left."})
+end
+InterfaceOptions.AddCheckBox({id = "DEP_Circles", label = "Show Nameplate Timer Circles", default = true, tooltip = "Show a small circle with the time left above your deployables' nameplates in the world."})
+InterfaceOptions.AddChoiceMenu({id = "DEP_CircleStyle", label = "Timer Circle Style", default = "both", tooltip = "Both: the outer ring drains during the first half of the time, then the inner ring drains during the second half. Draining Ring: only the ring that empties as time runs out. Solid Ring: only the full ring, which changes colour."})
+InterfaceOptions.AddChoiceEntry({menuId = "DEP_CircleStyle", val = "both", label = "Both"})
+InterfaceOptions.AddChoiceEntry({menuId = "DEP_CircleStyle", val = "drain", label = "Draining Ring"})
+InterfaceOptions.AddChoiceEntry({menuId = "DEP_CircleStyle", val = "solid", label = "Solid Ring"})
+InterfaceOptions.AddCheckBox({id = "DEP_HideNames", label = "Hide Deployable Names", default = true, tooltip = "Hide the normal nameplate (name and health bar) of deployables that show a 3D timer circle or Restock + in the world, so the name does not overlap it."})
+InterfaceOptions.AddChoiceMenu({id = "DEP_GrowDirection", label = "Grow Direction", default = "down"})
+InterfaceOptions.AddChoiceEntry({menuId = "DEP_GrowDirection", val = "down", label = "Down"})
+InterfaceOptions.AddChoiceEntry({menuId = "DEP_GrowDirection", val = "up", label = "Up"})
+InterfaceOptions.AddSlider({id = "DEP_Width", label = "Width", default = 260, min = 180, max = 360, inc = 10})
+InterfaceOptions.AddSlider({id = "DEP_MaxRows", label = "Max Rows", default = 8, min = 3, max = 12, inc = 1})
+InterfaceOptions.AddCheckBox({id = "DEP_ResetPos", label = "Reset position and scale", default = false, tooltip = "Tick this box to put this frame back where it started, at 100% size. Click it again to untick it; every click resets."})
+InterfaceOptions.StopGroup({})
+
+local function DEP_Bool(v, default)
+	if v == true or v == "true" then return true end
+	if v == false or v == "false" then return false end
+	return default
+end
+
+-- Hide the Deployables box in the HUD Editor while the list is hidden.
+function DEP_UpdateListEditorBox()
+	if InterfaceOptions.DisableFrameMobility == nil then return end
+	local frame = Component.GetFrame("DeployablesInfo")
+	if frame == nil then return end
+	InterfaceOptions.DisableFrameMobility(frame, DEPLOYABLES.Enabled == false or DEPLOYABLES.ShowList == false)
+end
+
+function IB_Deployables_HandleOption(id, val)
+	if id == "DEP_Enabled" then
+		DEPLOYABLES.Enabled = DEP_Bool(val, true)
+		DEP_UpdateListEditorBox()
+	elseif id == "DEP_ShowList" then
+		DEPLOYABLES.ShowList = DEP_Bool(val, true)
+		DEP_UpdateListEditorBox()
+	elseif id == "DEP_ShowHealth" then
+		DEPLOYABLES.ShowHealth = DEP_Bool(val, true)
+	elseif id == "DEP_ShowTimer" then
+		DEPLOYABLES.ShowTimer = DEP_Bool(val, true)
+	elseif id == "DEP_ShowTimerBar" then
+		DEPLOYABLES.ShowTimerBar = DEP_Bool(val, true)
+	elseif id == "DEP_TimeBarColor" then
+		DEPLOYABLES.TimeBarColor = val
+	elseif id == "DEP_TimeBarWarnColor" then
+		DEPLOYABLES.TimeBarWarnColor = val
+	elseif id == "DEP_TimeBarLowColor" then
+		DEPLOYABLES.TimeBarLowColor = val
+	elseif id == "DEP_Circles" then
+		DEPLOYABLES.Circles = DEP_Bool(val, true)
+		Component.GenerateEvent("IB_DEP_PLATE_OPT", { circles = tostring(DEPLOYABLES.Circles) })
+	elseif id == "DEP_CircleStyle" then
+		if val ~= "drain" and val ~= "solid" then val = "both" end
+		DEPLOYABLES.CircleStyle = val
+		Component.GenerateEvent("IB_DEP_PLATE_OPT", { style = val })
+	elseif id == "DEP_HideNames" then
+		DEPLOYABLES.HideNames = DEP_Bool(val, true)
+		Component.GenerateEvent("IB_DEP_PLATE_OPT", { hideNames = tostring(DEPLOYABLES.HideNames) })
+	elseif id == "DEP_GrowDirection" then
+		DEPLOYABLES.GrowUp = (val == "up")
+	elseif id == "DEP_Width" then
+		DEPLOYABLES.Width = math.max(180, math.min(360, tonumber(val) or 260))
+	elseif id == "DEP_MaxRows" then
+		DEPLOYABLES.MaxRows = math.max(3, math.min(12, math.floor(tonumber(val) or 8)))
+	elseif id == "DEP_ResetPos" then
+		-- ignore the saved value the options send when they load
+		if DEP_OptionsLoaded then
+			Component.PostMessage(Component.GetInfo() .. ":_Liaison", "ApplyDefaults", "")
+		end
+	else
+		return false
+	end
+	IB_Deployables_Draw()
+	return true
+end
+
+function IB_Deployables_OnExitZone()
+	DEP_Clear()
+end
+
+function DEP_OnPlateSyncReq()
+	Component.GenerateEvent("IB_DEP_PLATE_OPT", {
+		circles = tostring(DEPLOYABLES.Circles ~= false),
+		style = tostring(DEPLOYABLES.CircleStyle or "both"),
+		hideNames = tostring(DEPLOYABLES.HideNames ~= false),
+	})
+	DEP_SendAllPlateTimers()
+end
+
+-- One-time settings migration from legacy core InfoBucket (infobucket.json)
+local DEP_MIGRATE_OPT_IDS = {
+	["option-checkbox:dep_enabled"] = "DEP_Enabled",
+	["option-checkbox:dep_showlist"] = "DEP_ShowList",
+	["option-checkbox:dep_showhealth"] = "DEP_ShowHealth",
+	["option-checkbox:dep_showtimer"] = "DEP_ShowTimer",
+	["option-checkbox:dep_showtimerbar"] = "DEP_ShowTimerBar",
+	["option-colorpicker:dep_timebarcolor"] = "DEP_TimeBarColor",
+	["option-colorpicker:dep_timebarwarncolor"] = "DEP_TimeBarWarnColor",
+	["option-colorpicker:dep_timebarlowcolor"] = "DEP_TimeBarLowColor",
+	["option-checkbox:dep_circles"] = "DEP_Circles",
+	["option-listmenu:dep_circlestyle"] = "DEP_CircleStyle",
+	["option-checkbox:dep_hidenames"] = "DEP_HideNames",
+	["option-listmenu:dep_growdirection"] = "DEP_GrowDirection",
+	["option-slider:dep_width"] = "DEP_Width",
+	["option-slider:dep_maxrows"] = "DEP_MaxRows",
+}
+
+function DEP_RequestMigration()
+	if not Component.GetSetting("IB_MigratedFromCore") then
+		Component.GenerateEvent("IB_MIGRATE_REQUEST", { section = "deployables" })
+	end
+end
+
+function DEP_OnMigrateReady()
+	DEP_RequestMigration()
+end
+
+function DEP_OnMigrateData(args)
+	if args == nil or args.section ~= "deployables" then return end
+	if Component.GetSetting("IB_MigratedFromCore") then return end
+	local data = nil
+	if type(args.payload) == "string" and args.payload ~= "" and jsontotable ~= nil then
+		data = jsontotable(args.payload)
+	elseif type(args.payload) == "table" then
+		data = args.payload
+	end
+	if type(data) == "table" then
+		local frame = Component.GetFrame("DeployablesInfo")
+		for key, val in pairs(data) do
+			local lkey = string.lower(tostring(key))
+			Component.SaveSetting(lkey, val)
+			local optId = DEP_MIGRATE_OPT_IDS[lkey]
+			if optId ~= nil then
+				Component.PostMessage(Component.GetInfo() .. ":_Liaison", "SetOption", tostring({ id = optId, value = val }))
+				IB_Deployables_HandleOption(optId, val)
+			elseif lkey == "framedims:deployablesinfo" and frame ~= nil and type(val) == "table" and val.Xbound ~= nil and val.Ybound ~= nil then
+				frame:SetDims(val.Xbound .. ":" .. val.Xpct .. "%; " .. val.Ybound .. ":" .. val.Ypct .. "%; height:_; width:_;")
+			elseif lkey == "framescale:deployablesinfo" and frame ~= nil then
+				local sc = tonumber(val)
+				if sc ~= nil and sc > 0 then
+					frame:SetParam("ScaleX", sc / 100)
+					frame:SetParam("ScaleY", sc / 100)
+				end
+			end
+		end
+		DEP_UpdateListEditorBox()
+		DEP_OnPlateSyncReq()
+		IB_Deployables_Draw()
+	end
+	Component.SaveSetting("IB_MigratedFromCore", true)
+end
