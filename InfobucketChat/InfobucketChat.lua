@@ -1110,7 +1110,7 @@ end
 -- ------------------------------------------
 -- Location sharing: /loc and ;loc, and clickable (x, y) coordinates
 -- ------------------------------------------
-IBCHAT_LOC = { lines = setmetatable({}, { __mode = "k" }), color = "#66CCFF", pattern = "%(%s*%-?%d+%s*,%s*%-?%d+%s*%)" }
+IBCHAT_LOC = { boxes = setmetatable({}, { __mode = "k" }), lines = setmetatable({}, { __mode = "k" }), color = "#66CCFF", pattern = "%(%s*%-?%d+%s*,%s*%-?%d+%s*%)" }
 
 -- Same rounding as the World Map: math.floor(v + 0.5)
 function IBCHAT_LOC.Text()
@@ -1226,7 +1226,7 @@ function IBCHAT_LOC.Decorate(L)
 		return
 	end
 	for _, h in ipairs(hits) do
-		L.TEXT:SetTextColor(IBCHAT_LOC.color, nil, h.s - 1, h.e - 1)
+		L.TEXT:SetTextColor(IBCHAT_LOC.color, nil, h.s - 1, h.e)
 	end
 	IBCHAT_LOC.Place(L)
 	L.locBars = L.locBars or {}
@@ -1237,12 +1237,19 @@ function IBCHAT_LOC.Decorate(L)
 			used = used + 1
 			local bar = L.locBars[used]
 			if bar == nil then
-				bar = Component.CreateWidget("<StillArt dimensions='left:0; top:0; width:1; height:1' style='texture:colors; region:white'/>", L.GROUP)
+				-- a click box right over the coordinates: it gets the click itself,
+				-- so no guessing where the mouse is. The bar inside it is the underline.
+				bar = Component.CreateWidget("<FocusBox dimensions='left:0; top:0; width:1; height:1'><Events>" ..
+					"<OnMouseUp bind='IBChat_OnLocClick'/><OnScroll bind='IBChat_OnLineScroll'/>" ..
+					"<OnRightMouse bind='IBChat_OnLocRightClick'/></Events>" ..
+					"<StillArt name='bar' dimensions='left:0; right:100%; bottom:100%; height:1' style='texture:colors; region:white'/></FocusBox>", L.GROUP)
 				L.locBars[used] = bar
 			end
 			if bar ~= nil then
-				if bar.SetParam ~= nil then bar:SetParam("tint", IBCHAT_LOC.color) end
-				bar:SetDims("left:" .. math.floor(4 + h.x1) .. "; top:" .. math.floor((h.row + 1) * lh - 1) .. "; width:" .. math.floor(h.x2 - h.x1) .. "; height:1")
+				IBCHAT_LOC.boxes[bar] = { L = L, h = h }
+				local u = bar.GetChild ~= nil and bar:GetChild("bar") or nil
+				if u ~= nil and u.SetParam ~= nil then u:SetParam("tint", IBCHAT_LOC.color) end
+				bar:SetDims("left:" .. math.floor(4 + h.x1) .. "; top:" .. math.floor(h.row * lh) .. "; width:" .. math.ceil(h.x2 - h.x1) .. "; height:" .. math.ceil(lh))
 				bar:Show(true)
 			end
 		end
@@ -1286,6 +1293,22 @@ function IBCHAT_LOC.Go(x, y)
 		end
 	end
 	IBCHAT_System(string.format("Waypoint set: (%d, %d)", x, y))
+end
+
+function IBChat_OnLocClick(args)
+	local b = type(args) == "table" and args.widget ~= nil and IBCHAT_LOC.boxes[args.widget] or nil
+	if b == nil and type(args) == "table" and args.widget ~= nil and args.widget.GetParent ~= nil then
+		local p = args.widget:GetParent()
+		if p ~= nil then b = IBCHAT_LOC.boxes[p] end
+	end
+	if b ~= nil and b.h ~= nil then IBCHAT_LOC.Go(b.h.x, b.h.y) end
+end
+
+function IBChat_OnLocRightClick(args)
+	local b = type(args) == "table" and args.widget ~= nil and IBCHAT_LOC.boxes[args.widget] or nil
+	if b == nil or b.L == nil then return end
+	local hit = b.L.GROUP ~= nil and b.L.GROUP:GetChild("hit") or nil
+	if hit ~= nil then IBChat_OnLineRightClick({ widget = hit }) end
 end
 
 -- Find the message line widget that was clicked.
@@ -3263,7 +3286,7 @@ end
 -- ##########################################################################
 local IBCHAT_OptHistory = true
 local IBCHAT_OptFont = 11
-local IBCHAT_OptOpacity = 97
+local IBCHAT_OptOpacity = 70
 local IBCHAT_FONTS = { [10] = "Demi_10", [11] = "Demi_11", [12] = "Demi_12", [13] = "Demi_13",
 	[14] = "Demi_15", [15] = "Demi_15", [16] = "Demi_17", [17] = "Demi_17", [18] = "Demi_18" }
 local IBCHAT_HISTORY_KEY = "IBChatHistory_v1"
@@ -3404,7 +3427,7 @@ function IBChat_OnChatSetting(id, value)
 		IBCHAT_OptFont = math.max(10, math.min(18, math.floor(n + 0.5)))
 		IBCHAT_ApplyFont()
 	elseif id == "IBChatOptOpacity" then
-		local n = tonumber(value) or 97
+		local n = tonumber(value) or 70
 		IBCHAT_OptOpacity = math.max(0, math.min(100, n))
 		IBCHAT_ApplyOpacity()
 	elseif id == "IBChatOptFadeDelay" then
@@ -3448,7 +3471,7 @@ InterfaceOptions.AddCheckBox({ id = "IBChatOptUnread", label = "Tab Unread Highl
 	tooltip = "Turns tabs gold when new messages arrive on them." })
 InterfaceOptions.AddCheckBox({ id = "IBChatOptTime", label = "Show Timestamps", default = true, subtab = { "Chat" } })
 InterfaceOptions.AddSlider({ id = "IBChatOptFont", label = "Font Size", default = 11, min = 10, max = 18, inc = 1, subtab = { "Chat" } })
-InterfaceOptions.AddSlider({ id = "IBChatOptOpacity", label = "Background Opacity", default = 97, min = 0, max = 100, inc = 1, suffix = "%", subtab = { "Chat" } })
+InterfaceOptions.AddSlider({ id = "IBChatOptOpacity", label = "Background Opacity", default = 70, min = 0, max = 100, inc = 1, suffix = "%", subtab = { "Chat" } })
 InterfaceOptions.AddSlider({ id = "IBChatOptFadeDelay", label = "Fade Delay", default = 10, min = 0, max = 60, inc = 1, suffix = " sec", subtab = { "Chat" },
 	tooltip = "Seconds without activity before the whole chat window fades. 0 = never fade." })
 InterfaceOptions.AddSlider({ id = "IBChatOptFadeTo", label = "Fade To Opacity", default = 50, min = 0, max = 100, inc = 5, suffix = "%", subtab = { "Chat" },
