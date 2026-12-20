@@ -1627,6 +1627,64 @@ local function IBCHAT_ViewClear(view)
 end
 
 IBCHAT_ScrollLayout = false
+
+-- Height of a message list. Right after /reloadui (and when a tab or an
+-- undocked window is first shown) GetBounds() can still report 0 or a tiny
+-- height. Then every line counts as "outside" and stays hidden until a scroll
+-- or a new message lays it out again. Use the window height minus the tab bar
+-- (and input bar) instead, and lay out again shortly after.
+IBCHAT_ListHeightGuess = function (view)
+	local frame = IBCHAT_FRAME
+	local chrome = 19 + 25
+	if view ~= nil and view ~= IBCHAT_MainView then
+		frame = view.FRAME
+		chrome = 19 + 2
+	end
+	if frame ~= nil and frame.GetBounds ~= nil then
+		local b = frame:GetBounds()
+		if b ~= nil and type(b.height) == "number" and b.height - chrome >= 20 then
+			return b.height - chrome
+		end
+	end
+	return 160
+end
+
+IBCHAT_ViewListHeight = function (view)
+	local bounds = view.LIST:GetBounds()
+	local h = bounds and bounds.height
+	if type(h) == "number" and h >= 20 then
+		view.listH = h
+		return h
+	end
+	IBCHAT_ScheduleBoundsRelayout()
+	if type(view.listH) == "number" and view.listH >= 20 then return view.listH end
+	return IBCHAT_ListHeightGuess(view)
+end
+
+IBCHAT_BoundsRelayoutTimer = nil
+IBCHAT_BoundsRelayoutLeft = 0
+function IBCHAT_BoundsRelayoutTick()
+	IBCHAT_BoundsRelayoutLeft = IBCHAT_BoundsRelayoutLeft - 1
+	local was = IBCHAT_ScrollLayout
+	IBCHAT_ScrollLayout = true
+	for _, v in ipairs(IBCHAT_AllViews()) do IBCHAT_ViewLayout(v) end
+	IBCHAT_ScrollLayout = was
+	if IBCHAT_BoundsRelayoutLeft > 0 and IBCHAT_BoundsRelayoutTimer ~= nil then
+		IBCHAT_BoundsRelayoutTimer:Schedule(0.25)
+	end
+end
+
+function IBCHAT_ScheduleBoundsRelayout()
+	if IBCHAT_BoundsRelayoutTimer == nil then
+		if Callback2 == nil or Callback2.Create == nil then return end
+		IBCHAT_BoundsRelayoutTimer = Callback2.Create()
+		IBCHAT_BoundsRelayoutTimer:Bind(function() IBCHAT_BoundsRelayoutTick() end)
+	end
+	if IBCHAT_BoundsRelayoutTimer.Pending ~= nil and IBCHAT_BoundsRelayoutTimer:Pending() then return end
+	IBCHAT_BoundsRelayoutLeft = 4
+	IBCHAT_BoundsRelayoutTimer:Schedule(0.05)
+end
+
 IBCHAT_ViewLayout = function (view)
 	if view == nil or view.LIST == nil then return end
 	-- Moving / showing / hiding message lines while typing can take the
@@ -1635,9 +1693,7 @@ IBCHAT_ViewLayout = function (view)
 		IBCHAT_LayoutPending = true
 		return
 	end
-	local bounds = view.LIST:GetBounds()
-	local listH = bounds.height
-	if listH == nil or listH <= 0 then listH = 160 end
+	local listH = IBCHAT_ViewListHeight(view)
 	local y = listH - 4
 	local skipPx = 0
 	local below = 0
