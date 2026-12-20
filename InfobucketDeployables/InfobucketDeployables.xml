@@ -34,7 +34,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 	</Textures>
 
 	<Frames>
-		<HUDFrame name="DeployablesInfo" dimensions="left:22%; width:360; top:58%; height:508">
+		<HUDFrame name="DeployablesInfo" dimensions="left:22%; width:260; top:58%; height:214">
 			<Children>
 				<StillArt id="DepBack" dimensions="left:0; width:260; top:0; height:200" style="texture:SoftPanel; region:panel; visible:false"/>
 				<!-- deployable 1 -->

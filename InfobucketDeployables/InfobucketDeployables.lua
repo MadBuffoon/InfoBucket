@@ -393,12 +393,77 @@ end
 
 -- ---------------------------------------------------------------- drawing
 
--- Top of row number index (1 = first). Grow Down: from the top. Grow Up: stacked upward from the bottom.
+-- Top of row number index (1 = first). Rows always stack from the bottom up:
+-- row 1 sits at the bottom, row 2 right above it. The frame is sized to the
+-- rows shown, so the list fills the frame from top to bottom.
 local function DEP_RowTop(index, count)
-	if DEPLOYABLES.GrowUp then
-		return (DEP_MAX_ROWS - (count - index + 1)) * DEP_ROW_HEIGHT + 2
+	return (math.max(count, 1) - index) * DEP_ROW_HEIGHT + 2
+end
+
+-- Dynamic frame size. Keeps the bottom-left corner of the frame where it is,
+-- so adding or removing deployables grows or shrinks the box upward.
+-- Stored on a global table to stay clear of Lua 5.1's 200 local limit.
+DEP_FIT = { w = nil, h = nil, bottom = nil, left = nil }
+
+function DEP_FIT.Bounds(frame)
+	local a, b, c, d = frame:GetBounds()
+	if type(a) == "table" then return a.left, a.top, a.width, a.height end
+	return a, b, c, d
+end
+
+function DEP_FIT.Apply(frame, rows)
+	rows = math.max(1, rows or 1)
+	local w = DEPLOYABLES.Width
+	local h = rows * DEP_ROW_HEIGHT + 4
+	local x, y, cw, ch = DEP_FIT.Bounds(frame)
+	if x == nil or y == nil or cw == nil or ch == nil or cw <= 0 or ch <= 0 then
+		-- not laid out yet: just set the size
+		frame:SetDims("width:" .. w .. "; height:" .. h)
+		DEP_FIT.w, DEP_FIT.h = w, h
+		return
 	end
-	return (index - 1) * DEP_ROW_HEIGHT + 2
+	-- If something else moved the frame since our last fit (HUD Editor drag,
+	-- saved position loaded), use where it is now as the anchor.
+	-- Keep the bottom / left edge from our last fit, unless the frame was
+	-- moved from outside (HUD Editor drag, saved position loaded).
+	local bottom, left = y + ch, x
+	if DEP_FIT.bottom ~= nil and math.abs((y + ch) - DEP_FIT.seenBottom) < 1.5 then
+		bottom = DEP_FIT.bottom
+	end
+	if DEP_FIT.left ~= nil and math.abs(x - DEP_FIT.seenLeft) < 1.5 then
+		left = DEP_FIT.left
+	end
+	if DEP_FIT.force then
+		if DEP_FIT.bottom ~= nil then bottom = DEP_FIT.bottom end
+		if DEP_FIT.left ~= nil then left = DEP_FIT.left end
+		DEP_FIT.force = false
+	end
+	local top = bottom - h
+	if top < 0 then top = 0 end
+	if math.abs(cw - w) > 0.5 or math.abs(ch - h) > 0.5 or math.abs(x - left) > 0.5 or math.abs(y - top) > 0.5 then
+		frame:SetDims(string.format("left:%d; top:%d; width:%d; height:%d",
+			math.floor(left + 0.5), math.floor(top + 0.5), w, h))
+		DEP_RestoreFrameScale(frame, "FrameScale:DeployablesInfo")
+	end
+	DEP_FIT.w, DEP_FIT.h = w, h
+	DEP_FIT.left, DEP_FIT.bottom = left, top + h
+	local sx, sy, sw, sh = DEP_FIT.Bounds(frame)
+	if sx ~= nil and sy ~= nil and sw ~= nil and sh ~= nil then
+		DEP_FIT.seenLeft, DEP_FIT.seenBottom = sx, sy + sh
+	else
+		DEP_FIT.seenLeft, DEP_FIT.seenBottom = left, top + h
+	end
+end
+
+-- Tell the HUD Editor box the new size (it keeps its own copy of width/height).
+function DEP_FIT.EditorBox(frame)
+	if InterfaceOptions.ChangeFrameWidth ~= nil and DEP_FIT.w ~= nil then
+		InterfaceOptions.ChangeFrameWidth(frame, DEP_FIT.w)
+	end
+	if InterfaceOptions.ChangeFrameHeight ~= nil and DEP_FIT.h ~= nil then
+		InterfaceOptions.ChangeFrameHeight(frame, DEP_FIT.h)
+	end
+	DEP_RestoreFrameScale(frame, "FrameScale:DeployablesInfo")
 end
 
 local DEP_WIDGETS = { "DepName", "DepTimer", "DepHpTrack", "DepHpBar", "DepTimeTrack", "DepTimeBar" }
@@ -467,7 +532,7 @@ function IB_Deployables_Draw()
 	local back = Component.GetWidget("DepBack")
 	local count = 0
 	if DEPLOYABLES.Preview then
-		count = math.min(#DEP_PREVIEW, DEPLOYABLES.MaxRows)
+		count = math.min(#DEP_PREVIEW, 5)   -- HUD Edit always shows the 5 example rows
 		for i = 1, count do
 			local p = DEP_PREVIEW[i]
 			DEP_SetRow(i, DEP_RowTop(i, count), DEP_DisplayName(p.name), p.timer, p.health, p.time)
@@ -497,11 +562,9 @@ function IB_Deployables_Draw()
 		DEP_HideRow(i)
 	end
 	local rowsShown = math.max(count, DEPLOYABLES.Preview and 1 or 0)
-	local backTop = 0
-	if DEPLOYABLES.GrowUp then
-		backTop = (DEP_MAX_ROWS - rowsShown) * DEP_ROW_HEIGHT
-	end
-	back:SetDims("left:0; width:" .. DEPLOYABLES.Width .. "; top:" .. backTop .. "; height:" .. (rowsShown * DEP_ROW_HEIGHT + 4))
+	if DEPLOYABLES.Preview then rowsShown = 5 end
+	DEP_FIT.Apply(frame, rowsShown)
+	back:SetDims("left:0; width:" .. DEPLOYABLES.Width .. "; top:0; height:" .. (rowsShown * DEP_ROW_HEIGHT + 4))
 	back:Show(rowsShown > 0)
 	frame:Show(count > 0 or DEPLOYABLES.Preview)
 end
@@ -711,6 +774,14 @@ end
 
 function IB_Deployables_SetPreview(on)
 	DEPLOYABLES.Preview = on and true or false
+	IB_Deployables_Draw()
+	local frame = Component.GetFrame("DeployablesInfo")
+	if frame ~= nil then
+		DEP_FIT.EditorBox(frame)
+		-- the editor library re-places the frame by its saved anchor; put the
+		-- bottom-left corner back where it was before entering / leaving HUD Edit
+		DEP_FIT.force = true
+	end
 	IB_Deployables_Draw()
 end
 
