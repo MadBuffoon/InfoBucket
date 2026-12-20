@@ -61,6 +61,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 		<Event name="ON_SPECTATOR_MODE" bind="ActionBarOnSpectatorMode"/>
 		<Event name="ON_SPECTATE_PLAYER" bind="ActionBarOnSpectatorMode"/>
 		<!-- Nameplates events that only the nameplates use -->
+		<Event name="IB_MIGRATE_REQUEST" bind="IB_OnMigrateRequest"/>
 </Events>
 	<Textures>
 		<Texture name="Plate" src="./textures/EntityPlates.dds" premultiplied="true">
@@ -372,6 +373,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 						<OnMouseDown bind="ReloadUiOnClick"/>
 						<OnMouseEnter bind="ReloadUiOnEnter"/>
 						<OnMouseLeave bind="ReloadUiOnLeave"/>
+		<Event name="IB_MIGRATE_REQUEST" bind="IB_OnMigrateRequest"/>
 					</Events>
 				</FocusBox>
 			</Children>

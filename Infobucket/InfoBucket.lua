@@ -407,6 +407,7 @@ InterfaceOptions.SetCallbackFunc(function(id, val)--These three lines are part o
 		end)
 	ActionBarOnComponentLoad()   -- Skill slots
 	ReloadUiInit()
+	Component.GenerateEvent("IB_MIGRATE_READY", {})
 end
 function OnMessage(args)
 	local option, message = args.type, args.data
@@ -3927,3 +3928,121 @@ OnMessageOption.ENABLED = function(message)
 end
 
 
+
+
+-- ##########################################################################
+-- One-time settings migration responder for split InfoBucket addons
+-- Reads old saved settings from infobucket.json via Component.GetSetting
+-- (never deleting anything from infobucket.json) and sends them to the
+-- requesting split addon via IB_MIGRATE_DATA.
+-- ##########################################################################
+local IB_MIGRATION_KEYS = {
+	nameplates = {
+		"option-checkbox:np_enabled",
+		"option-listmenu:np_plate_style",
+		"option-slider:np_plate_scale",
+		"option-slider:np_plate_move",
+		"option-slider:np_plate_alpha",
+		"option-slider:np_shadow_alpha",
+		"option-listmenu:np_numberhp",
+		"option-listmenu:np_show_titles",
+		"option-listmenu:np_show_armytag",
+		"option-checkbox:np_interested_players",
+		"option-checkbox:np_interested_squad",
+		"option-checkbox:np_interested_vendors",
+		"option-checkbox:np_hide_full_healthbars",
+		"option-slider:np_corpse_fade",
+		"option-listmenu:np_color_settings_name",
+		"option-listmenu:np_color_settings_health_bar",
+		"option-colorpicker:np_color_picker_relationship_hostile",
+		"option-colorpicker:np_color_picker_relationship_neutral",
+		"option-colorpicker:np_color_picker_relationship_npc",
+		"option-colorpicker:np_color_picker_relationship_squad",
+		"option-colorpicker:np_color_picker_relationship_friend",
+		"option-colorpicker:np_color_picker_relationship_army",
+		"option-colorpicker:np_color_picker_relationship_station",
+		"option-slider:np_inc_vis_battleframe_stations",
+		"option-slider:np_inc_vis_vendors",
+		"option-slider:np_inc_vis_glider_pads",
+		"option-slider:np_inc_vis_ares_items",
+		"option-slider:np_inc_vis_loot",
+		"option-slider:np_inc_vis_powerups",
+		"option-slider:np_inc_vis_sin_imprints",
+		"option-slider:np_inc_vis_arcport",
+		"option-slider:np_inc_vis_garage",
+		"option-checkbox:np_hide_powerups",
+		"option-checkbox:np_hide_salvage",
+		"option-checkbox:np_hide_common",
+		"option-checkbox:np_hide_uncommon",
+		"option-checkbox:np_hide_rare",
+		"option-checkbox:np_hide_epic",
+	},
+	deployables = {
+		"option-checkbox:dep_enabled",
+		"option-checkbox:dep_showlist",
+		"option-checkbox:dep_showhealth",
+		"option-checkbox:dep_showtimer",
+		"option-checkbox:dep_showtimerbar",
+		"option-colorpicker:dep_timebarcolor",
+		"option-colorpicker:dep_timebarwarncolor",
+		"option-colorpicker:dep_timebarlowcolor",
+		"option-checkbox:dep_circles",
+		"option-listmenu:dep_circlestyle",
+		"option-checkbox:dep_hidenames",
+		"option-listmenu:dep_growdirection",
+		"option-slider:dep_width",
+		"option-slider:dep_maxrows",
+		"framedims:deployablesinfo",
+		"framescale:deployablesinfo",
+	},
+	thumper = {
+		"option-checkbox:thumperenabled",
+		"option-checkbox:thumperbackground",
+		"option-slider:backgroundopacity",
+		"option-checkbox:thumperdistance",
+		"option-checkbox:thumperothers",
+		"option-checkbox:thumpervehicle",
+		"option-slider:thumpermax",
+		"option-checkbox:thumpermapmarkers",
+		"framedims:thumperinfo",
+		"framescale:thumperinfo",
+	},
+	squads = {
+		"option-checkbox:squadsshow",
+		"option-checkbox:squadsenabled",
+		"option-checkbox:squadsshownumbers",
+		"option-listmenu:squadshealthtext",
+		"option-checkbox:squadsshowarrows",
+		"option-checkbox:squadsshowbackground",
+		"option-checkbox:squadsshowself",
+		"option-checkbox:squadshidestock",
+		"option-listmenu:squadsinvitefriends",
+		"option-listmenu:squadsinviteothers",
+		"option-checkbox:squadsdebug",
+		"option-textinput:squadsmenukey",
+		"framedims:squadframes",
+		"framescale:squadframes",
+	},
+}
+
+function IB_OnMigrateRequest(args)
+	if args == nil or args.section == nil then return end
+	local section = tostring(args.section)
+	local keys = IB_MIGRATION_KEYS[section]
+	if keys == nil then return end
+	local out = {}
+	for _, key in ipairs(keys) do
+		local v = Component.GetSetting(key)
+		if v ~= nil then
+			if type(v) == "string" and jsontotable ~= nil and (string.sub(key, 1, 10) == "framedims:" or string.sub(key, 1, 19) == "option-colorpicker:") then
+				local parsed = jsontotable(v)
+				if parsed ~= nil then v = parsed end
+			end
+			out[key] = v
+		end
+	end
+	Component.GenerateEvent("IB_MIGRATE_DATA", {
+		section = section,
+		payload = tostring(out),
+	})
+end
