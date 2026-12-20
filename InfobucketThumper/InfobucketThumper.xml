@@ -31,10 +31,10 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 
 	<Textures>
 		<Texture name="Plate" src="./textures/EntityPlates.dds" premultiplied="true">
-			<Region name="bar" top="0" left="0" width="128" height="16"/>
+			<Region name="bar" top="130" bottom="142" left="0" right="128"/>
 		</Texture>
 		<Texture name="SoftPanel" src="./textures/SoftPanel.dds" premultiplied="true">
-			<Region name="panel" top="0" left="0" width="128" height="128" edge="24"/>
+			<Region name="panel" top="0" bottom="64" left="0" right="128"/>
 		</Texture>
 		<Texture name="ThumperArrow" src="./textures/ThumperArrow.png"/>
 	</Textures>

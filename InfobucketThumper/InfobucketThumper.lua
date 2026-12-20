@@ -792,11 +792,12 @@ end
 local function IBThumper_HandleOption(id, val)
 	if id == "__LOADED" then
 		TH_OptionsLoaded = true
+		UI.Thumper.Black12 = Component.GetWidget("Black12")
 		IBThumper_UpdateMobility()
 		UI.Thumper.Refresh()
 	elseif id == "__DISPLAY" then
-		UI.General.InterfaceShow = (val == true)
-		UI.Thumper.UpdateVisibility()
+		UI.Thumper.LayoutShown = (val == true)
+		UI.Thumper.Refresh()
 	elseif id == "ThumperEnabled" then
 		UI.Thumper.Info.Enabled = (val == true or val == "true")
 		IBThumper_UpdateMobility()

@@ -2262,7 +2262,7 @@ end
 -- interface options opened/closed: show example rows so the frame can be moved
 local SquadsOldDisplay = OnMessageOption.__DISPLAY
 OnMessageOption.__DISPLAY = function(value)
-	SquadsOldDisplay(value)
+	if SquadsOldDisplay ~= nil then SquadsOldDisplay(value) end
 	SquadsState.LayoutShown = (value == true)
 	SquadsDrawHud()
 	if SquadsState.LayoutShown then
@@ -2271,7 +2271,7 @@ OnMessageOption.__DISPLAY = function(value)
 end
 local SquadsOldLoaded = OnMessageOption.__LOADED
 OnMessageOption.__LOADED = function(value)
-	SquadsOldLoaded(value)
+	if SquadsOldLoaded ~= nil then SquadsOldLoaded(value) end
 	SquadsUpdateAutoButtons()
 	SquadsRefreshAll()
 end

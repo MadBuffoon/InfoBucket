@@ -373,7 +373,6 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 						<OnMouseDown bind="ReloadUiOnClick"/>
 						<OnMouseEnter bind="ReloadUiOnEnter"/>
 						<OnMouseLeave bind="ReloadUiOnLeave"/>
-		<Event name="IB_MIGRATE_REQUEST" bind="IB_OnMigrateRequest"/>
 					</Events>
 				</FocusBox>
 			</Children>

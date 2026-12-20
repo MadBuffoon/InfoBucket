@@ -1395,7 +1395,6 @@ function OnSpectatePlayer(arg)
 end
 
 function PLATE_OnGotFocus(PLATE)
-	if (ReleaseFocusedPlate ~= nil) then CB2_ReleaseFocusedPlate:Bind(ReleaseFocusedPlate); end
 	PLATE.focus = true;
 	PLATE_UpdateConfiguration(PLATE, 0.2);
 
