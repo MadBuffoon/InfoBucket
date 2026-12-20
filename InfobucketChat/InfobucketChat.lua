@@ -1802,7 +1802,6 @@ function IBChat_OnOption(value)
 	IBCHAT_Enabled = IBCHAT_IsOn(value)
 	if IBCHAT_Loaded then
 		IBCHAT_ApplyVisibility()
-		InterfaceOptions.DisableFrameMobility(IBCHAT_FRAME, not IBCHAT_Enabled)
 		if IBCHAT_Enabled then IBCHAT_ApplyStockMode() else IBCHAT_UnparkStockChat() end
 	end
 end
@@ -1821,7 +1820,6 @@ function IBChat_OnComponentLoad()
 	IBCHAT_RelayoutTimer = Callback2.Create()
 	IBCHAT_RelayoutTimer:Bind(function() IBCHAT_Layout() end)
 
-	InterfaceOptions.AddMovableFrame({ frame = IBCHAT_FRAME, label = "InfoBucket Chat", scalable = true })
 	IBCHAT_INPUTGROUP:Show(true)
 	IBCHAT_INPUT:Show(false)
 	IBCHAT_JUMP:Show(false)
@@ -2889,7 +2887,6 @@ IBCHAT_TabsInit = function ()
 			lines = {}, scroll = 0, tab = nil,
 		}
 		frame:Show(false)
-		InterfaceOptions.AddMovableFrame({ frame = frame, label = "InfoBucket Chat Window " .. i, scalable = true })
 	end
 	IBCHAT_UpdateTabBar()
 	IBCHAT_RefreshFloats()
@@ -3202,8 +3199,6 @@ function IBCHAT_DragInit()
 	IBCHAT_WedgeTimer = Callback2.Create()
 	IBCHAT_WedgeTimer:Bind(function() IBCHAT_WedgeTick() end)
 	IBCHAT_WedgeTimer:Schedule(0.5)
-	-- the HUD editor library may restore its own saved place a bit later
-	callback(IBCHAT_RestoreAllGeom, nil, 1.0)
 end
 
 local function IBCHAT_WedgeHover(args, hover)
