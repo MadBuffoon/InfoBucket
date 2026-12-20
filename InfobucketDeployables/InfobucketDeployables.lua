@@ -154,26 +154,34 @@ local function DEP_FallbackDuration(name, typeName)
 end
 
 -- ---------------------------------------------------------------- Durations subtab
--- One slider per deployable type. 0 = Auto: use the game's live duration when it
--- reports one, otherwise the stock fallback above. A value above 0 overrides the
--- countdown length of that deployable (useful for modded or perked deployables).
--- keys = parts of the name (lower case) that identify the type.
+-- One slider per deployable type. The slider starts at the known stock duration.
+-- Auto: while the slider is at its stock default (or at 0), the game's live duration
+-- is used when the game reports one, otherwise the stock duration.
+-- Override: any other value above 0 replaces both the live and the stock duration.
+-- keys  = parts of the name (lower case) that identify the type.
+-- stock = known stock duration in seconds (from DEP_DURATIONS); nil = not known, shown as 0.
+-- inc   = slider step (1 when the stock value is not a multiple of 5).
 DEP_DUR = {
 	types = {
-		{ id = "DEP_DurHeavyTurret",   label = "Heavy Turret",          keys = { "heavy turret" } },
-		{ id = "DEP_DurMultiTurret",   label = "Multi-Turret",          keys = { "multi turret", "multi deploy turret" } },
-		{ id = "DEP_DurRocketTurret",  label = "Rocket Turret",         keys = { "rocket turret" } },
-		{ id = "DEP_DurAPTurret",      label = "Anti-Personnel Turret", keys = { "anti-personnel" } },
-		{ id = "DEP_DurSupplyStation", label = "Supply Station",        keys = { "supply station" } },
-		{ id = "DEP_DurRestockStation",label = "Restock Station",       keys = { "restock station" } },
-		{ id = "DEP_DurShield",        label = "Deployable Shield",     keys = { "deployable shield" } },
-		{ id = "DEP_DurBulwark",       label = "Bulwark",               keys = { "bulwark" } },
-		{ id = "DEP_DurForcefield",    label = "Forcefield",            keys = { "forcefield" } },
-		{ id = "DEP_DurSentinelPod",   label = "Sentinel Pod",          keys = { "sentinel" } },
-		{ id = "DEP_DurSinBeacon",     label = "SIN Beacon",            keys = { "sin beacon" } },
+		{ id = "DEP_DurHeavyTurret",   label = "Heavy Turret",          keys = { "heavy turret" },                 stock = 600, inc = 5 },
+		{ id = "DEP_DurMultiTurret",   label = "Multi-Turret",          keys = { "multi turret", "multi deploy turret" }, stock = 180, inc = 5 },
+		{ id = "DEP_DurRocketTurret",  label = "Rocket Turret",         keys = { "rocket turret" },                stock = nil, inc = 5 },
+		{ id = "DEP_DurAPTurret",      label = "Anti-Personnel Turret", keys = { "anti-personnel" },               stock = 20,  inc = 5 },
+		{ id = "DEP_DurSupplyStation", label = "Supply Station",        keys = { "supply station" },               stock = 45,  inc = 5 },
+		{ id = "DEP_DurRestockStation",label = "Restock Station",       keys = { "restock station" },              stock = 45,  inc = 5 },
+		{ id = "DEP_DurShield",        label = "Deployable Shield",     keys = { "deployable shield" },            stock = nil, inc = 5 },
+		{ id = "DEP_DurBulwark",       label = "Bulwark",               keys = { "bulwark" },                      stock = nil, inc = 5 },
+		{ id = "DEP_DurForcefield",    label = "Forcefield",            keys = { "forcefield" },                   stock = 8,   inc = 1 },
+		{ id = "DEP_DurSentinelPod",   label = "Sentinel Pod",          keys = { "sentinel" },                     stock = 180, inc = 5 },
+		{ id = "DEP_DurSinBeacon",     label = "SIN Beacon",            keys = { "sin beacon" },                   stock = 30,  inc = 5 },
 	},
-	custom = {},   -- option id -> seconds chosen by the user (0 = Auto)
+	custom = {},   -- option id -> slider value in seconds
+	max = 900,     -- highest slider value
 }
+
+function DEP_DUR.Default(t)
+	return t.stock or 0
+end
 
 -- Custom duration (seconds) for this deployable, or nil when it is Auto / unknown type.
 function DEP_DUR.Custom(name, typeName)
@@ -181,8 +189,9 @@ function DEP_DUR.Custom(name, typeName)
 		for _, k in ipairs(t.keys) do
 			if DEP_Contains(name, k) or DEP_Contains(typeName, k) then
 				local v = DEP_DUR.custom[t.id]
-				if v ~= nil and v > 0 then return v end
-				return nil
+				-- not set, 0, or left at the stock default = Auto
+				if v == nil or v <= 0 or v == DEP_DUR.Default(t) then return nil end
+				return v
 			end
 		end
 	end
@@ -204,8 +213,8 @@ function DEP_DUR.Option(id, val)
 	end
 	for _, t in ipairs(DEP_DUR.types) do
 		if t.id == id then
-			local n = tonumber(val) or 0
-			DEP_DUR.custom[id] = math.max(0, math.min(600, n))
+			local n = tonumber(val) or DEP_DUR.Default(t)
+			DEP_DUR.custom[id] = math.max(0, math.min(DEP_DUR.max, n))
 			DEP_DUR.Refresh()
 			return true
 		end
@@ -882,15 +891,21 @@ InterfaceOptions.AddChoiceEntry({menuId = "DEP_CircleStyle", val = "solid", labe
 InterfaceOptions.AddCheckBox({subtab = {"3D Timers"}, id = "DEP_HideNames", label = "Hide Deployable Names", default = true, tooltip = "Hide the normal nameplate (name and health bar) of deployables that show a 3D timer circle or Restock + in the world, so the name does not overlap it."})
 InterfaceOptions.StopGroup({subtab = {"3D Timers"}})
 
--- Durations: one slider per deployable type. 0s = Auto.
-InterfaceOptions.StartGroup({subtab = {"Durations"}, label = "Durations (0s = Auto)"})
+-- Durations: one slider per deployable type, starting at the known stock duration.
+InterfaceOptions.StartGroup({subtab = {"Durations"}, label = "Durations (default = stock duration, auto-detects the game duration)"})
 for _, t in ipairs(DEP_DUR.types) do
-	InterfaceOptions.AddSlider({subtab = {"Durations"}, id = t.id, label = t.label, default = 0, min = 0, max = 600, inc = 5, suffix = "s",
-		tooltip = "0s = Auto: uses the game's own duration when it reports one, otherwise the built-in stock duration. Any higher value overrides the countdown duration of " .. t.label .. " (useful for modded or perked deployables)."})
+	local tip
+	if t.stock ~= nil then
+		tip = "Default " .. t.stock .. "s = stock duration. At the default (or 0s) the game's own duration is used automatically when the game reports one, otherwise the stock duration. Move the slider to any other value to override the countdown duration of " .. t.label .. " (useful for modded or perked deployables)."
+	else
+		tip = "Default 0s = Auto (stock duration not known): the game's own duration is used when the game reports one. Move the slider above 0s to set the countdown duration of " .. t.label .. "."
+	end
+	InterfaceOptions.AddSlider({subtab = {"Durations"}, id = t.id, label = t.label, default = DEP_DUR.Default(t), min = 0, max = DEP_DUR.max, inc = t.inc, suffix = "s",
+		tooltip = tip})
 end
 -- Reset "button" (made from a tick box, because this client has no option buttons)
 InterfaceOptions.AddCheckBox({subtab = {"Durations"}, id = "DEP_DurReset", label = "Reset Durations to Default", default = false,
-	tooltip = "Tick this box to set every duration slider back to 0s (Auto). Click it again to untick it; every click resets."})
+	tooltip = "Tick this box to set every duration slider back to its stock default (Auto). Click it again to untick it; every click resets."})
 InterfaceOptions.StopGroup({subtab = {"Durations"}})
 
 -- Re-time every tracked deployable now and redraw the HUD list, the nameplate
@@ -904,12 +919,12 @@ function DEP_DUR.Refresh()
 	IB_Deployables_Draw()
 end
 
--- Reset Durations to Default: all sliders back to 0 (Auto), saved values cleared.
+-- Reset Durations to Default: all sliders back to their stock default (Auto), saved values cleared.
 -- This client has no way to move the slider handles on screen, so they show the
 -- old value until the options are opened again, but the new value is used right away.
 function DEP_DUR.Reset()
 	for _, t in ipairs(DEP_DUR.types) do
-		DEP_DUR.custom[t.id] = 0
+		DEP_DUR.custom[t.id] = DEP_DUR.Default(t)
 		Component.SaveSetting("Option-slider:" .. t.id, nil)
 	end
 	DEP_DUR.Refresh()
