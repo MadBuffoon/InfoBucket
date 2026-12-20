@@ -350,8 +350,10 @@ local function IBCHAT_AddLine(channel, text, color, itemColor, itemName, fromSel
 	if type(stamp) ~= "string" then stamp = "" end
 	local rec = { channel = channel, body = text, stamp = stamp, color = color, itemColor = itemColor, itemName = itemName, fromSelf = fromSelf == true, author = IBCHAT_NextAuthor }
 	rec.text = IBCHAT_RecordText(rec)
+	IBCHAT_HIST.seq = (IBCHAT_HIST.seq or 0) + 1
+	rec.seq = IBCHAT_HIST.seq
 	table.insert(IBCHAT_History, 1, rec)
-	while #IBCHAT_History > IBCHAT_MAX_LINES do table.remove(IBCHAT_History) end
+	IBCHAT_HIST.Trim()
 	if IBCHAT_ScheduleHistorySave ~= nil then IBCHAT_ScheduleHistorySave() end
 	if IBCHAT_RelayoutTimer ~= nil and not (IBCHAT_RelayoutTimer.Pending ~= nil and IBCHAT_RelayoutTimer:Pending()) then
 		IBCHAT_RelayoutTimer:Schedule(0.05)
@@ -2207,7 +2209,7 @@ local function IBCHAT_ViewAddRecord(view, rec, isNew)
 		table.insert(view.lines, L)   -- rebuilding: history is newest first, so older ones go to the end
 	end
 	if isNew and view.scroll > 0 then view.scroll = view.scroll + 1 end
-	while #view.lines > IBCHAT_MAX_LINES do
+	while #view.lines > IBCHAT_HIST.viewCap do
 		local old = view.lines[#view.lines]
 		Component.RemoveWidget(old.GROUP)
 		view.lines[#view.lines] = nil
@@ -3393,6 +3395,39 @@ local IBCHAT_OptOpacity = 70
 local IBCHAT_FONTS = { [10] = "Demi_10", [11] = "Demi_11", [12] = "Demi_12", [13] = "Demi_13",
 	[14] = "Demi_15", [15] = "Demi_15", [16] = "Demi_17", [17] = "Demi_17", [18] = "Demi_18" }
 local IBCHAT_HISTORY_KEY = "IBChatHistory_v1"
+IBCHAT_HIST = {
+	activityKey = "ibchatactivity_v1",
+	chatCap = 150,
+	xpCap = 20,
+	otherCap = 100,
+	viewCap = 270,
+	seq = 0,
+	activity = { xp = true, loot = true, loot_others = true, combat = true, award = true },
+}
+function IBCHAT_HIST.Kind(channel)
+	if channel == "xp" then return "xp" end
+	if IBCHAT_HIST.activity[channel] then return "other" end
+	return "chat"
+end
+function IBCHAT_HIST.Trim()
+	local counts = { chat = 0, xp = 0, other = 0 }
+	local caps = { chat = IBCHAT_HIST.chatCap, xp = IBCHAT_HIST.xpCap, other = IBCHAT_HIST.otherCap }
+	local i = 1
+	while i <= #IBCHAT_History do
+		local kind = IBCHAT_HIST.Kind(IBCHAT_History[i].channel)
+		counts[kind] = counts[kind] + 1
+		if counts[kind] > caps[kind] then
+			table.remove(IBCHAT_History, i)
+		else
+			i = i + 1
+		end
+	end
+end
+function IBCHAT_HIST.Line(r)
+	return table.concat({ IBCHAT_Esc(r.channel), IBCHAT_Esc(r.color), IBCHAT_Esc(r.stamp),
+		r.fromSelf and "1" or "0", IBCHAT_Esc(r.author), IBCHAT_Esc(r.itemColor), IBCHAT_Esc(r.itemName), IBCHAT_Esc(r.body),
+		tostring(r.seq or "") }, "\t")
+end
 local IBCHAT_HistorySaveTimer = nil
 local IBCHAT_Restoring = false
 
@@ -3460,14 +3495,24 @@ end
 
 function IBCHAT_SaveHistory()
 	if not IBCHAT_OptHistory then return end
-	local out = {}
-	local n = math.min(#IBCHAT_History, 60)
-	for i = 1, n do
+	local chat, activity = {}, {}
+	local chatN, xpN, otherN = 0, 0, 0
+	for i = 1, #IBCHAT_History do
 		local r = IBCHAT_History[i]
-		table.insert(out, table.concat({ IBCHAT_Esc(r.channel), IBCHAT_Esc(r.color), IBCHAT_Esc(r.stamp),
-			r.fromSelf and "1" or "0", IBCHAT_Esc(r.author), IBCHAT_Esc(r.itemColor), IBCHAT_Esc(r.itemName), IBCHAT_Esc(r.body) }, "\t"))
+		local kind = IBCHAT_HIST.Kind(r.channel)
+		if kind == "chat" and chatN < IBCHAT_HIST.chatCap then
+			chatN = chatN + 1
+			table.insert(chat, IBCHAT_HIST.Line(r))
+		elseif kind == "xp" and xpN < IBCHAT_HIST.xpCap then
+			xpN = xpN + 1
+			table.insert(activity, IBCHAT_HIST.Line(r))
+		elseif kind == "other" and otherN < IBCHAT_HIST.otherCap then
+			otherN = otherN + 1
+			table.insert(activity, IBCHAT_HIST.Line(r))
+		end
 	end
-	Component.SaveSetting(IBCHAT_HISTORY_KEY, table.concat(out, "\n"))
+	Component.SaveSetting(IBCHAT_HISTORY_KEY, table.concat(chat, "\n"))
+	Component.SaveSetting(IBCHAT_HIST.activityKey, table.concat(activity, "\n"))
 end
 
 function IBCHAT_ScheduleHistorySave()
@@ -3481,17 +3526,15 @@ function IBCHAT_ScheduleHistorySave()
 	IBCHAT_HistorySaveTimer:Schedule(2.0)
 end
 
-function IBCHAT_RestoreHistory()
-	local v = Component.GetSetting(IBCHAT_HISTORY_KEY)
-	if type(v) ~= "string" or v == "" then return end
-	if not IBCHAT_OptHistory then return end
-	IBCHAT_Restoring = true
+function IBCHAT_HIST.Parse(v, base)
+	local recs = {}
+	if type(v) ~= "string" or v == "" then return recs end
 	local lines = {}
 	for line in string.gmatch(v .. "\n", "([^\n]*)\n") do
 		if line ~= "" then table.insert(lines, line) end
 	end
-	-- saved newest first; insert oldest first so order stays the same
-	for i = #lines, 1, -1 do
+	-- saved newest first
+	for i = 1, #lines do
 		local f = {}
 		for field in string.gmatch(lines[i] .. "\t", "([^\t]*)\t") do table.insert(f, field) end
 		if #f >= 8 then
@@ -3502,11 +3545,37 @@ function IBCHAT_RestoreHistory()
 			if rec.author == "" then rec.author = nil end
 			if rec.itemColor == "" then rec.itemColor = nil end
 			if rec.itemName == "" then rec.itemName = nil end
+			local seq = tonumber(f[9])
+			if seq == nil then
+				-- old saves have no sequence: keep newest-first file order
+				seq = base - i
+			end
+			rec.seq = seq
 			rec.text = IBCHAT_RecordText(rec)
-			table.insert(IBCHAT_History, 1, rec)
+			table.insert(recs, rec)
 		end
 	end
-	while #IBCHAT_History > IBCHAT_MAX_LINES do table.remove(IBCHAT_History) end
+	return recs
+end
+
+function IBCHAT_RestoreHistory()
+	if not IBCHAT_OptHistory then return end
+	local chatText = Component.GetSetting(IBCHAT_HISTORY_KEY)
+	local actText = Component.GetSetting(IBCHAT_HIST.activityKey)
+	if (type(chatText) ~= "string" or chatText == "") and (type(actText) ~= "string" or actText == "") then return end
+	IBCHAT_Restoring = true
+	local merged = IBCHAT_HIST.Parse(chatText, 2000000)
+	local activity = IBCHAT_HIST.Parse(actText, 1000000)
+	for _, rec in ipairs(activity) do table.insert(merged, rec) end
+	table.sort(merged, function(a, b) return (a.seq or 0) > (b.seq or 0) end)
+	IBCHAT_History = {}
+	local maxSeq = IBCHAT_HIST.seq or 0
+	for _, rec in ipairs(merged) do
+		table.insert(IBCHAT_History, rec)
+		if rec.seq ~= nil and rec.seq > maxSeq and rec.seq < 900000 then maxSeq = rec.seq end
+	end
+	IBCHAT_HIST.seq = maxSeq
+	IBCHAT_HIST.Trim()
 	IBCHAT_Restoring = false
 	for _, view in ipairs(IBCHAT_AllViews()) do IBCHAT_ViewRebuild(view) end
 end
@@ -3547,7 +3616,10 @@ function IBChat_OnChatSetting(id, value)
 		IBCHAT_LOC.tag = IBCHAT_LOC.CleanSetting(value, false)
 	elseif id == "IBChatOptHistory" then
 		IBCHAT_OptHistory = IBCHAT_OptBool(value, true)
-		if not IBCHAT_OptHistory then Component.SaveSetting(IBCHAT_HISTORY_KEY, "") end
+		if not IBCHAT_OptHistory then
+			Component.SaveSetting(IBCHAT_HISTORY_KEY, "")
+			Component.SaveSetting(IBCHAT_HIST.activityKey, "")
+		end
 	end
 end
 
@@ -3587,7 +3659,7 @@ InterfaceOptions.AddSlider({ id = "IBChatOptFadeTo", label = "Fade To Opacity", 
 InterfaceOptions.AddTextInput({ id = "IBChatOptLocSlash", label = "Location Slash Command (blank = off)", default = "/loc", maxlen = 24 })
 InterfaceOptions.AddTextInput({ id = "IBChatOptLocTag", label = "Inline Location Tag (blank = off)", default = ";loc", maxlen = 24 })
 InterfaceOptions.AddCheckBox({ id = "IBChatOptHistory", label = "Save Chat History Across /reloadui", default = true,
-	tooltip = "Keeps the last 60 messages after /reloadui." })
+	tooltip = "Keeps up to 150 chat messages, plus a separate activity log (XP capped at the last 20 lines), after /reloadui." })
 InterfaceOptions.StopGroup({})
 
 -- ##########################################################################
