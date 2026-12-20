@@ -1362,10 +1362,46 @@ function IBChat_OnLocClick(args)
 end
 
 function IBChat_OnLocRightClick(args)
+	-- Right-click on coordinates: squad waypoint, but only if you are the squad leader.
+	-- Do not open the player-name menu that sits on the chat line underneath.
 	local b = type(args) == "table" and args.widget ~= nil and IBCHAT_LOC.boxes[args.widget] or nil
-	if b == nil or b.L == nil then return end
-	local hit = b.L.GROUP ~= nil and b.L.GROUP:GetChild("hit") or nil
-	if hit ~= nil then IBChat_OnLineRightClick({ widget = hit }) end
+	if b == nil and type(args) == "table" and args.widget ~= nil and args.widget.GetParent ~= nil then
+		local p = args.widget:GetParent()
+		if p ~= nil then b = IBCHAT_LOC.boxes[p] end
+	end
+	local x, y = nil, nil
+	if b ~= nil and b.h ~= nil then x, y = b.h.x, b.h.y end
+	if x == nil and type(args) == "table" and args.widget ~= nil and args.widget.GetTag ~= nil then
+		local w = args.widget
+		for _ = 1, 3 do
+			if w == nil then break end
+			local tx, ty = string.match(tostring(w:GetTag() or ""), "^(%-?%d+),(%-?%d+)$")
+			if tx ~= nil then x, y = tonumber(tx), tonumber(ty); break end
+			if w.GetParent == nil then break end
+			w = w:GetParent()
+		end
+	end
+	if x == nil or y == nil then return end
+	if Squad == nil or Squad.GetRoster == nil then return end
+	local roster = Squad.GetRoster()
+	if roster == nil then return end
+	local leader = false
+	if roster.is_mine ~= nil then
+		leader = roster.is_mine == true
+	elseif roster.leader ~= nil and Player ~= nil and Player.GetInfo ~= nil then
+		local me = Player.GetInfo()
+		if me ~= nil then
+			leader = string.lower(tostring(me)) == string.lower(tostring(roster.leader))
+		end
+	end
+	if not leader then return end
+	local z = 0
+	local pos = Player ~= nil and Player.GetPosition ~= nil and Player.GetPosition() or nil
+	if type(pos) == "table" and type(pos.z) == "number" then z = pos.z end
+	if Squad.SetWayPoint ~= nil then
+		Squad.SetWayPoint(x, y, z)
+	end
+	if IBCHAT_Typing and IBChat_CloseInput ~= nil then IBChat_CloseInput(true, "squad waypoint click") end
 end
 
 -- Find the message line widget that was clicked.
