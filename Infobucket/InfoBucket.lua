@@ -334,9 +334,7 @@ InterfaceOptions.AddSlider({id="BackGroundOpacity", label="Background darkness",
 	InterfaceOptions.AddCheckBox({id="GeneralReloadUiButton", label="Show Reload UI button on ESC menu", default=true, subtab = {"General"},
 		tooltip = "Shows a Reload UI button near the bottom center of the screen while the ESC / Dashboard menu is open. Clicking it reloads the UI, same as /reloadui."})
 InterfaceOptions.StopGroup({subtab = {"General"}})
--- The group is left OPEN here. It is closed during ON_COMPONENT_LOAD
--- (IB_FinishAddonOptions), after installed addons had the chance to add their
--- own tick box (for example "Show chat").
+-- Chat settings are not added here: InfoBucket Chat has its own options entry.
 InterfaceOptions.StartGroup({label = "Show / Hide Sections", subtab = {"General"}})
 	InterfaceOptions.AddCheckBox({id="GeneralToggleHealth", label="Show health", default=true, subtab = {"General"},
 		tooltip = "Turns the Health section on or off. Same as \"Show health\" in the Health tab."})
@@ -356,6 +354,7 @@ InterfaceOptions.StartGroup({label = "Show / Hide Sections", subtab = {"General"
 		tooltip = "Turns the Deployables section on or off. Same as \"Enable Deployables\" in the Deployables tab."})
 	InterfaceOptions.AddCheckBox({id="GeneralToggleNameplates", label="Show nameplates", default=true, subtab = {"General"},
 		tooltip = "Turns the nameplates on or off. Same as \"Enable Nameplates\" in the Nameplates tab."})
+InterfaceOptions.StopGroup({subtab = {"General"}})	-- closes Show / Hide Sections
 
 --## Health
 InterfaceOptions.StartGroup({id="HealthEnabled", label="Show health", checkbox = true, default=true, subtab = {"Health"}})
@@ -425,25 +424,6 @@ end
 --#######################################
 do
 function OnComponentLoad() --Starter
-	-- InfoBucket Chat registration can arrive too late on /reloadui (timers may run
-	-- before the other addons load). When chat registers, InfoBucket saves
-	-- "IBChatInstalled". Read that here (after the component is loaded, never while
-	-- the file is loading): if it was seen last time, treat chat as installed.
-	IB_ChatSeenLastTime = false
-	if Component.GetSetting ~= nil then
-		local v = Component.GetSetting("IBChatInstalled")
-		if v == nil then v = Component.GetSetting("ibchatinstalled") end
-		IB_ChatSeenLastTime = (v == "1" or v == 1 or v == true or v == "true")
-		IB_ChatSeenRaw = v
-	end
-	-- Also look for InfoBucket Chat itself: its own saved settings exist once it has run.
-	-- (System.GetSettings reads another component's settings; nil if there are none.)
-	IB_ChatSettingsFound = false
-	if System ~= nil and System.GetSettings ~= nil then
-		local t = System.GetSettings("infobucketchat")
-		IB_ChatSettingsFound = (type(t) == "table" and next(t) ~= nil)
-	end
-	log("[IBOptionsDBG] InfoBucket OnComponentLoad, chat seen last time=" .. tostring(IB_ChatSeenLastTime) .. " raw=" .. tostring(IB_ChatSeenRaw) .. " type=" .. type(IB_ChatSeenRaw) .. " chatSettings=" .. tostring(IB_ChatSettingsFound) .. " t=" .. tostring(System ~= nil and System.GetClientTime ~= nil and System.GetClientTime() or "?"))
 	-- Start with target window hidden (no target yet)
 	-- Thumper Monitor starts hidden until a thumper is nearby
 	if Component.GetFrame("ThumperInfo") then
@@ -455,13 +435,7 @@ function OnComponentLoad() --Starter
 InterfaceOptions.SetCallbackFunc(function(id, val)--These three lines are part of the in-game options. Basically any time a setting is changed it will pass those changes to the lua file, rather than make the changes itself (cause it wouldn't know wnat to do with them). So we tell it to run "OnMessage" whenever it tries to message the lua, which lets us see the args and react to them.
 		OnMessage({type=id, data=val})
 		NP_HandleOption(id, val)
-		if IB_ChatOptChanged ~= nil then IB_ChatOptChanged(id, val) end
 		end)
-	Component.GenerateEvent("IB_DISCOVER_COMPONENTS", {})
-	-- Do NOT finish now: Infobucket loads before InfobucketChat, and events can
-	-- arrive a moment later. Finish 0.03 s later, still before the options list
-	-- is sent 0.05 s after SetCallbackFunc (above).
-	callback(IB_FinishAddonOptions, nil, 0.03)
 	SquadsInit()
 	ActionBarOnComponentLoad()   -- Skill slots
 	ReloadUiInit()
@@ -8246,104 +8220,4 @@ end
 function IBPlates_OnCharacterInfoChanged(...)
 	SquadsOnEntityInfoChanged(...)
 	IBPlates_Call(OnEntityInfoChanged, ...)
-end
-
-
--- ##########################################################################
--- Chat settings: shown in the Chat tab of this InfoBucket options entry.
--- The Chat addon (InfobucketChat) is its own component, so every change is
--- sent to it with the IBCHAT_OPTION_CHANGED event. When the Chat addon asks
--- (IBCHAT_REQUEST_OPTIONS), all current Chat values are sent again.
--- ##########################################################################
-IB_ChatOptValues = {}
-IB_ChatOptIds = {
-	GeneralToggleChat = true,
-	IBChatOptEnabled = true, IBChatOptStock = true, IBChatOptUnread = true, IBChatOptTime = true,
-	IBChatOptFont = true, IBChatOptOpacity = true, IBChatOptFadeDelay = true, IBChatOptFadeTo = true,
-	IBChatOptLocSlash = true, IBChatOptLocTag = true, IBChatOptHistory = true,
-}
-
-IB_ChatTabOptions = function()
-	InterfaceOptions.StartGroup({ id = "IBChatOptHeader", label = "Chat", checkbox = false, default = true, subtab = { "Chat" } })
-	InterfaceOptions.AddCheckBox({ id = "IBChatOptEnabled", label = "Show InfoBucket Chat", default = true, subtab = { "Chat" },
-		tooltip = "Turns the InfoBucket Chat window on or off. When it is off, the stock chat works as usual." })
-	InterfaceOptions.AddCheckBox({ id = "IBChatOptStock", label = "Show Base Game Chat (Compare Mode)", default = false, subtab = { "Chat" },
-		tooltip = "Shows the base game chat window next to InfoBucket Chat. Same as /ibchat stock." })
-	InterfaceOptions.AddCheckBox({ id = "IBChatOptUnread", label = "Tab Unread Highlights", default = true, subtab = { "Chat" },
-		tooltip = "Turns tabs gold when new messages arrive on them." })
-	InterfaceOptions.AddCheckBox({ id = "IBChatOptTime", label = "Show Timestamps", default = true, subtab = { "Chat" } })
-	InterfaceOptions.AddSlider({ id = "IBChatOptFont", label = "Font Size", default = 11, min = 10, max = 18, inc = 1, subtab = { "Chat" } })
-	InterfaceOptions.AddSlider({ id = "IBChatOptOpacity", label = "Background Opacity", default = 70, min = 0, max = 100, inc = 1, suffix = "%", subtab = { "Chat" } })
-	InterfaceOptions.AddSlider({ id = "IBChatOptFadeDelay", label = "Fade Delay", default = 10, min = 0, max = 60, inc = 1, suffix = " sec", subtab = { "Chat" },
-		tooltip = "Seconds without activity before the whole chat window fades. 0 = never fade." })
-	InterfaceOptions.AddSlider({ id = "IBChatOptFadeTo", label = "Fade To Opacity", default = 50, min = 0, max = 100, inc = 5, suffix = "%", subtab = { "Chat" },
-		tooltip = "How visible the whole chat window is after it fades. 100 = no fade." })
-	InterfaceOptions.AddTextInput({ id = "IBChatOptLocSlash", label = "Location Slash Command (blank = off)", default = "/loc", maxlen = 24, subtab = { "Chat" } })
-	InterfaceOptions.AddTextInput({ id = "IBChatOptLocTag", label = "Inline Location Tag (blank = off)", default = ";loc", maxlen = 24, subtab = { "Chat" } })
-	InterfaceOptions.AddCheckBox({ id = "IBChatOptHistory", label = "Save Chat History Across /reloadui", default = true, subtab = { "Chat" },
-		tooltip = "Keeps the last 60 messages after /reloadui." })
-	InterfaceOptions.StopGroup({ subtab = { "Chat" } })
-end
-
-function IB_ChatOptChanged(id, val)
-	if not IB_ChatOptIds[id] then return end
-	if id == "GeneralToggleChat" then id = "IBChatOptEnabled" end
-	if id == "IBChatOptEnabled" then IB_ChatOptValues.GeneralToggleChat = val end
-	IB_ChatOptValues[id] = val
-	Component.GenerateEvent("IBCHAT_OPTION_CHANGED", { id = id, val = val })
-end
-
-function IB_ChatOptRequest(args)
-	for id, _ in pairs(IB_ChatOptIds) do
-		if IB_ChatOptValues[id] ~= nil then
-			Component.GenerateEvent("IBCHAT_OPTION_CHANGED", { id = id, val = IB_ChatOptValues[id] })
-		end
-	end
-end
-
--- ##########################################################################
--- Addon registration (plugin style).
--- An addon that wants settings inside InfoBucket announces itself with
--- IB_REGISTER_COMPONENT { id = "chat" }, on its own load and whenever
--- InfoBucket asks with IB_DISCOVER_COMPONENTS.
--- The options list is sent to the options screen once, 0.05 s after
--- SetCallbackFunc, and anything that arrives later is refused by the game
--- ("Data came in to late"). Timers are not safe here: on /reloadui a timer can
--- run before the other addons have loaded. So the addon tick boxes and tabs
--- are added during ON_COMPONENT_LOAD, with no timer.
--- ##########################################################################
-IB_RegisteredComponents = {}
-IB_OptionsBuilt = false
-IB_ChatSeenLastTime = false
-
-function IB_OnRegisterComponent(args)
-	if type(args) ~= "table" or type(args.id) ~= "string" then return end
-	IB_RegisteredComponents[args.id] = true
-	if args.id == "chat" and Component.SaveSetting ~= nil then
-		-- remember for the next load / reloadui (see IB_ChatSeenLastTime)
-		Component.SaveSetting("IBChatInstalled", "1")
-	end
-	log("[IBOptionsDBG] InfoBucket got IB_REGISTER_COMPONENT id=" .. args.id .. " t=" .. tostring(System ~= nil and System.GetClientTime ~= nil and System.GetClientTime() or "?") .. " optionsBuilt=" .. tostring(IB_OptionsBuilt) .. " late=" .. tostring(IB_OptionsBuilt == true))
-end
-
--- Called once, 0.03 s after ON_COMPONENT_LOAD (before the options are sent at
--- 0.05 s). Addons that loaded before InfoBucket answer
--- IB_DISCOVER_COMPONENTS; addons that load after InfoBucket announce themselves
--- while their own file loads (see InfobucketChat).
-function IB_FinishAddonOptions()
-	if IB_OptionsBuilt then return end
-	IB_OptionsBuilt = true
-	local chatNow = IB_RegisteredComponents.chat == true
-	-- Do NOT clear the remembered flag here: a late announcement is not the same as
-	-- an uninstall, and clearing it made "Show chat" and the Chat tab disappear again.
-	local chatHere = chatNow or IB_ChatSeenLastTime == true or IB_ChatSettingsFound == true
-	log("[IBOptionsDBG] InfoBucket IB_FinishAddonOptions t=" .. tostring(System ~= nil and System.GetClientTime ~= nil and System.GetClientTime() or "?") .. " chat=" .. tostring(IB_RegisteredComponents.chat == true) .. " seenLastTime=" .. tostring(IB_ChatSeenLastTime == true) .. " chatSettings=" .. tostring(IB_ChatSettingsFound == true) .. " chatHere=" .. tostring(chatHere))
-	if chatHere then
-		InterfaceOptions.AddCheckBox({id="GeneralToggleChat", label="Show chat", default=true, subtab = {"General"},
-			tooltip = "Turns the InfoBucket Chat window on or off. Same as Show InfoBucket Chat in the Chat tab."})
-	end
-	InterfaceOptions.StopGroup({subtab = {"General"}})	-- closes Show / Hide Sections
-	if chatHere then
-		IB_ChatTabOptions()
-	end
 end

@@ -14,8 +14,6 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 		<Event name="ON_COMPONENT_LOAD"				bind="IBChat_OnComponentLoad"/>
 		<Event name="ON_PLAYER_READY"				bind="IBChat_OnPlayerReady"/>
 		<Event name="ON_PRE_RELOADUI"				bind="IBChat_OnPreReloadUI"/>
-		<Event name="IB_DISCOVER_COMPONENTS"		bind="IBCHAT_RegisterWithInfoBucket"/>
-		<Event name="IBCHAT_OPTION_CHANGED"			bind="IBChat_OnOptionChanged"/>
 		<Event name="MY_OPTIONS_DISPLAY"			bind="IBChat_OnOptionsDisplay"/>
 			<Event name="ON_INPUT_MODE_CHANGED"			bind="IBChat_OnInputModeChanged"/>
 		<Event name="ON_TEAM_CHANGED"				bind="IBChat_OnTeamChanged"/>

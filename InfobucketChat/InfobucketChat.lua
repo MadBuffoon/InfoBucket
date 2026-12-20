@@ -1818,11 +1818,6 @@ function IBChat_OnComponentLoad()
 	callback(IBCHAT_RetryPark, nil, 1.0)
 	callback(IBCHAT_RetryPark, nil, 3.0)
 	IBCHAT_DragInit()
-	-- ask InfoBucket for the Chat settings (again a little later, in case it loads after us)
-	IBCHAT_RegisterWithInfoBucket()
-	IBCHAT_RequestOptions()
-	callback(IBCHAT_RequestOptions, nil, 0.1)
-	callback(IBCHAT_RequestOptions, nil, 1.0)
 	IBCHAT_Log("component loaded")
 	IBCHAT_DBG("loaded Component.GetInfo()=" .. tostring(Component.GetInfo()) .. " holder=" .. tostring(IBCHAT_GetHolderPath()) .. " showStock=" .. tostring(IBCHAT_ShowStock) .. " parked=" .. tostring(IBCHAT_StockParked) .. " debug=on (/ibchat debug toggles)")
 	IBCHAT_System("InfoBucket Chat Loaded")
@@ -3537,7 +3532,26 @@ function IBCHAT_ChatSettingsLoaded()
 	IBCHAT_RestoreHistory()
 end
 
--- Chat settings controls now live in InfoBucket (Options > Addons > InfoBucket > Chat).
+-- Chat settings have their own options entry: Options > Interface > InfoBucket Chat.
+InterfaceOptions.StartGroup({ id = "IBChatOptHeader", label = "Chat", checkbox = false, default = true })
+InterfaceOptions.AddCheckBox({ id = "IBChatOptEnabled", label = "Show InfoBucket Chat", default = true,
+	tooltip = "Turns the InfoBucket Chat window on or off. When it is off, the stock chat works as usual." })
+InterfaceOptions.AddCheckBox({ id = "IBChatOptStock", label = "Show Base Game Chat (Compare Mode)", default = false,
+	tooltip = "Shows the base game chat window next to InfoBucket Chat. Same as /ibchat stock." })
+InterfaceOptions.AddCheckBox({ id = "IBChatOptUnread", label = "Tab Unread Highlights", default = true,
+	tooltip = "Turns tabs gold when new messages arrive on them." })
+InterfaceOptions.AddCheckBox({ id = "IBChatOptTime", label = "Show Timestamps", default = true })
+InterfaceOptions.AddSlider({ id = "IBChatOptFont", label = "Font Size", default = 11, min = 10, max = 18, inc = 1 })
+InterfaceOptions.AddSlider({ id = "IBChatOptOpacity", label = "Background Opacity", default = 70, min = 0, max = 100, inc = 1, suffix = "%" })
+InterfaceOptions.AddSlider({ id = "IBChatOptFadeDelay", label = "Fade Delay", default = 10, min = 0, max = 60, inc = 1, suffix = " sec",
+	tooltip = "Seconds without activity before the whole chat window fades. 0 = never fade." })
+InterfaceOptions.AddSlider({ id = "IBChatOptFadeTo", label = "Fade To Opacity", default = 50, min = 0, max = 100, inc = 5, suffix = "%",
+	tooltip = "How visible the whole chat window is after it fades. 100 = no fade." })
+InterfaceOptions.AddTextInput({ id = "IBChatOptLocSlash", label = "Location Slash Command (blank = off)", default = "/loc", maxlen = 24 })
+InterfaceOptions.AddTextInput({ id = "IBChatOptLocTag", label = "Inline Location Tag (blank = off)", default = ";loc", maxlen = 24 })
+InterfaceOptions.AddCheckBox({ id = "IBChatOptHistory", label = "Save Chat History Across /reloadui", default = true,
+	tooltip = "Keeps the last 60 messages after /reloadui." })
+InterfaceOptions.StopGroup({})
 
 -- ##########################################################################
 -- Own component: events and options (was hooked from InfoBucket.lua before)
@@ -3546,24 +3560,11 @@ function IBChat_OnPreReloadUI(args)
 	if IBCHAT_SaveHistory ~= nil then IBCHAT_SaveHistory() end
 end
 
--- Title "InfoBucket": the options header label, so the Chat settings show under the InfoBucket name.
-function IBChat_OnOptionChanged(args)
-	if type(args) ~= "table" or type(args.id) ~= "string" then return end
-	if args.id == "__LOADED" or args.id == "__DISPLAY" or args.id == "IBChatOptHeader" then return end
-	IBCHAT_DBG("option from InfoBucket " .. args.id .. "=" .. tostring(args.val))
-	IBChat_OnChatSetting(args.id, args.val)
-end
-
-function IBCHAT_RequestOptions()
-	Component.GenerateEvent("IBCHAT_REQUEST_OPTIONS", {})
-end
-
--- Tell InfoBucket that InfoBucket Chat is installed, so it adds "Show chat"
--- and the Chat tab to its options.
-function IBCHAT_RegisterWithInfoBucket(args)
-	log("[IBChatDBG] chat sends IB_REGISTER_COMPONENT t=" .. tostring(System ~= nil and System.GetClientTime ~= nil and System.GetClientTime() or "?"))
-	Component.GenerateEvent("IB_REGISTER_COMPONENT", { id = "chat" })
-end
+-- Title "InfoBucket Chat": this addon's own entry in Options > Interface.
+InterfaceOptions.SetCallbackFunc(function(id, val)
+	if id == "__LOADED" or id == "__DISPLAY" or id == "IBChatOptHeader" then return end
+	IBChat_OnChatSetting(id, val)
+end, "InfoBucket Chat")
 
 -- ##########################################################################
 -- Whole-window fade: after "Fade Delay" seconds without activity, the whole
@@ -3669,9 +3670,3 @@ function IBChat_OnOptionsDisplay(args)
 	IBCHAT_Fade.optionsOpen = (vis == true or vis == "true")
 	if IBCHAT_Fade.optionsOpen then IBCHAT_FadeWakeAll() end
 end
-
--- Tell InfoBucket that InfoBucket Chat is installed, while this file loads.
--- InfoBucket closes its Show / Hide Sections group during its ON_COMPONENT_LOAD,
--- which happens after every addon file has loaded, so this works even when
--- InfoBucket loaded before InfoBucket Chat.
-IBCHAT_RegisterWithInfoBucket()
