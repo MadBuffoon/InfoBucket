@@ -513,10 +513,15 @@ function IBChat_OnFloatClick(args)
 end
 
 function IBChat_OnLineClick(args)
+	IBCHAT_DBG("line click")
 	if IBCHAT_LOC ~= nil then
 		local L = IBCHAT_LOC.LineOf(args)
 		local h = L ~= nil and IBCHAT_LOC.HitAt(L) or nil
-		if h ~= nil then IBCHAT_LOC.Go(h.x, h.y) end
+		-- the line's own click box may sit on top of the coord box: if this line
+		-- has exactly one coordinate, a click on the line goes there too
+		if h == nil and L ~= nil and L.locHits ~= nil and #L.locHits == 1 then h = L.locHits[1] end
+		IBCHAT_DBG("line click coords=" .. tostring(L ~= nil and L.locHits ~= nil and #L.locHits or 0) .. " hit=" .. tostring(h ~= nil))
+		if h ~= nil and h.x ~= nil then IBCHAT_LOC.Go(h.x, h.y) end
 	end
 	local view = nil
 	if type(args) == "table" and args.widget ~= nil then
@@ -1244,6 +1249,12 @@ function IBCHAT_LOC.Decorate(L)
 					"<OnRightMouse bind='IBChat_OnLocRightClick'/></Events>" ..
 					"<StillArt name='bar' dimensions='left:0; right:100%; bottom:100%; height:1' style='texture:colors; region:white'/></FocusBox>", L.GROUP)
 				L.locBars[used] = bar
+				-- bind the clicks in Lua as well as in the XML above
+				if bar ~= nil and bar.BindEvent ~= nil then
+					bar:BindEvent("OnMouseUp", "IBChat_OnLocClick")
+					bar:BindEvent("OnScroll", "IBChat_OnLineScroll")
+					bar:BindEvent("OnRightMouse", "IBChat_OnLocRightClick")
+				end
 			end
 			if bar ~= nil then
 				IBCHAT_LOC.boxes[bar] = { L = L, h = h }
@@ -1278,6 +1289,7 @@ end
 
 -- Set the personal waypoint at (x, y) and draw the nav trail there.
 function IBCHAT_LOC.Go(x, y)
+	IBCHAT_DBG("waypoint go " .. tostring(x) .. ", " .. tostring(y) .. " SetWayPoint=" .. tostring(Game ~= nil and Game.SetWayPoint ~= nil))
 	local z = 0
 	local p = Player ~= nil and Player.GetPosition ~= nil and Player.GetPosition() or nil
 	if type(p) == "table" and type(p.z) == "number" then z = p.z end
@@ -1296,11 +1308,13 @@ function IBCHAT_LOC.Go(x, y)
 end
 
 function IBChat_OnLocClick(args)
+	IBCHAT_DBG("coord box click")
 	local b = type(args) == "table" and args.widget ~= nil and IBCHAT_LOC.boxes[args.widget] or nil
 	if b == nil and type(args) == "table" and args.widget ~= nil and args.widget.GetParent ~= nil then
 		local p = args.widget:GetParent()
 		if p ~= nil then b = IBCHAT_LOC.boxes[p] end
 	end
+	IBCHAT_DBG("coord box click mapped=" .. tostring(b ~= nil and b.h ~= nil))
 	if b ~= nil and b.h ~= nil then IBCHAT_LOC.Go(b.h.x, b.h.y) end
 end
 
