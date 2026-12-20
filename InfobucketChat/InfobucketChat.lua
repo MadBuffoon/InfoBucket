@@ -482,7 +482,15 @@ local function IBCHAT_ShowWaitingMessages()
 	IBCHAT_FlushWaitingUnread()
 end
 
+-- set while typing if the game switched the input mode away from "cursor"
+-- (Alt cursor off, a menu, the mouse wheel ...): then we do not take focus back
+IBCHAT_LeftCursorWhileTyping = false
+
 function IBChat_OnInputModeChanged(args)
+	if IBCHAT_Typing and type(args) == "table" and args.mode ~= nil and args.mode ~= "cursor" then
+		IBCHAT_LeftCursorWhileTyping = true
+		IBCHAT_DBG("input mode left cursor while typing: " .. tostring(args.mode))
+	end
 	IBCHAT_DBG("ON_INPUT_MODE_CHANGED args.mode=" .. tostring(type(args) == "table" and args.mode or nil))
 	-- global cursor state (same test Ares35Comfort uses: anything but "game")
 	if type(args) == "table" and args.mode ~= nil then
@@ -531,6 +539,7 @@ local function IBCHAT_OpenNow()
 	-- otherwise they stay hidden for the whole time the input is open.
 	if IBCHAT_ShowWedgesForTyping ~= nil then IBCHAT_ShowWedgesForTyping() end
 	IBCHAT_TakeFocus()
+	IBCHAT_LeftCursorWhileTyping = false
 	IBCHAT_ScheduleReclaim()
 	IBCHAT_DBG("EnterTyping (open input) showStock=" .. tostring(IBCHAT_ShowStock) .. " textLen=" .. tostring(IBCHAT_DbgLen()))
 	if IBCHAT_MainView ~= nil then IBCHAT_MainView.scroll = 0 end
@@ -789,21 +798,47 @@ function IBCHAT_RefocusAfterLost()
 	IBCHAT_TakeFocus()
 end
 
--- Shortly after the input lost focus while typing (see IBChat_OnLostFocus).
+-- Auto-refocus: the game sometimes takes the keyboard away from our text box
+-- while typing (focus lost, input mode stays "cursor"). Give it back, unless
+-- typing was closed on purpose (Esc / Enter / menu), a popup is open, or the
+-- game switched the input mode away from cursor.
+-- The typed text is not touched: SetFocus is only called when the box has no focus.
+function IBCHAT_CanAutoRefocus()
+	if not IBCHAT_Typing then return false, "not typing" end
+	if IBCHAT_MenuKeepsCursor ~= nil and IBCHAT_MenuKeepsCursor() then return false, "menu or popup open" end
+	if IBCHAT_TextBoxOpen ~= nil and IBCHAT_TextBoxOpen() then return false, "text box popup open" end
+	if IBCHAT_LeftCursorWhileTyping then return false, "input mode left cursor" end
+	if Component.GetInputMode() ~= "cursor" then return false, "input mode " .. tostring(Component.GetInputMode()) end
+	return true, ""
+end
+
+function IBCHAT_HasInputFocus()
+	return IBCHAT_INPUT.HasFocus ~= nil and IBCHAT_INPUT:HasFocus()
+end
+
 function IBCHAT_CheckFocusAfterLost(serial)
 	IBCHAT_DBG("lost-focus timer 0.05s fired serial=" .. tostring(serial) .. "/" .. tostring(IBCHAT_LostFocusSerial))
 	if serial ~= nil and serial ~= IBCHAT_LostFocusSerial then return end
-	if not IBCHAT_Typing then return end   -- Esc / Enter already closed it
-	if IBCHAT_INPUT.HasFocus ~= nil and IBCHAT_INPUT:HasFocus() then return end
-	-- check once more a little later, in case the keyboard comes back by itself
+	if not IBCHAT_Typing then return end   -- Esc / Enter / menu already closed it
+	if IBCHAT_HasInputFocus() then return end
+	local ok, why = IBCHAT_CanAutoRefocus()
+	if not ok then
+		IBCHAT_DBG("auto-refocus skipped: " .. why)
+		return
+	end
+	IBCHAT_DBG("auto-refocus: giving the keyboard back, textLen=" .. tostring(IBCHAT_DbgLen()))
+	IBCHAT_TakeFocus()
+	-- fallback: try once more a little later if it still has no focus
 	callback(function()
-		IBCHAT_DBG("lost-focus second check 0.15s fired")
 		if serial ~= nil and serial ~= IBCHAT_LostFocusSerial then return end
-		if not IBCHAT_Typing then return end
-		if IBCHAT_INPUT.HasFocus ~= nil and IBCHAT_INPUT:HasFocus() then return end
-		IBCHAT_DBG("lost-focus second check 0.15s: still no focus")
-		IBCHAT_Log("input still without keyboard after lost focus: close typing")
-		IBChat_CloseInput(true, "lost focus stayed away")
+		if not IBCHAT_Typing or IBCHAT_HasInputFocus() then return end
+		local ok2, why2 = IBCHAT_CanAutoRefocus()
+		if not ok2 then
+			IBCHAT_DBG("auto-refocus fallback skipped: " .. why2)
+			return
+		end
+		IBCHAT_DBG("auto-refocus fallback 0.15s, textLen=" .. tostring(IBCHAT_DbgLen()))
+		IBCHAT_TakeFocus()
 	end, nil, 0.15)
 end
 IBCHAT_LostFocusSerial = 0
@@ -841,14 +876,9 @@ function IBChat_OnLostFocus()
 	if IBCHAT_Typing then
 		-- one quiet line, only when the input lost focus while typing
 		log("[IBChat] input lost focus while typing, input mode=" .. tostring(Component.GetInputMode()))
-		-- Chat mode is still open (scale corners showing): the player did not
-		-- close it, so give the text box the keyboard back right away.
-		-- Esc is not sent to our OnEscape while our text box has the keyboard
-		-- (stock chat closes because its OnLostFocus calls LeaveChatMode).
-		-- Taking the keyboard back here undid Esc. Instead check shortly after:
-		-- if the text box got the keyboard back by itself, keep typing;
-		-- if it is still without the keyboard, the player pressed Esc (or
-		-- clicked away): close typing like stock chat does.
+		-- Give the keyboard back shortly after (see IBCHAT_CheckFocusAfterLost).
+		-- Esc closes typing through our OnEscape handlers, which switch typing
+		-- off first, so the check sees typing=false and does not refocus.
 		IBCHAT_LostFocusSerial = IBCHAT_LostFocusSerial + 1
 		callback(IBCHAT_CheckFocusAfterLost, IBCHAT_LostFocusSerial, 0.05)
 	end
