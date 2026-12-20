@@ -35,12 +35,9 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 		<Event name="ON_CARRYABLE_OBJECT_VITALS_CHANGED"	bind="OnEntityVitalsChanged"/>
 
 		<!-- Thumper Monitor (1.3): thumpers are "resourcenode" entities -->
-		<Event name="ON_UI_ENTITY_AVAILABLE"					bind="OnThumperAvailable"/>
-		<Event name="ON_UI_ENTITY_LOST"						bind="OnThumperLost"/>
-		<Event name="ON_RESOURCENODE_VITALS_CHANGED"		bind="OnThumperVitalsChanged"/>
-		<Event name="ON_RESOURCENODE_STATUS_CHANGED"		bind="OnThumperStatusChanged"/>
-		<Event name="ON_RESOURCENODE_INFO_CHANGED"			bind="OnThumperInfoChanged"/>
-		<Event name="ON_SQUAD_ROSTER_UPDATE"				bind="OnThumperSquadUpdate"/>
+		<Event name="ON_UI_ENTITY_AVAILABLE"					bind="OnIBEntityAvailable"/>
+		<Event name="ON_UI_ENTITY_LOST"						bind="SquadsOnEntityLost"/>
+		<Event name="ON_SQUAD_ROSTER_UPDATE"				bind="OnSquadsChanged"/>
 
 
 		
@@ -51,7 +48,6 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 		<Event name="ON_VOIP_SQUAD_PUSH_TO_TALK"	bind="OnSquadsChanged"/>
 		<Event name="ON_WHEEL_EXIT"					bind="OnSquadsEscape"/>
 		<Event name="ON_ENTER_ZONE"					bind="OnSquadsEnterZone"/>
-		<Event name="ON_PRE_RELOADUI"				bind="OnPreReloadUI"/>
 		<Event name="ON_SQUAD_INVITE_RECEIVED"		bind="OnSquadsInviteReceived"/>
 		<Event name="ON_CHARACTER_INFO_CHANGED"		bind="SquadsOnEntityInfoChanged"/>
 		<!-- Skill slots (from InfoActionBar) -->
@@ -239,20 +235,6 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 			alpha:1;
 		</StyleSheet>
 		<!-- Thumper Monitor bars: health (green) and capacity (blue) -->
-		<StyleSheet name="thumper_health_fill" parent="#StillArt">
-			texture:Plate;
-			region:bar;
-			tint:#5AE332;
-			hotpoint:1;
-			alpha:1;
-		</StyleSheet>
-		<StyleSheet name="thumper_capacity_fill" parent="#StillArt">
-			texture:Plate;
-			region:bar;
-			tint:#70A6D0;
-			hotpoint:1;
-			alpha:1;
-		</StyleSheet>
 		<StyleSheet name="squad_health_fill" parent="#StillArt">
 			texture:Plate;
 			region:bar;
@@ -409,42 +391,6 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 		</HUDFrame>
 		<!-- Thumper Monitor (1.3): up to 3 nearby thumpers, nearest on top. Each one: short name + distance + direction circle, health bar + %, capacity bar + % -->
 		<!-- The frame is placed by its TOP edge (top:34%) so extra rows grow downward and the top stays put -->
-		<HUDFrame name="ThumperInfo" dimensions="right:100%-15; width:320; top:34%; height:198">
-			<Children>
-				<StillArt id="Black12" dimensions="left:0%; width:100%; top:0%; height:100%;" style="texture:SoftPanel; region:panel; visible:true"/>
-				<!-- thumper 1 -->
-				<Text id="ThumperName1" dimensions="left:8; width:160; top:3; height:22" style="font:Bold_15; halign:left; valign:center; clip:true; wrap:false; drop-shadow:true;"/>
-				<Text id="ThumperDist1" dimensions="right:248; width:62; top:3; height:22" style="font:Bold_13; halign:right; valign:center; clip:true; wrap:false; drop-shadow:true; color:#B8B8B8;"/>
-				<Animation id="ThumperArrow1" mesh="rotater" dimensions="right:314; width:58; top:3; height:58" style="texture:ThumperArrow; visible:true"/>
-				<StillArt id="ThumperHpTrack1" dimensions="left:8; width:148; top:32; height:6;" style="texture:Plate; region:bar; tint:#000000; alpha:0.6; visible:true"/>
-				<Mask id="ThumperHpBar1" maskdims="left:2.500%; width:0.000%; top:16.162%; height:3.030%" dimensions="dock:fill" class="thumper_health_fill"/>
-				<Text id="ThumperHpText1" dimensions="right:248; width:70; top:26; height:18" style="font:Bold_13; halign:right; valign:center; clip:false; wrap:false; drop-shadow:true;"/>
-				<StillArt id="ThumperCapTrack1" dimensions="left:8; width:148; top:51; height:6;" style="texture:Plate; region:bar; tint:#000000; alpha:0.6; visible:true"/>
-				<Mask id="ThumperCapBar1" maskdims="left:2.500%; width:0.000%; top:25.758%; height:3.030%" dimensions="dock:fill" class="thumper_capacity_fill"/>
-				<Text id="ThumperCapText1" dimensions="right:248; width:76; top:45; height:18" style="font:Bold_13; halign:right; valign:center; clip:false; wrap:false; drop-shadow:true; color:#70A6D0;"/>
-				<!-- thumper 2 -->
-				<Text id="ThumperName2" dimensions="left:8; width:160; top:67; height:22" style="font:Bold_15; halign:left; valign:center; clip:true; wrap:false; drop-shadow:true;"/>
-				<Text id="ThumperDist2" dimensions="right:248; width:62; top:67; height:22" style="font:Bold_13; halign:right; valign:center; clip:true; wrap:false; drop-shadow:true; color:#B8B8B8;"/>
-				<Animation id="ThumperArrow2" mesh="rotater" dimensions="right:314; width:58; top:67; height:58" style="texture:ThumperArrow; visible:true"/>
-				<StillArt id="ThumperHpTrack2" dimensions="left:8; width:148; top:96; height:6;" style="texture:Plate; region:bar; tint:#000000; alpha:0.6; visible:true"/>
-				<Mask id="ThumperHpBar2" maskdims="left:2.500%; width:0.000%; top:48.485%; height:3.030%" dimensions="dock:fill" class="thumper_health_fill"/>
-				<Text id="ThumperHpText2" dimensions="right:248; width:70; top:90; height:18" style="font:Bold_13; halign:right; valign:center; clip:false; wrap:false; drop-shadow:true;"/>
-				<StillArt id="ThumperCapTrack2" dimensions="left:8; width:148; top:115; height:6;" style="texture:Plate; region:bar; tint:#000000; alpha:0.6; visible:true"/>
-				<Mask id="ThumperCapBar2" maskdims="left:2.500%; width:0.000%; top:58.081%; height:3.030%" dimensions="dock:fill" class="thumper_capacity_fill"/>
-				<Text id="ThumperCapText2" dimensions="right:248; width:76; top:109; height:18" style="font:Bold_13; halign:right; valign:center; clip:false; wrap:false; drop-shadow:true; color:#70A6D0;"/>
-				<!-- thumper 3 -->
-				<Text id="ThumperName3" dimensions="left:8; width:160; top:131; height:22" style="font:Bold_15; halign:left; valign:center; clip:true; wrap:false; drop-shadow:true;"/>
-				<Text id="ThumperDist3" dimensions="right:248; width:62; top:131; height:22" style="font:Bold_13; halign:right; valign:center; clip:true; wrap:false; drop-shadow:true; color:#B8B8B8;"/>
-				<Animation id="ThumperArrow3" mesh="rotater" dimensions="right:314; width:58; top:131; height:58" style="texture:ThumperArrow; visible:true"/>
-				<StillArt id="ThumperHpTrack3" dimensions="left:8; width:148; top:160; height:6;" style="texture:Plate; region:bar; tint:#000000; alpha:0.6; visible:true"/>
-				<Mask id="ThumperHpBar3" maskdims="left:2.500%; width:0.000%; top:80.808%; height:3.030%" dimensions="dock:fill" class="thumper_health_fill"/>
-				<Text id="ThumperHpText3" dimensions="right:248; width:70; top:154; height:18" style="font:Bold_13; halign:right; valign:center; clip:false; wrap:false; drop-shadow:true;"/>
-				<StillArt id="ThumperCapTrack3" dimensions="left:8; width:148; top:179; height:6;" style="texture:Plate; region:bar; tint:#000000; alpha:0.6; visible:true"/>
-				<Mask id="ThumperCapBar3" maskdims="left:2.500%; width:0.000%; top:90.404%; height:3.030%" dimensions="dock:fill" class="thumper_capacity_fill"/>
-				<Text id="ThumperCapText3" dimensions="right:248; width:76; top:173; height:18" style="font:Bold_13; halign:right; valign:center; clip:false; wrap:false; drop-shadow:true; color:#70A6D0;"/>
-			</Children>
-			<OnMessage bind="OnMessage"/>
-		</HUDFrame>
 
 		<!-- ===== Squads (1.4): HUD squad rows and the Squad Menu window (P) ===== -->
 		<!-- HUD squad frames: one row per member (46 px each). The frame is placed by its TOP edge so it grows downward. -->
