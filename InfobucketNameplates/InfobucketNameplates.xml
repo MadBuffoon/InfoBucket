@@ -1,0 +1,529 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Component xmlns="http://www.red5studios.com/"
+xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xsd">
+	<Info
+		title="InfoBucket Nameplates"
+		author="MadBuffoon"
+		description="InfoBucket Nameplates"
+		uiVersion="1000"
+	/>
+
+	<Events>
+		<Event name="MY_HUD_SHOW"                         bind="OnHudShowEvent"/>
+		<Event name="ON_COMPONENT_LOAD"                   bind="IBNP_OnComponentLoad"/>
+		<Event name="ON_PLAYER_READY"                     bind="IBNP_OnPlayerReady"/>
+		<Event name="ON_ENTER_ZONE"                       bind="OnEnterZone"/>
+		<Event name="ON_UI_ENTITY_FOCUS"                  bind="OnEntityFocus"/>
+		<Event name="ON_CHARACTER_VITALS_CHANGED"         bind="PP_OnEntityVitalsChanged"/>
+		<Event name="ON_DEPLOYABLE_VITALS_CHANGED"        bind="PP_OnEntityVitalsChanged"/>
+		<Event name="ON_VEHICLE_VITALS_CHANGED"           bind="PP_OnEntityVitalsChanged"/>
+		<Event name="ON_CARRYABLE_OBJECT_VITALS_CHANGED"  bind="PP_OnEntityVitalsChanged"/>
+		<Event name="ON_UI_ENTITY_AVAILABLE"              bind="OnEntityAvailable"/>
+		<Event name="ON_UI_ENTITY_LOST"                   bind="OnEntityLost"/>
+		<Event name="ON_CHARACTER_INFO_CHANGED"           bind="OnEntityInfoChanged"/>
+		<Event name="ON_DEPLOYABLE_INFO_CHANGED"          bind="OnEntityInfoChanged"/>
+		<Event name="ON_VEHICLE_INFO_CHANGED"             bind="OnEntityInfoChanged"/>
+		<Event name="ON_CARRYABLE_OBJECT_INFO_CHANGED"    bind="OnEntityInfoChanged"/>
+		<Event name="ON_CHARACTER_STATUS_CHANGED"         bind="OnEntityStatusChanged"/>
+		<Event name="ON_DEPLOYABLE_STATUS_CHANGED"        bind="OnEntityStatusChanged"/>
+		<Event name="ON_VEHICLE_STATUS_CHANGED"           bind="OnEntityStatusChanged"/>
+		<Event name="ON_CARRYABLE_OBJECT_STATUS_CHANGED"  bind="OnEntityStatusChanged"/>
+		<Event name="ON_SPECTATOR_MODE"                   bind="OnSpectatorMode"/>
+		<Event name="ON_SPECTATE_PLAYER"                  bind="OnSpectatePlayer"/>
+		<Event name="ON_TEAM_CHANGED"                     bind="OnTeamChanged"/>
+		<Event name="ON_BATTLEFRAME_CHANGED"              bind="OnBattleframeChanged"/>
+		<Event name="ON_LEVEL_CHANGED"                    bind="OnLevelChanged"/>
+		<Event name="ON_SIN_VIEW"                         bind="OnFullView"/>
+		<Event name="ON_AFK_CHANGED"                      bind="OnAfkChanged"/>
+		<Event name="ON_HIT_TARGET_CONFIRM"               bind="OnHitTarget"/>
+		<Event name="ON_SPECTATED_SIMULATED_HIT"          bind="OnSimulatedHit"/>
+		<Event name="ON_DUEL_UPDATED"                     bind="OnDuelUpdated"/>
+		<Event name="IB_DEP_PLATE_TIMER"                  bind="IBNP_OnDepPlateTimer"/>
+		<Event name="IB_DEP_PLATE_CLEAR"                  bind="IBNP_OnDepPlateClear"/>
+		<Event name="IB_DEP_PLATE_OPT"                    bind="IBNP_OnDepPlateOpt"/>
+		<Event name="IB_MIGRATE_READY"                    bind="IBNP_OnMigrateReady"/>
+		<Event name="IB_MIGRATE_DATA"                     bind="IBNP_OnMigrateData"/>
+	</Events>
+
+	<Textures>
+		<Texture name="deployables" src="skins/icons_deployables.dds" premultiplied="true">
+			<Region name="battleframe" top="64" bottom="126" left="128" right="190" />
+			<Region name="big_turret" top="64" bottom="126" left="64" right="126" />
+			<Region name="forge" top="192" bottom="254" left="0" right="62" />
+			<Region name="generic" top="192" bottom="254" left="64" right="126" />
+			<Region name="glider" top="64" bottom="126" left="192" right="254" />
+			<Region name="mine" top="128" bottom="190" left="64" right="126" />
+			<Region name="pulse" top="64" bottom="126" left="0" right="62" />
+			<Region name="shield" top="0" bottom="62" left="64" right="126" />
+			<Region name="sin_tower" top="0" bottom="62" left="0" right="62" />
+			<Region name="station" top="0" bottom="62" left="192" right="254" />
+			<Region name="tower" top="128" bottom="190" left="0" right="62" />
+			<Region name="turret" top="0" bottom="62" left="128" right="190" />
+		</Texture>
+		<Texture name="modern" src="./textures/modern.png" premultiplied="false" />
+		<Texture name="beta" src="./textures/beta.png" premultiplied="false" />
+		<Texture name="slimhp" src="./textures/slimhp.png" premultiplied="false" />
+		<Texture name="tenths" src="./textures/tenths.png" premultiplied="false" />
+		<Texture name="mentorapple" src="./textures/mentorapple.png" premultiplied="false" />
+		<!-- Deployable timer circles on nameplates -->
+		<Texture name="dep_circle" src="./textures/circle.png" premultiplied="false" />
+		<Texture name="dep_ring" src="./textures/chromeCircle.png" premultiplied="false" />
+		<!-- Draining timer ring: same sheet as the Skill Slots slot 4 charge ring.
+		     100 frames (1%..100%) filled clockwise from the top, 10x10 grid of 91x91, frame n = region "c<n>". -->
+		<Texture name="dep_charge" src="./textures/chargeCircleSheet.png" premultiplied="false">
+		<Region name="c1" top="0" bottom="91" left="0" right="91"/>
+		<Region name="c2" top="0" bottom="91" left="91" right="182"/>
+		<Region name="c3" top="0" bottom="91" left="182" right="273"/>
+		<Region name="c4" top="0" bottom="91" left="273" right="364"/>
+		<Region name="c5" top="0" bottom="91" left="364" right="455"/>
+		<Region name="c6" top="0" bottom="91" left="455" right="546"/>
+		<Region name="c7" top="0" bottom="91" left="546" right="637"/>
+		<Region name="c8" top="0" bottom="91" left="637" right="728"/>
+		<Region name="c9" top="0" bottom="91" left="728" right="819"/>
+		<Region name="c10" top="0" bottom="91" left="819" right="910"/>
+		<Region name="c11" top="91" bottom="182" left="0" right="91"/>
+		<Region name="c12" top="91" bottom="182" left="91" right="182"/>
+		<Region name="c13" top="91" bottom="182" left="182" right="273"/>
+		<Region name="c14" top="91" bottom="182" left="273" right="364"/>
+		<Region name="c15" top="91" bottom="182" left="364" right="455"/>
+		<Region name="c16" top="91" bottom="182" left="455" right="546"/>
+		<Region name="c17" top="91" bottom="182" left="546" right="637"/>
+		<Region name="c18" top="91" bottom="182" left="637" right="728"/>
+		<Region name="c19" top="91" bottom="182" left="728" right="819"/>
+		<Region name="c20" top="91" bottom="182" left="819" right="910"/>
+		<Region name="c21" top="182" bottom="273" left="0" right="91"/>
+		<Region name="c22" top="182" bottom="273" left="91" right="182"/>
+		<Region name="c23" top="182" bottom="273" left="182" right="273"/>
+		<Region name="c24" top="182" bottom="273" left="273" right="364"/>
+		<Region name="c25" top="182" bottom="273" left="364" right="455"/>
+		<Region name="c26" top="182" bottom="273" left="455" right="546"/>
+		<Region name="c27" top="182" bottom="273" left="546" right="637"/>
+		<Region name="c28" top="182" bottom="273" left="637" right="728"/>
+		<Region name="c29" top="182" bottom="273" left="728" right="819"/>
+		<Region name="c30" top="182" bottom="273" left="819" right="910"/>
+		<Region name="c31" top="273" bottom="364" left="0" right="91"/>
+		<Region name="c32" top="273" bottom="364" left="91" right="182"/>
+		<Region name="c33" top="273" bottom="364" left="182" right="273"/>
+		<Region name="c34" top="273" bottom="364" left="273" right="364"/>
+		<Region name="c35" top="273" bottom="364" left="364" right="455"/>
+		<Region name="c36" top="273" bottom="364" left="455" right="546"/>
+		<Region name="c37" top="273" bottom="364" left="546" right="637"/>
+		<Region name="c38" top="273" bottom="364" left="637" right="728"/>
+		<Region name="c39" top="273" bottom="364" left="728" right="819"/>
+		<Region name="c40" top="273" bottom="364" left="819" right="910"/>
+		<Region name="c41" top="364" bottom="455" left="0" right="91"/>
+		<Region name="c42" top="364" bottom="455" left="91" right="182"/>
+		<Region name="c43" top="364" bottom="455" left="182" right="273"/>
+		<Region name="c44" top="364" bottom="455" left="273" right="364"/>
+		<Region name="c45" top="364" bottom="455" left="364" right="455"/>
+		<Region name="c46" top="364" bottom="455" left="455" right="546"/>
+		<Region name="c47" top="364" bottom="455" left="546" right="637"/>
+		<Region name="c48" top="364" bottom="455" left="637" right="728"/>
+		<Region name="c49" top="364" bottom="455" left="728" right="819"/>
+		<Region name="c50" top="364" bottom="455" left="819" right="910"/>
+		<Region name="c51" top="455" bottom="546" left="0" right="91"/>
+		<Region name="c52" top="455" bottom="546" left="91" right="182"/>
+		<Region name="c53" top="455" bottom="546" left="182" right="273"/>
+		<Region name="c54" top="455" bottom="546" left="273" right="364"/>
+		<Region name="c55" top="455" bottom="546" left="364" right="455"/>
+		<Region name="c56" top="455" bottom="546" left="455" right="546"/>
+		<Region name="c57" top="455" bottom="546" left="546" right="637"/>
+		<Region name="c58" top="455" bottom="546" left="637" right="728"/>
+		<Region name="c59" top="455" bottom="546" left="728" right="819"/>
+		<Region name="c60" top="455" bottom="546" left="819" right="910"/>
+		<Region name="c61" top="546" bottom="637" left="0" right="91"/>
+		<Region name="c62" top="546" bottom="637" left="91" right="182"/>
+		<Region name="c63" top="546" bottom="637" left="182" right="273"/>
+		<Region name="c64" top="546" bottom="637" left="273" right="364"/>
+		<Region name="c65" top="546" bottom="637" left="364" right="455"/>
+		<Region name="c66" top="546" bottom="637" left="455" right="546"/>
+		<Region name="c67" top="546" bottom="637" left="546" right="637"/>
+		<Region name="c68" top="546" bottom="637" left="637" right="728"/>
+		<Region name="c69" top="546" bottom="637" left="728" right="819"/>
+		<Region name="c70" top="546" bottom="637" left="819" right="910"/>
+		<Region name="c71" top="637" bottom="728" left="0" right="91"/>
+		<Region name="c72" top="637" bottom="728" left="91" right="182"/>
+		<Region name="c73" top="637" bottom="728" left="182" right="273"/>
+		<Region name="c74" top="637" bottom="728" left="273" right="364"/>
+		<Region name="c75" top="637" bottom="728" left="364" right="455"/>
+		<Region name="c76" top="637" bottom="728" left="455" right="546"/>
+		<Region name="c77" top="637" bottom="728" left="546" right="637"/>
+		<Region name="c78" top="637" bottom="728" left="637" right="728"/>
+		<Region name="c79" top="637" bottom="728" left="728" right="819"/>
+		<Region name="c80" top="637" bottom="728" left="819" right="910"/>
+		<Region name="c81" top="728" bottom="819" left="0" right="91"/>
+		<Region name="c82" top="728" bottom="819" left="91" right="182"/>
+		<Region name="c83" top="728" bottom="819" left="182" right="273"/>
+		<Region name="c84" top="728" bottom="819" left="273" right="364"/>
+		<Region name="c85" top="728" bottom="819" left="364" right="455"/>
+		<Region name="c86" top="728" bottom="819" left="455" right="546"/>
+		<Region name="c87" top="728" bottom="819" left="546" right="637"/>
+		<Region name="c88" top="728" bottom="819" left="637" right="728"/>
+		<Region name="c89" top="728" bottom="819" left="728" right="819"/>
+		<Region name="c90" top="728" bottom="819" left="819" right="910"/>
+		<Region name="c91" top="819" bottom="910" left="0" right="91"/>
+		<Region name="c92" top="819" bottom="910" left="91" right="182"/>
+		<Region name="c93" top="819" bottom="910" left="182" right="273"/>
+		<Region name="c94" top="819" bottom="910" left="273" right="364"/>
+		<Region name="c95" top="819" bottom="910" left="364" right="455"/>
+		<Region name="c96" top="819" bottom="910" left="455" right="546"/>
+		<Region name="c97" top="819" bottom="910" left="546" right="637"/>
+		<Region name="c98" top="819" bottom="910" left="637" right="728"/>
+		<Region name="c99" top="819" bottom="910" left="728" right="819"/>
+		<Region name="c100" top="819" bottom="910" left="819" right="910"/>
+		</Texture>
+		<Texture name="MapMarkerSimple" src="./textures/MapMarkerSimple.png" premultiplied="false">
+			<Region name="enemy" top="0" bottom="96" left="0" right="96"/>
+		</Texture>
+	</Textures>
+
+	<Styles>
+		<!-- Nameplates styles (renamed pp_* so they do not clash with InfoBucket styles) -->
+		<StyleSheet name="pp_health_fill" parent="#StillArt">
+			tint:#000000;
+			hotpoint:1;
+		</StyleSheet>
+		<StyleSheet name="pp_health_empty" parent="#StillArt">
+			alpha:0.6;
+			tint:damage;
+			exposure:-0.6;
+			hotpoint:1;
+		</StyleSheet>
+		<StyleSheet name="pp_text" parent="#Text">
+			color:#000000;
+			exposure:1;
+			halign:left;
+			valign:center;
+			wrap:false;
+			clip:false;
+			padding:0;
+		</StyleSheet>
+	</Styles>
+
+	<BluePrints>
+		<!-- Nameplates plate styles and 3D deployable marker -->
+		<BluePrint name="modern" instantiable="true">
+			<Group name="min_plate" dimensions="center-x:50%; center-y:50%; width:18; height:18" style="alpha:0;">
+				<Text name="text" dimensions="left:-2; top:-15; width:100%; height:100%" class="pp_text" style="font:UbuntuBold_9;" />
+				<Text name="shadowt" dimensions="left:-5; top:-5; width:100%; height:100%;" class="pp_text" style="font:UbuntuBold_9;" />
+				<Group name="shadow" dimensions="left:1; top:1; width:100%; height:100%;" />
+				<Group name="art" dimensions="dock:fill" />
+			</Group>
+			<Group name="full_plate" dimensions="center-x:50%; center-y:50%; width:100%; height:48" style="alpha:0;">
+				<Group name="title" dimensions="left:87; center-y:50%-13; width:100%; height:8;" style="alpha:0;">
+					<Text name="shadow" dimensions="left:1; top:1; width:100%; height:100%;" class="pp_text" style="font:Wide_7; allcaps:true;" />
+					<Text name="text" dimensions="dock:fill;" class="pp_text" style="font:Wide_7; allcaps:true;" />
+				</Group>
+				<Group name="name" dimensions="left:87; center-y:50%; width:100%; height:18;">
+					<Text name="shadow" dimensions="left:1; top:1; width:100%; height:100%" class="pp_text" style="font:UbuntuBold_9;" />
+					<Text name="text" dimensions="dock:fill;" class="pp_text" style="font:UbuntuBold_9;" />
+				</Group>
+				<Group name="army" dimensions="center-x:50%; center-y:50%; width:100%; height:18;" style="alpha:0;">
+					<Text name="shadow" dimensions="left:1; top:1; width:100%; height:100%" class="pp_text" style="font:UbuntuBold_9;" />
+					<Text name="text" dimensions="dock:fill;" class="pp_text" style="font:UbuntuBold_9;" />
+				</Group>
+				<Group name="icon" dimensions="left:87; center-y:50%; width:18; height:18;">
+				<Group name="shadow" dimensions="left:1; top:1; width:100%; height:100%;" />
+					<Group name="art" dimensions="dock:fill;" />
+				</Group>
+				<Group name="level" dimensions="right:83; center-y:50%; width:100%; height:18;" style="alpha:0;">
+					<Text name="shadow" dimensions="left:1; top:1; width:100%; height:100%" class="pp_text" style="font:Demi_8; halign:right;" />
+					<Text name="text" dimensions="dock:fill;" class="pp_text" style="font:Demi_8; halign:right;" />
+				</Group>
+				<Group name="dev_icon" dimensions="left:87; center-y:15%; width:9; height:9;">
+					<StillArt name="shadow" dimensions="left:-1; top:-1; width:130%; height:130%" style="texture:icons; region:r5_logo; tint:#000000;" />
+					<StillArt name="art" dimensions="dock:fill" style="texture:icons; region:r5_logo;" />
+				</Group>
+				<Group name="mentor_icon" dimensions="left:87; center-y:15%; width:9; height:9;">
+					<StillArt name="shadow" dimensions="left:-1; top:-1; width:130%; height:130%" style="texture:mentorapple;" />
+					<StillArt name="art" dimensions="dock:fill" style="texture:mentorapple;" />
+				</Group>
+				<Group name="vtext" dimensions="center-x:45%; center-y:80%; width:80; height:7;" style="alpha:0;">
+					<Text name="shadow" dimensions="left:1; top:1; width:100%; height:100%" class="pp_text" style="font:UbuntuBold_9;" />
+					<Text name="text" dimensions="dock:fill;" class="pp_text" style="font:UbuntuBold_9;" />
+				</Group>
+				<Group name="afk" dimensions="center-x:68%; center-y:100%; width:100; height:7;" style="alpha:0;">
+					<Text name="shadow" dimensions="left:1; top:1; width:100%; height:100%" class="pp_text" style="font:UbuntuBold_9;" />
+					<Text name="text" dimensions="dock:fill;" class="pp_text" style="font:UbuntuBold_9;" />
+				</Group>
+				<Group name="vitals" dimensions="center-x:50%; center-y:50%+14; width:80; height:7;" style="alpha:0;">
+					<Mask name="empty" maskdims="right:100%; width:0; height:100%" dimensions="dock:fill" class="pp_health_empty" style="texture:modern;" />
+					<Mask name="shadow" maskdims="center-x:50%; width:100%; height:100%" dimensions="left:1; top:1; width:100%; height:100%" class="pp_health_fill" style="texture:modern;" />
+					<Mask name="fill" maskdims="center-x:50%; width:100%; height:100%" dimensions="dock:fill" class="pp_health_fill" style="texture:modern;" />
+					<Mask name="overfill" maskdims="left:0%; width:0%; height:100%" dimensions="dock:fill" class="pp_health_fill" style="texture:modern; tint:personal;" />
+					<Group name="delta" dimensions="right:100%; width:0; height:100%">
+						<StillArt name="fill" dimensions="dock:fill" style="texture:colors; region:white; colors:damage; hotpoint:0.5; exposure:1.0"/>
+					</Group>
+					<StillArt name="flash" dimensions="dock:fill" class="pp_health_fill" style="texture:modern; tint:#FFFFFF; alpha:0"/>
+				</Group>
+			</Group>
+			<!-- Deployable timer circle: hidden unless this plate is one of your deployables with a timer -->
+			<Group name="dep_timer" dimensions="center-x:50%; bottom:100%+31; width:44; height:44" style="visible:false;">
+				<StillArt name="bg" dimensions="dock:fill" style="texture:dep_circle; tint:#000000; alpha:0.7;" />
+				<StillArt name="track" dimensions="dock:fill" style="texture:dep_ring; tint:#000000; alpha:0.25;" />
+				<StillArt name="ring" dimensions="dock:fill" style="texture:dep_charge; region:c100; tint:#33FF33;" />
+				<StillArt name="solid" dimensions="center-x:50%; center-y:50%; width:100%; height:100%" style="texture:dep_ring; tint:#33FF33; visible:false;" />
+				<Text name="text" dimensions="dock:fill" style="font:UbuntuBold_9; halign:center; valign:center; color:#FFFFFF;" />
+			</Group>
+			<!-- Restock Station "+" badge: hidden unless this plate is a friendly Restock Station -->
+			<Group name="rs_plus" dimensions="center-x:50%; bottom:100%+31; width:44; height:44" style="visible:false;">
+				<StillArt name="bg" dimensions="dock:fill" style="texture:dep_circle; tint:#000000; alpha:0.75;" />
+				<StillArt name="ring" dimensions="dock:fill" style="texture:dep_ring; tint:#33FF33;" />
+				<StillArt name="bar_h" dimensions="center-x:50%; center-y:50%; width:58%; height:16%" style="texture:colors; region:white; tint:#FFFFFF;" />
+				<StillArt name="bar_v" dimensions="center-x:50%; center-y:50%; width:16%; height:58%" style="texture:colors; region:white; tint:#FFFFFF;" />
+			</Group>
+		</BluePrint>
+		
+		<BluePrint name="tenths" instantiable="true">
+			<Group name="min_plate" dimensions="center-x:50%; center-y:50%; width:18; height:18" style="alpha:0;">
+				<Text name="text" dimensions="left:-2; top:-15; width:100%; height:100%" class="pp_text" style="font:UbuntuBold_9;" />
+				<Text name="shadowt" dimensions="left:-5; top:-5; width:100%; height:100%;" class="pp_text" style="font:UbuntuBold_9;" />
+				<Group name="shadow" dimensions="left:1; top:1; width:100%; height:100%;" />
+				<Group name="art" dimensions="dock:fill" />
+			</Group>
+			<Group name="full_plate" dimensions="center-x:50%; center-y:50%; width:100%; height:48" style="alpha:0;">
+				<Group name="title" dimensions="left:87; center-y:50%-13; width:100%; height:8;" style="alpha:0;">
+					<Text name="shadow" dimensions="left:1; top:1; width:100%; height:100%;" class="pp_text" style="font:Wide_7; allcaps:true;" />
+					<Text name="text" dimensions="dock:fill;" class="pp_text" style="font:Wide_7; allcaps:true;" />
+				</Group>
+				<Group name="name" dimensions="left:87; center-y:50%; width:100%; height:18;">
+					<Text name="shadow" dimensions="left:1; top:1; width:100%; height:100%" class="pp_text" style="font:UbuntuBold_9;" />
+					<Text name="text" dimensions="dock:fill;" class="pp_text" style="font:UbuntuBold_9;" />
+				</Group>
+				<Group name="army" dimensions="center-x:50%; center-y:50%; width:100%; height:18;" style="alpha:0;">
+					<Text name="shadow" dimensions="left:1; top:1; width:100%; height:100%" class="pp_text" style="font:UbuntuBold_9;" />
+					<Text name="text" dimensions="dock:fill;" class="pp_text" style="font:UbuntuBold_9;" />
+				</Group>
+				<Group name="icon" dimensions="left:87; center-y:50%; width:18; height:18;">
+				<Group name="shadow" dimensions="left:1; top:1; width:100%; height:100%;" />
+					<Group name="art" dimensions="dock:fill;" />
+				</Group>
+				<Group name="level" dimensions="right:83; center-y:50%; width:100%; height:18;" style="alpha:0;">
+					<Text name="shadow" dimensions="left:1; top:1; width:100%; height:100%" class="pp_text" style="font:Demi_8; halign:right;" />
+					<Text name="text" dimensions="dock:fill;" class="pp_text" style="font:Demi_8; halign:right;" />
+				</Group>
+				<Group name="dev_icon" dimensions="left:87; center-y:15%; width:9; height:9;">
+					<StillArt name="shadow" dimensions="left:-1; top:-1; width:130%; height:130%" style="texture:icons; region:r5_logo; tint:#000000;" />
+					<StillArt name="art" dimensions="dock:fill" style="texture:icons; region:r5_logo;" />
+				</Group>
+				<Group name="mentor_icon" dimensions="left:87; center-y:15%; width:9; height:9;">
+					<StillArt name="shadow" dimensions="left:-1; top:-1; width:130%; height:130%" style="texture:mentorapple;" />
+					<StillArt name="art" dimensions="dock:fill" style="texture:mentorapple;" />
+				</Group>
+				<Group name="vtext" dimensions="center-x:45%; center-y:80%; width:80; height:7;" style="alpha:0;">
+					<Text name="shadow" dimensions="left:1; top:1; width:100%; height:100%" class="pp_text" style="font:UbuntuBold_9;" />
+					<Text name="text" dimensions="dock:fill;" class="pp_text" style="font:UbuntuBold_9;" />
+				</Group>
+				<Group name="afk" dimensions="center-x:68%; center-y:100%; width:100; height:7;" style="alpha:0;">
+					<Text name="shadow" dimensions="left:1; top:1; width:100%; height:100%" class="pp_text" style="font:UbuntuBold_9;" />
+					<Text name="text" dimensions="dock:fill;" class="pp_text" style="font:UbuntuBold_9;" />
+				</Group>
+				<Group name="vitals" dimensions="center-x:50%; center-y:50%+14; width:80; height:7;" style="alpha:0;">
+					<Mask name="empty" maskdims="right:100%; width:0; height:100%" dimensions="dock:fill" class="pp_health_empty" style="texture:tenths;" />
+					<Mask name="shadow" maskdims="center-x:50%; width:100%; height:100%" dimensions="left:1; top:1; width:100%; height:100%" class="pp_health_fill" style="texture:tenths;" />
+					<Mask name="fill" maskdims="center-x:50%; width:100%; height:100%" dimensions="dock:fill" class="pp_health_fill" style="texture:tenths;" />
+					<Mask name="overfill" maskdims="left:0%; width:0%; height:100%" dimensions="dock:fill" class="pp_health_fill" style="texture:tenths; tint:personal;" />
+					<Group name="delta" dimensions="right:100%; width:0; height:100%">
+						<StillArt name="fill" dimensions="dock:fill" style="texture:colors; region:white; colors:damage; hotpoint:0.5; exposure:1.0"/>
+					</Group>
+					<StillArt name="flash" dimensions="dock:fill" class="pp_health_fill" style="texture:tenths; tint:#FFFFFF; alpha:0"/>
+				</Group>
+			</Group>
+			<!-- Deployable timer circle: hidden unless this plate is one of your deployables with a timer -->
+			<Group name="dep_timer" dimensions="center-x:50%; bottom:100%+31; width:44; height:44" style="visible:false;">
+				<StillArt name="bg" dimensions="dock:fill" style="texture:dep_circle; tint:#000000; alpha:0.7;" />
+				<StillArt name="track" dimensions="dock:fill" style="texture:dep_ring; tint:#000000; alpha:0.25;" />
+				<StillArt name="ring" dimensions="dock:fill" style="texture:dep_charge; region:c100; tint:#33FF33;" />
+				<StillArt name="solid" dimensions="center-x:50%; center-y:50%; width:100%; height:100%" style="texture:dep_ring; tint:#33FF33; visible:false;" />
+				<Text name="text" dimensions="dock:fill" style="font:UbuntuBold_9; halign:center; valign:center; color:#FFFFFF;" />
+			</Group>
+			<!-- Restock Station "+" badge: hidden unless this plate is a friendly Restock Station -->
+			<Group name="rs_plus" dimensions="center-x:50%; bottom:100%+31; width:44; height:44" style="visible:false;">
+				<StillArt name="bg" dimensions="dock:fill" style="texture:dep_circle; tint:#000000; alpha:0.75;" />
+				<StillArt name="ring" dimensions="dock:fill" style="texture:dep_ring; tint:#33FF33;" />
+				<StillArt name="bar_h" dimensions="center-x:50%; center-y:50%; width:58%; height:16%" style="texture:colors; region:white; tint:#FFFFFF;" />
+				<StillArt name="bar_v" dimensions="center-x:50%; center-y:50%; width:16%; height:58%" style="texture:colors; region:white; tint:#FFFFFF;" />
+			</Group>
+		</BluePrint>
+
+		<BluePrint name="beta" instantiable="true">
+			<Group name="min_plate" dimensions="center-x:50%; center-y:50%; width:18; height:18" style="alpha:0;">
+				<Text name="text" dimensions="left:-2; top:-15; width:100%; height:100%" class="pp_text" style="font:UbuntuBold_9;" />
+				<Text name="shadowt" dimensions="left:-5; top:-5; width:100%; height:100%;" class="pp_text" style="font:UbuntuBold_9;" />
+				<Group name="shadow" dimensions="left:1; top:1; width:100%; height:100%;" />
+				<Group name="art" dimensions="dock:fill" />
+			</Group>
+			<Group name="full_plate" dimensions="center-x:50%; center-y:50%; width:100%; height:48" style="alpha:0;">
+				<Group name="title" dimensions="left:87; center-y:50%-13; width:100%; height:8;" style="alpha:0;">
+					<Text name="shadow" dimensions="left:1; top:1; width:100%; height:100%;" class="pp_text" style="font:Wide_7; allcaps:true;" />
+					<Text name="text" dimensions="dock:fill;" class="pp_text" style="font:Wide_7; allcaps:true;" />
+				</Group>
+				<Group name="name" dimensions="left:87; center-y:50%; width:100%; height:18;">
+					<Text name="shadow" dimensions="left:1; top:1; width:100%; height:100%" class="pp_text" style="font:UbuntuBold_9;" />
+					<Text name="text" dimensions="dock:fill;" class="pp_text" style="font:UbuntuBold_9;" />
+				</Group>
+				<Group name="army" dimensions="center-x:50%; center-y:50%; width:100%; height:18;" style="alpha:0;">
+					<Text name="shadow" dimensions="left:1; top:1; width:100%; height:100%" class="pp_text" style="font:UbuntuBold_9;" />
+					<Text name="text" dimensions="dock:fill;" class="pp_text" style="font:UbuntuBold_9;" />
+				</Group>
+				<Group name="icon" dimensions="left:87; center-y:50%; width:18; height:18;">
+				<Group name="shadow" dimensions="left:1; top:1; width:100%; height:100%;" />
+					<Group name="art" dimensions="dock:fill;" />
+				</Group>
+				<Group name="level" dimensions="right:83; center-y:50%; width:100%; height:18;" style="alpha:0;">
+					<Text name="shadow" dimensions="left:1; top:1; width:100%; height:100%" class="pp_text" style="font:Demi_8; halign:right;" />
+					<Text name="text" dimensions="dock:fill;" class="pp_text" style="font:Demi_8; halign:right;" />
+				</Group>
+				<Group name="dev_icon" dimensions="left:87; center-y:15%; width:9; height:9;">
+					<StillArt name="shadow" dimensions="left:-1; top:-1; width:130%; height:130%" style="texture:icons; region:r5_logo; tint:#000000;" />
+					<StillArt name="art" dimensions="dock:fill" style="texture:icons; region:r5_logo;" />
+				</Group>
+				<Group name="mentor_icon" dimensions="left:87; center-y:15%; width:9; height:9;">
+					<StillArt name="shadow" dimensions="left:-1; top:-1; width:130%; height:130%" style="texture:mentorapple;" />
+					<StillArt name="art" dimensions="dock:fill" style="texture:mentorapple;" />
+				</Group>
+				<Group name="vtext" dimensions="center-x:45%; center-y:80%; width:80; height:7;" style="alpha:0;">
+					<Text name="shadow" dimensions="left:1; top:1; width:100%; height:100%" class="pp_text" style="font:UbuntuBold_9;" />
+					<Text name="text" dimensions="dock:fill;" class="pp_text" style="font:UbuntuBold_9;" />
+				</Group>
+				<Group name="afk" dimensions="center-x:68%; center-y:100%; width:100; height:7;" style="alpha:0;">
+					<Text name="shadow" dimensions="left:1; top:1; width:100%; height:100%" class="pp_text" style="font:UbuntuBold_9;" />
+					<Text name="text" dimensions="dock:fill;" class="pp_text" style="font:UbuntuBold_9;" />
+				</Group>
+				<Group name="vitals" dimensions="center-x:50%; center-y:50%+14; width:80; height:7;" style="alpha:0;">
+					<Mask name="empty" maskdims="right:100%; width:0; height:100%" dimensions="dock:fill" class="pp_health_empty" style="texture:beta;" />
+					<Mask name="shadow" maskdims="center-x:50%; width:100%; height:100%" dimensions="left:1; top:1; width:100%; height:100%" class="pp_health_fill" style="texture:beta;" />
+					<Mask name="fill" maskdims="center-x:50%; width:100%; height:100%" dimensions="dock:fill" class="pp_health_fill" style="texture:beta;" />
+					<Mask name="overfill" maskdims="left:0%; width:0%; height:100%" dimensions="dock:fill" class="pp_health_fill" style="texture:beta; tint:personal;" />
+					<Group name="delta" dimensions="right:100%; width:0; height:100%">
+						<StillArt name="fill" dimensions="dock:fill" style="texture:colors; region:white; colors:damage; hotpoint:0.5; exposure:1.0"/>
+					</Group>
+					<StillArt name="flash" dimensions="dock:fill" class="pp_health_fill" style="texture:beta; tint:#FFFFFF; alpha:0"/>
+				</Group>
+			</Group>
+			<!-- Deployable timer circle: hidden unless this plate is one of your deployables with a timer -->
+			<Group name="dep_timer" dimensions="center-x:50%; bottom:100%+31; width:44; height:44" style="visible:false;">
+				<StillArt name="bg" dimensions="dock:fill" style="texture:dep_circle; tint:#000000; alpha:0.7;" />
+				<StillArt name="track" dimensions="dock:fill" style="texture:dep_ring; tint:#000000; alpha:0.25;" />
+				<StillArt name="ring" dimensions="dock:fill" style="texture:dep_charge; region:c100; tint:#33FF33;" />
+				<StillArt name="solid" dimensions="center-x:50%; center-y:50%; width:100%; height:100%" style="texture:dep_ring; tint:#33FF33; visible:false;" />
+				<Text name="text" dimensions="dock:fill" style="font:UbuntuBold_9; halign:center; valign:center; color:#FFFFFF;" />
+			</Group>
+			<!-- Restock Station "+" badge: hidden unless this plate is a friendly Restock Station -->
+			<Group name="rs_plus" dimensions="center-x:50%; bottom:100%+31; width:44; height:44" style="visible:false;">
+				<StillArt name="bg" dimensions="dock:fill" style="texture:dep_circle; tint:#000000; alpha:0.75;" />
+				<StillArt name="ring" dimensions="dock:fill" style="texture:dep_ring; tint:#33FF33;" />
+				<StillArt name="bar_h" dimensions="center-x:50%; center-y:50%; width:58%; height:16%" style="texture:colors; region:white; tint:#FFFFFF;" />
+				<StillArt name="bar_v" dimensions="center-x:50%; center-y:50%; width:16%; height:58%" style="texture:colors; region:white; tint:#FFFFFF;" />
+			</Group>
+		</BluePrint>
+		
+		<BluePrint name="slimhp" instantiable="true">
+			<Group name="min_plate" dimensions="center-x:50%; center-y:50%; width:18; height:18" style="alpha:0;">
+				<Text name="text" dimensions="left:-2; top:-15; width:100%; height:100%" class="pp_text" style="font:UbuntuBold_9;" />
+				<Text name="shadowt" dimensions="left:-5; top:-5; width:100%; height:100%;" class="pp_text" style="font:UbuntuBold_9;" />
+				<Group name="shadow" dimensions="left:1; top:1; width:100%; height:100%;" />
+				<Group name="art" dimensions="dock:fill" />
+			</Group>
+			<Group name="full_plate" dimensions="center-x:50%; center-y:50%; width:100%; height:48" style="alpha:0;">
+				<Group name="title" dimensions="left:87; center-y:50%-13; width:100%; height:8;" style="alpha:0;">
+					<Text name="shadow" dimensions="left:1; top:1; width:100%; height:100%;" class="pp_text" style="font:Wide_7; allcaps:true;" />
+					<Text name="text" dimensions="dock:fill;" class="pp_text" style="font:Wide_7; allcaps:true;" />
+				</Group>
+				<Group name="name" dimensions="left:87; center-y:50%; width:100%; height:18;">
+					<Text name="shadow" dimensions="left:1; top:1; width:100%; height:100%" class="pp_text" style="font:UbuntuBold_9;" />
+					<Text name="text" dimensions="dock:fill;" class="pp_text" style="font:UbuntuBold_9;" />
+				</Group>
+				<Group name="army" dimensions="center-x:50%; center-y:50%; width:100%; height:18;" style="alpha:0;">
+					<Text name="shadow" dimensions="left:1; top:1; width:100%; height:100%" class="pp_text" style="font:UbuntuBold_9;" />
+					<Text name="text" dimensions="dock:fill;" class="pp_text" style="font:UbuntuBold_9;" />
+				</Group>
+				<Group name="icon" dimensions="left:87; center-y:50%; width:18; height:18;">
+				<Group name="shadow" dimensions="left:1; top:1; width:100%; height:100%;" />
+					<Group name="art" dimensions="dock:fill;" />
+				</Group>
+				<Group name="level" dimensions="right:83; center-y:50%; width:100%; height:18;" style="alpha:0;">
+					<Text name="shadow" dimensions="left:1; top:1; width:100%; height:100%" class="pp_text" style="font:Demi_8; halign:right;" />
+					<Text name="text" dimensions="dock:fill;" class="pp_text" style="font:Demi_8; halign:right;" />
+				</Group>
+				<Group name="dev_icon" dimensions="left:87; center-y:15%; width:9; height:9;">
+					<StillArt name="shadow" dimensions="left:-1; top:-1; width:130%; height:130%" style="texture:icons; region:r5_logo; tint:#000000;" />
+					<StillArt name="art" dimensions="dock:fill" style="texture:icons; region:r5_logo;" />
+				</Group>
+				<Group name="mentor_icon" dimensions="left:87; center-y:15%; width:9; height:9;">
+					<StillArt name="shadow" dimensions="left:-1; top:-1; width:130%; height:130%" style="texture:mentorapple;" />
+					<StillArt name="art" dimensions="dock:fill" style="texture:mentorapple;" />
+				</Group>
+				<Group name="vtext" dimensions="center-x:45%; center-y:80%; width:80; height:7;" style="alpha:0;">
+					<Text name="shadow" dimensions="left:1; top:1; width:100%; height:100%" class="pp_text" style="font:UbuntuBold_9;" />
+					<Text name="text" dimensions="dock:fill;" class="pp_text" style="font:UbuntuBold_9;" />
+				</Group>
+				<Group name="afk" dimensions="center-x:68%; center-y:100%; width:100; height:7;" style="alpha:0;">
+					<Text name="shadow" dimensions="left:1; top:1; width:100%; height:100%" class="pp_text" style="font:UbuntuBold_9;" />
+					<Text name="text" dimensions="dock:fill;" class="pp_text" style="font:UbuntuBold_9;" />
+				</Group>
+				<Group name="vitals" dimensions="center-x:50%; center-y:50%+14; width:80; height:7;" style="alpha:0;">
+					<Mask name="empty" maskdims="right:100%; width:0; height:100%" dimensions="dock:fill" class="pp_health_empty" style="texture:slimhp;" />
+					<Mask name="shadow" maskdims="center-x:50%; width:100%; height:100%" dimensions="left:1; top:1; width:100%; height:100%" class="pp_health_fill" style="texture:slimhp;" />
+					<Mask name="fill" maskdims="center-x:50%; width:100%; height:100%" dimensions="dock:fill" class="pp_health_fill" style="texture:slimhp;" />
+					<Mask name="overfill" maskdims="left:0%; width:0%; height:100%" dimensions="dock:fill" class="pp_health_fill" style="texture:slimhp; tint:personal;" />
+					<Group name="delta" dimensions="right:100%; width:0; height:100%">
+						<StillArt name="fill" dimensions="dock:fill" style="texture:colors; region:white; colors:damage; hotpoint:0.5; exposure:1.0"/>
+					</Group>
+					<StillArt name="flash" dimensions="dock:fill" class="pp_health_fill" style="texture:slimhp; tint:#FFFFFF; alpha:0"/>
+				</Group>
+			</Group>
+			<!-- Deployable timer circle: hidden unless this plate is one of your deployables with a timer -->
+			<Group name="dep_timer" dimensions="center-x:50%; bottom:100%+31; width:44; height:44" style="visible:false;">
+				<StillArt name="bg" dimensions="dock:fill" style="texture:dep_circle; tint:#000000; alpha:0.7;" />
+				<StillArt name="track" dimensions="dock:fill" style="texture:dep_ring; tint:#000000; alpha:0.25;" />
+				<StillArt name="ring" dimensions="dock:fill" style="texture:dep_charge; region:c100; tint:#33FF33;" />
+				<StillArt name="solid" dimensions="center-x:50%; center-y:50%; width:100%; height:100%" style="texture:dep_ring; tint:#33FF33; visible:false;" />
+				<Text name="text" dimensions="dock:fill" style="font:UbuntuBold_9; halign:center; valign:center; color:#FFFFFF;" />
+			</Group>
+			<!-- Restock Station "+" badge: hidden unless this plate is a friendly Restock Station -->
+			<Group name="rs_plus" dimensions="center-x:50%; bottom:100%+31; width:44; height:44" style="visible:false;">
+				<StillArt name="bg" dimensions="dock:fill" style="texture:dep_circle; tint:#000000; alpha:0.75;" />
+				<StillArt name="ring" dimensions="dock:fill" style="texture:dep_ring; tint:#33FF33;" />
+				<StillArt name="bar_h" dimensions="center-x:50%; center-y:50%; width:58%; height:16%" style="texture:colors; region:white; tint:#FFFFFF;" />
+				<StillArt name="bar_v" dimensions="center-x:50%; center-y:50%; width:16%; height:58%" style="texture:colors; region:white; tint:#FFFFFF;" />
+			</Group>
+		</BluePrint>
+		<!-- Standalone 3D world marker for a deployable: timer circle and/or Restock "+" -->
+		<BluePrint name="world_dep_marker" instantiable="true">
+				<Group name="dep_timer" dimensions="center-x:50%; center-y:50%; width:44; height:44" style="visible:false;">
+					<StillArt name="bg" dimensions="dock:fill" style="texture:dep_circle; tint:#000000; alpha:0.7;" />
+					<StillArt name="track" dimensions="dock:fill" style="texture:dep_ring; tint:#000000; alpha:0.25;" />
+					<StillArt name="ring" dimensions="dock:fill" style="texture:dep_charge; region:c100; tint:#33FF33;" />
+					<StillArt name="solid" dimensions="center-x:50%; center-y:50%; width:100%; height:100%" style="texture:dep_ring; tint:#33FF33; visible:false;" />
+					<StillArt name="health" dimensions="dock:fill" style="texture:dep_charge; region:c100; tint:#33FF33; visible:false;" />
+					<Text name="text" dimensions="dock:fill" style="font:UbuntuBold_9; halign:center; valign:center; color:#FFFFFF;" />
+				</Group>
+				<Group name="rs_plus" dimensions="center-x:50%; center-y:50%; width:44; height:44" style="visible:false;">
+					<StillArt name="bg" dimensions="dock:fill" style="texture:dep_circle; tint:#000000; alpha:0.75;" />
+					<StillArt name="ring" dimensions="dock:fill" style="texture:dep_ring; tint:#33FF33;" />
+					<StillArt name="bar_h" dimensions="center-x:50%; center-y:50%; width:58%; height:16%" style="texture:colors; region:white; tint:#FFFFFF;" />
+					<StillArt name="bar_v" dimensions="center-x:50%; center-y:50%; width:16%; height:58%" style="texture:colors; region:white; tint:#FFFFFF;" />
+				</Group>
+		</BluePrint>
+	</BluePrints>
+
+	<Frames>
+		<FullscreenFrame name="map_info" visible="false" texture="error">
+			<Children>
+				<!-- this is fostered into MapMarker:GetBody() when looked at -->
+				<Group id="map_info" dimensions="dock:fill">
+					<Group name="detail" dimensions="left:0; height:96; width:96; top:20">
+						<Group name="icon_group" dimensions="center-x:50%; center-y:50%; width:75%; height:75%"/>
+					</Group>
+					<Group name="readouts" dimensions="top:20; right:100%+58; width:200%; height:96">
+						<Text name="title" dimensions="left:50%+35t+1; top:00; width:50%; height:10" style="font:Wide_10B; valign:center; halign:left;"/>
+						<Text name="name" dimensions="left:50%+35t; center-y:25%; width:50%; height:22" style="font:Wide_15B; valign:center; halign:left;"/>
+						<Shadow id="shadow_vitals" dimensions="left:50%+42t; width:80; height:15; top:40;" />
+					</Group>
+				</Group>
+			</Children>
+		</FullscreenFrame>
+	</Frames>
+</Component>
