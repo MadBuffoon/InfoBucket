@@ -15,7 +15,7 @@ require "lib/lib_MapMarker";
 require "lib/lib_Liaison";
 require "lib/lib_math";
 require "lib/lib_MultiArt";
-require "lib/lib_HudManager";
+require "./lib/lib_HudManager"; -- ARES-35 port: local copy (lib_HudManager is not in stock ARES-35)
 require "lib/lib_Vector";
 require "lib/lib_NavWheel";
 require "lib/lib_Wallet";
