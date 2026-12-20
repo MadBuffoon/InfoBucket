@@ -160,20 +160,20 @@ end
 -- Override: any other value above 0 replaces both the live and the stock duration.
 -- keys  = parts of the name (lower case) that identify the type.
 -- stock = known stock duration in seconds (from DEP_DURATIONS); nil = not known, shown as 0.
--- inc   = slider step (1 when the stock value is not a multiple of 5).
+-- inc   = slider step (1, so learned durations like 215s are exact).
 DEP_DUR = {
 	types = {
-		{ id = "DEP_DurHeavyTurret",   label = "Heavy Turret",          keys = { "heavy turret" },                 stock = 600, inc = 5 },
-		{ id = "DEP_DurMultiTurret",   label = "Multi-Turret",          keys = { "multi turret", "multi deploy turret" }, stock = 180, inc = 5 },
-		{ id = "DEP_DurRocketTurret",  label = "Rocket Turret",         keys = { "rocket turret" },                stock = nil, inc = 5 },
-		{ id = "DEP_DurAPTurret",      label = "Anti-Personnel Turret", keys = { "anti-personnel" },               stock = 20,  inc = 5 },
-		{ id = "DEP_DurSupplyStation", label = "Supply Station",        keys = { "supply station" },               stock = 45,  inc = 5 },
-		{ id = "DEP_DurRestockStation",label = "Restock Station",       keys = { "restock station" },              stock = 45,  inc = 5 },
-		{ id = "DEP_DurShield",        label = "Deployable Shield",     keys = { "deployable shield" },            stock = nil, inc = 5 },
-		{ id = "DEP_DurBulwark",       label = "Bulwark",               keys = { "bulwark" },                      stock = nil, inc = 5 },
+		{ id = "DEP_DurHeavyTurret",   label = "Heavy Turret",          keys = { "heavy turret" },                 stock = 600, inc = 1 },
+		{ id = "DEP_DurMultiTurret",   label = "Multi-Turret",          keys = { "multi turret", "multi deploy turret" }, stock = 180, inc = 1 },
+		{ id = "DEP_DurRocketTurret",  label = "Rocket Turret",         keys = { "rocket turret" },                stock = nil, inc = 1 },
+		{ id = "DEP_DurAPTurret",      label = "Anti-Personnel Turret", keys = { "anti-personnel" },               stock = 20,  inc = 1 },
+		{ id = "DEP_DurSupplyStation", label = "Supply Station",        keys = { "supply station" },               stock = 45,  inc = 1 },
+		{ id = "DEP_DurRestockStation",label = "Restock Station",       keys = { "restock station" },              stock = 45,  inc = 1 },
+		{ id = "DEP_DurShield",        label = "Deployable Shield",     keys = { "deployable shield" },            stock = nil, inc = 1 },
+		{ id = "DEP_DurBulwark",       label = "Bulwark",               keys = { "bulwark" },                      stock = nil, inc = 1 },
 		{ id = "DEP_DurForcefield",    label = "Forcefield",            keys = { "forcefield" },                   stock = 8,   inc = 1 },
-		{ id = "DEP_DurSentinelPod",   label = "Sentinel Pod",          keys = { "sentinel" },                     stock = 180, inc = 5 },
-		{ id = "DEP_DurSinBeacon",     label = "SIN Beacon",            keys = { "sin beacon" },                   stock = 30,  inc = 5 },
+		{ id = "DEP_DurSentinelPod",   label = "Sentinel Pod",          keys = { "sentinel" },                     stock = 180, inc = 1 },
+		{ id = "DEP_DurSinBeacon",     label = "SIN Beacon",            keys = { "sin beacon" },                   stock = 30,  inc = 1 },
 	},
 	custom = {},   -- option id -> slider value in seconds
 	max = 900,     -- highest slider value
@@ -391,7 +391,12 @@ local function DEP_UpdateRow(row)
 	end
 	local info = Game.GetTargetInfo(row.id)
 	local status = Game.GetTargetStatus and Game.GetTargetStatus(row.id) or nil
-	if (status ~= nil and status.state == "dead") or (info == nil and Game.IsTargetAvailable ~= nil and not Game.IsTargetAvailable(row.id)) then
+	if status ~= nil and status.state == "dead" then
+		DEP_DUR.OnGone(row, true)     -- killed
+		return false
+	end
+	if info == nil and Game.IsTargetAvailable ~= nil and not Game.IsTargetAvailable(row.id) then
+		DEP_DUR.OnGone(row, false)    -- gone from the world
 		return false
 	end
 	if info ~= nil then
@@ -434,8 +439,17 @@ local function DEP_UpdateRow(row)
 		duration = custom
 		remaining = custom - (now - (row.created or row.firstSeen)) / 1000
 	end
+	-- learned from an earlier deployable of this type that lived longer
+	local learned = DEP_DUR.Learned(row.name, row.typeName)
+	row.learnedDur = (learned ~= nil)
+	if learned ~= nil then
+		duration = learned
+		remaining = learned - (now - (row.created or row.firstSeen)) / 1000
+	end
 	row.duration = duration
 	row.remaining = remaining ~= nil and math.max(0, remaining) or nil
+	row.seenAlive = true
+	DEP_DUR.Overtime(row, now)
 	return true
 end
 
@@ -544,7 +558,7 @@ local function DEP_HideRow(i)
 	end
 end
 
-local function DEP_SetRow(i, top, name, timer, health, timeRatio)
+local function DEP_SetRow(i, top, name, timer, health, timeRatio, overtime)
 	local w = DEPLOYABLES.Width
 	local barW = w - 16
 	local nameW = Component.GetWidget("DepName" .. i)
@@ -555,6 +569,9 @@ local function DEP_SetRow(i, top, name, timer, health, timeRatio)
 	local timerW = Component.GetWidget("DepTimer" .. i)
 	timerW:SetDims("left:" .. (w - 8 - 66) .. "; width:66; top:" .. (top + 3) .. "; height:22")
 	timerW:SetText(timer or "")
+	if timerW.SetTextColor ~= nil then
+		timerW:SetTextColor(overtime and "#80E0FF" or "#FFFFFF")   -- overtime counts up in blue
+	end
 	timerW:Show(DEPLOYABLES.ShowTimer)
 
 	local hpTrack = Component.GetWidget("DepHpTrack" .. i)
@@ -617,7 +634,10 @@ function IB_Deployables_Draw()
 		for i = 1, count do
 			local row = rows[i]
 			local timer, ratio
-			if row.remaining ~= nil and row.duration ~= nil and row.duration > 0 then
+			if row.overtime then
+				timer = DEP_FormatTime((row.elapsed or 0) - (row.baseDuration or 0), true)
+				ratio = 0
+			elseif row.remaining ~= nil and row.duration ~= nil and row.duration > 0 then
 				timer = DEP_FormatTime(row.remaining, false)
 				ratio = math.max(0, math.min(1, row.remaining / row.duration))
 			else
@@ -625,7 +645,7 @@ function IB_Deployables_Draw()
 			end
 			local name = DEP_DisplayName(row.name) or "Deployable"
 			if row.estimated then name = "~" .. name end
-			DEP_SetRow(i, DEP_RowTop(i, count), name, timer, row.health or 1, ratio)
+			DEP_SetRow(i, DEP_RowTop(i, count), name, timer, row.health or 1, ratio, row.overtime)
 		end
 	end
 	for i = count + 1, DEP_MAX_ROWS do
@@ -665,6 +685,7 @@ local function DEP_Tick()
 			DEPLOYABLES.List[key] = {
 				key = key, id = entry.id, name = info.name or info.deployableType,
 				typeName = info.deployableType, created = entry.created, firstSeen = DEP_Now(),
+				spawnKnown = (entry.created ~= nil),
 				ability = entry.ability, health = 1,
 			}
 			DEPLOYABLES.Pending[key] = nil
@@ -695,8 +716,9 @@ end
 function DEP_SendPlateTimer(key, row)
 	local created = row.created or row.firstSeen or 0
 	local duration = row.duration or 0
+	if row.overtime then duration = 0 end   -- overtime: the circle counts up
 	-- live timers: send the moment it ends, so the circle matches the panel even if the clock differs
-	if row.liveExpiry ~= nil and row.duration ~= nil and duration > 0 and not row.customDur then
+	if row.liveExpiry ~= nil and row.duration ~= nil and duration > 0 and not row.customDur and not row.learnedDur then
 		created = row.liveExpiry - duration * 1000
 	end
 	created = math.floor(created)
@@ -749,6 +771,7 @@ end
 -- ---------------------------------------------------------------- events (called from InfoBucket handlers)
 
 function IB_Deployables_OnLoad()
+	DEP_DUR.LoadLearned()   -- durations learned from deployables that lived longer (component is loaded now)
 	InterfaceOptions.SetCallbackFunc(function(id, val)
 		if id == "__LOADED" then
 			DEP_OptionsLoaded = true
@@ -926,8 +949,106 @@ function DEP_DUR.Reset()
 	for _, t in ipairs(DEP_DUR.types) do
 		DEP_DUR.custom[t.id] = DEP_DUR.Default(t)
 		Component.SaveSetting("Option-slider:" .. t.id, nil)
+		DEP_DUR.SaveLearned(t, nil)   -- forget learned (overtime) durations too
 	end
 	DEP_DUR.Refresh()
+end
+
+-- ---------------------------------------------------------------- learned durations
+-- If a deployable stays alive longer than its current duration, the extra seconds
+-- are added: while it is alive the row goes into "overtime" (counts up), and when it
+-- is gone the longer lifetime is saved for that deployable type, so the next one
+-- starts with that duration. Learned values are kept in their own saved settings
+-- ("DEP_Learned_<option id>"), because the options library owns the slider values.
+function DEP_DUR.TypeFor(name, typeName)
+	for _, t in ipairs(DEP_DUR.types) do
+		for _, k in ipairs(t.keys) do
+			if DEP_Contains(name, k) or DEP_Contains(typeName, k) then return t end
+		end
+	end
+	return nil
+end
+
+function DEP_DUR.LearnedKey(t)
+	return "DEP_Learned_" .. t.id
+end
+
+function DEP_DUR.SaveLearned(t, seconds)
+	t.learned = seconds
+	Component.SaveSetting(DEP_DUR.LearnedKey(t), seconds)
+end
+
+-- Read saved learned durations. Called from ON_COMPONENT_LOAD, never at file scope.
+function DEP_DUR.LoadLearned()
+	for _, t in ipairs(DEP_DUR.types) do
+		local saved = Component.GetSetting(DEP_DUR.LearnedKey(t))
+		local n = tonumber(saved)
+		if n ~= nil and n > 0 then t.learned = math.min(DEP_DUR.max, math.ceil(n)) else t.learned = nil end
+	end
+end
+
+-- Duration learned for this deployable type, if it is longer than what the slider gives.
+-- A slider moved by hand (override) always wins over a learned value.
+function DEP_DUR.Learned(name, typeName)
+	local t = DEP_DUR.TypeFor(name, typeName)
+	if t == nil or t.learned == nil then return nil end
+	if DEP_DUR.Custom(name, typeName) ~= nil then return nil end
+	local base = DEP_DUR.Default(t)
+	if t.learned > base then return t.learned end
+	return nil
+end
+
+-- Still alive past its duration: extend the row so it keeps counting instead of sitting at 0.
+function DEP_DUR.Overtime(row, now)
+	if row.estimated or row.id == nil then return end
+	if not row.spawnKnown or row.created == nil then return end
+	local start = row.created
+	-- live timers are counted from their own end time, unless a custom/learned value drives them
+	if row.liveExpiry ~= nil and row.liveDuration ~= nil and not row.customDur and not row.learnedDur then
+		start = row.liveExpiry - row.liveDuration * 1000
+	end
+	local elapsed = (now - start) / 1000
+	if elapsed < 0 or elapsed > 3600 then return end   -- bogus clock / timestamp jump
+	local d = row.duration
+	if d ~= nil and d > 0 and elapsed > d then
+		if not row.overtime then
+			row.overtime = true
+			row.baseDuration = d
+		end
+		row.duration = math.min(DEP_DUR.max, math.max(d, elapsed))
+		row.remaining = 0
+		row.overElapsed = elapsed
+	end
+end
+
+-- The deployable is gone. killed = true when the game reported it dead.
+function DEP_DUR.OnGone(row, killed)
+	if row.estimated or row.id == nil or row.learnedDone then return end
+	row.learnedDone = true
+	if not row.spawnKnown or row.created == nil or not row.seenAlive then return end
+	local t = DEP_DUR.TypeFor(row.name, row.typeName)
+	if t == nil then return end
+	local elapsed = row.elapsed
+	if row.overElapsed ~= nil then elapsed = row.overElapsed end
+	if elapsed == nil or elapsed < 5 or elapsed > 3600 then return end
+	local observed = math.ceil(elapsed - 0.05)   -- whole seconds, rounded up
+	if observed > DEP_DUR.max then observed = DEP_DUR.max end
+
+	local current = row.baseDuration or row.duration
+	local learn = false
+	if row.overtime and current ~= nil and elapsed > current then
+		learn = true    -- outlived its duration: elapsed is a safe lower bound, even if killed afterwards
+	elseif (row.duration == nil or row.duration <= 0) and not killed and (row.health == nil or row.health > 0) then
+		learn = true    -- unknown duration (e.g. Rocket Turret on Auto): learn only if it was not destroyed
+	end
+	if not learn then return end
+
+	local known = t.learned or 0
+	local slider = DEP_DUR.custom[t.id]
+	if slider ~= nil and slider > 0 and slider ~= DEP_DUR.Default(t) then known = math.max(known, slider) end
+	if observed > known and observed > DEP_DUR.Default(t) then
+		DEP_DUR.SaveLearned(t, observed)
+	end
 end
 
 local function DEP_Bool(v, default)
@@ -1151,12 +1272,16 @@ function DEP_WF.DrawCircle(M, t)
 	if style ~= "drain" and style ~= "solid" then style = "both" end
 	local now = DEP_Now()
 	local created = t.created or now
-	if t.liveExpiry ~= nil and t.duration ~= nil and t.duration > 0 and not t.customDur then
+	if t.liveExpiry ~= nil and t.duration ~= nil and t.duration > 0 and not t.customDur and not t.learnedDur then
 		created = t.liveExpiry - t.duration * 1000
 	end
 	local elapsed = (now - created) / 1000
 	local text, color, frame
-	if t.duration ~= nil and t.duration > 0 then
+	if t.overtime then
+		text = "+" .. DEP_WF.FormatCircle(math.max(0, elapsed - (t.baseDuration or 0)), false)
+		color = "#80E0FF"
+		frame = 100
+	elseif t.duration ~= nil and t.duration > 0 then
 		local remaining = math.max(0, t.duration - elapsed)
 		local ratio = remaining / t.duration
 		text = DEP_WF.FormatCircle(remaining, false)
