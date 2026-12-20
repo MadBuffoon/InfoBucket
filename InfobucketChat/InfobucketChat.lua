@@ -644,7 +644,7 @@ function IBChat_CloseInput(fromEscape, reason)
 	end
 	-- always release InfoBucket's own cursor lock (same as stock LeaveChatMode),
 	-- unless a right-click menu or popup is open: it needs the cursor to stay on.
-	if IBCHAT_MenuKeepsCursor ~= nil and IBCHAT_MenuKeepsCursor() then
+	if (IBCHAT_MenuKeepsCursor ~= nil and IBCHAT_MenuKeepsCursor()) or IBCHAT_CursorHeldForMenu then
 		IBCHAT_CursorHeldForMenu = true
 	else
 		Component.SetInputMode(nil)
@@ -1634,7 +1634,10 @@ IBCHAT_ViewLayout = function (view)
 		if i == 1 then skipPx = view.scroll * L.lh end
 		local bottom = y + skipPx
 		local top = bottom - h
-		L.GROUP:SetDims("left:0; right:100%; top:" .. top .. "; height:" .. h)
+		-- Anchor from the bottom of the list: a line scrolled partly above the
+		-- top would need a negative "top", which the game reads as "from the
+		-- bottom", so those lines landed on top of the newest lines.
+		L.GROUP:SetDims("left:0; right:100%; bottom:" .. (listH - bottom) .. "; height:" .. h)
 		L.GROUP:Show(bottom > 0 and top < listH)
 		y = top
 	end
@@ -1644,6 +1647,7 @@ end
 local function IBCHAT_ViewAddRecord(view, rec, isNew)
 	local L = {}
 	L.GROUP = Component.CreateWidget(IBCHAT_LINE_XML, view.LIST)
+	L.GROUP:Show(false)   -- hidden until the layout places it
 	L.TEXT = L.GROUP:GetChild("text")
 	L.author = rec.author
 	local hit = L.GROUP:GetChild("hit")
@@ -1914,8 +1918,24 @@ local function IBCHAT_CloseTypingForMenu()
 	if IBCHAT_Typing then
 		IBCHAT_CursorHeldForMenu = true
 		IBChat_CloseInput(true, "right-click menu")
+		-- keep the cursor on without ever switching to game mode in between
+		Component.SetInputMode("cursor")
+		-- the game can still drop cursor mode shortly after the text box lost
+		-- the keyboard: put it back while the menu is open
+		for _, d in ipairs({ 0.1, 0.25, 0.5 }) do
+			callback(IBCHAT_KeepMenuCursor, nil, d)
+		end
 	end
 	if IBCHAT_CursorHeldForMenu then Component.SetInputMode("cursor") end
+end
+
+function IBCHAT_KeepMenuCursor()
+	if not IBCHAT_CursorHeldForMenu then return end
+	if IBCHAT_MenuKeepsCursor ~= nil and not IBCHAT_MenuKeepsCursor() then return end
+	if Component.GetInputMode() ~= "cursor" then
+		IBCHAT_DBG("menu open but input mode " .. tostring(Component.GetInputMode()) .. ": cursor back on")
+		Component.SetInputMode("cursor")
+	end
 end
 
 -- A menu closed: if typing was closed for it, give the mouse back now,
@@ -2627,8 +2647,10 @@ function IBChat_OnLineRightClick(args)
 	if name == nil then return end
 	name = tostring(name)
 	if name == "" then return end
-	IBCHAT_CloseTypingForMenu()
+	-- Close any old menu FIRST. If typing were closed first, closing the old menu
+	-- would release the cursor we just kept on for the new player menu.
 	IBCHAT_CloseMenu()
+	IBCHAT_CloseTypingForMenu()
 	IBCHAT_PlayerMenuName = name
 	local mine = IBCHAT_IsSelf(name)
 	-- which actions to show
@@ -2908,7 +2930,17 @@ function IBChat_OnChatSetting(id, value)
 	end
 end
 
+function IBCHAT_SetJumpLabels()
+	local ids = { "IBChatJumpText" }
+	for i = 1, 4 do table.insert(ids, "IBChatFloatJumpText" .. i) end
+	for _, id in ipairs(ids) do
+		local w = Component.GetWidget(id)
+		if w ~= nil then w:SetText("v Latest"); w:SetTextColor("#FFFFFF") end
+	end
+end
+
 function IBCHAT_ChatSettingsLoaded()
+	IBCHAT_SetJumpLabels()
 	IBCHAT_FadeWakeAll()
 	IBCHAT_ApplyFont()
 	IBCHAT_ApplyOpacity()
