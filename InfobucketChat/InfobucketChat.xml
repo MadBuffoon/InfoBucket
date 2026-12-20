@@ -14,7 +14,8 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 		<Event name="ON_COMPONENT_LOAD"				bind="IBChat_OnComponentLoad"/>
 		<Event name="ON_PLAYER_READY"				bind="IBChat_OnPlayerReady"/>
 		<Event name="ON_PRE_RELOADUI"				bind="IBChat_OnPreReloadUI"/>
-		<Event name="ON_INPUT_MODE_CHANGED"			bind="IBChat_OnInputModeChanged"/>
+		<Event name="MY_OPTIONS_DISPLAY"			bind="IBChat_OnOptionsDisplay"/>
+			<Event name="ON_INPUT_MODE_CHANGED"			bind="IBChat_OnInputModeChanged"/>
 		<Event name="ON_TEAM_CHANGED"				bind="IBChat_OnTeamChanged"/>
 
 		<Event name="ON_BEGIN_CHAT"					bind="IBChat_OnBeginChat"/>
@@ -44,8 +45,9 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 				<!-- dark semi-transparent panel -->
 				<StillArt id="IBChatBack" dimensions="dock:fill" style="texture:colors; region:black; tint:#05080C; alpha:0.97; eatsmice:false"/>
 				<!-- Stage 2: tab bar with 6 tab slots and the "+" button (placed by Lua) -->
-				<Group id="IBChatTabs" dimensions="left:0; right:100%; top:0; height:22">
-					<StillArt dimensions="dock:fill" style="texture:colors; region:black; tint:#101820; alpha:0.9; eatsmice:false"/>
+				<Group id="IBChatTabs" dimensions="left:0; right:100%; top:0; height:18">
+					<!-- blue header, same height as the tabs -->
+					<StillArt dimensions="dock:fill" style="texture:colors; region:white; tint:#2D5F86; alpha:0.9; eatsmice:false"/>
 					<!-- drag strip: click and drag the empty part of the tab bar to move the window -->
 					<FocusBox id="IBChatHeaderDrag" tag="main" dimensions="dock:fill">
 						<Events>
@@ -53,7 +55,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 							<OnMouseUp bind="IBChat_OnDragUp"/>
 						</Events>
 					</FocusBox>
-					<Group id="IBChatTabSlot1" dimensions="left:2; width:70; top:2; height:18" style="visible:false">
+					<Group id="IBChatTabSlot1" dimensions="left:2; width:70; top:0; height:18" style="visible:false">
 						<StillArt id="IBChatTabBg1" dimensions="dock:fill" style="texture:colors; region:white; tint:#2D5F86; alpha:0.9; eatsmice:false"/>
 						<Text id="IBChatTabText1" dimensions="dock:fill" style="font:Demi_10; halign:center; valign:center; color:#FFFFFF; drop-shadow:true; eatsmice:false"/>
 						<FocusBox tag="1" dimensions="dock:fill">
@@ -63,7 +65,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 							</Events>
 						</FocusBox>
 					</Group>
-					<Group id="IBChatTabSlot2" dimensions="left:2; width:70; top:2; height:18" style="visible:false">
+					<Group id="IBChatTabSlot2" dimensions="left:2; width:70; top:0; height:18" style="visible:false">
 						<StillArt id="IBChatTabBg2" dimensions="dock:fill" style="texture:colors; region:white; tint:#2D5F86; alpha:0.9; eatsmice:false"/>
 						<Text id="IBChatTabText2" dimensions="dock:fill" style="font:Demi_10; halign:center; valign:center; color:#FFFFFF; drop-shadow:true; eatsmice:false"/>
 						<FocusBox tag="2" dimensions="dock:fill">
@@ -73,7 +75,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 							</Events>
 						</FocusBox>
 					</Group>
-					<Group id="IBChatTabSlot3" dimensions="left:2; width:70; top:2; height:18" style="visible:false">
+					<Group id="IBChatTabSlot3" dimensions="left:2; width:70; top:0; height:18" style="visible:false">
 						<StillArt id="IBChatTabBg3" dimensions="dock:fill" style="texture:colors; region:white; tint:#2D5F86; alpha:0.9; eatsmice:false"/>
 						<Text id="IBChatTabText3" dimensions="dock:fill" style="font:Demi_10; halign:center; valign:center; color:#FFFFFF; drop-shadow:true; eatsmice:false"/>
 						<FocusBox tag="3" dimensions="dock:fill">
@@ -83,7 +85,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 							</Events>
 						</FocusBox>
 					</Group>
-					<Group id="IBChatTabSlot4" dimensions="left:2; width:70; top:2; height:18" style="visible:false">
+					<Group id="IBChatTabSlot4" dimensions="left:2; width:70; top:0; height:18" style="visible:false">
 						<StillArt id="IBChatTabBg4" dimensions="dock:fill" style="texture:colors; region:white; tint:#2D5F86; alpha:0.9; eatsmice:false"/>
 						<Text id="IBChatTabText4" dimensions="dock:fill" style="font:Demi_10; halign:center; valign:center; color:#FFFFFF; drop-shadow:true; eatsmice:false"/>
 						<FocusBox tag="4" dimensions="dock:fill">
@@ -93,7 +95,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 							</Events>
 						</FocusBox>
 					</Group>
-					<Group id="IBChatTabSlot5" dimensions="left:2; width:70; top:2; height:18" style="visible:false">
+					<Group id="IBChatTabSlot5" dimensions="left:2; width:70; top:0; height:18" style="visible:false">
 						<StillArt id="IBChatTabBg5" dimensions="dock:fill" style="texture:colors; region:white; tint:#2D5F86; alpha:0.9; eatsmice:false"/>
 						<Text id="IBChatTabText5" dimensions="dock:fill" style="font:Demi_10; halign:center; valign:center; color:#FFFFFF; drop-shadow:true; eatsmice:false"/>
 						<FocusBox tag="5" dimensions="dock:fill">
@@ -103,7 +105,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 							</Events>
 						</FocusBox>
 					</Group>
-					<Group id="IBChatTabSlot6" dimensions="left:2; width:70; top:2; height:18" style="visible:false">
+					<Group id="IBChatTabSlot6" dimensions="left:2; width:70; top:0; height:18" style="visible:false">
 						<StillArt id="IBChatTabBg6" dimensions="dock:fill" style="texture:colors; region:white; tint:#2D5F86; alpha:0.9; eatsmice:false"/>
 						<Text id="IBChatTabText6" dimensions="dock:fill" style="font:Demi_10; halign:center; valign:center; color:#FFFFFF; drop-shadow:true; eatsmice:false"/>
 						<FocusBox tag="6" dimensions="dock:fill">
@@ -113,7 +115,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 							</Events>
 						</FocusBox>
 					</Group>
-					<Group id="IBChatTabSlot7" dimensions="left:2; width:70; top:2; height:18" style="visible:false">
+					<Group id="IBChatTabSlot7" dimensions="left:2; width:70; top:0; height:18" style="visible:false">
 						<StillArt id="IBChatTabBg7" dimensions="dock:fill" style="texture:colors; region:white; tint:#2D5F86; alpha:0.9; eatsmice:false"/>
 						<Text id="IBChatTabText7" dimensions="dock:fill" style="font:Demi_10; halign:center; valign:center; color:#FFFFFF; drop-shadow:true; eatsmice:false"/>
 						<FocusBox tag="7" dimensions="dock:fill">
@@ -123,7 +125,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 							</Events>
 						</FocusBox>
 					</Group>
-					<Group id="IBChatTabSlot8" dimensions="left:2; width:70; top:2; height:18" style="visible:false">
+					<Group id="IBChatTabSlot8" dimensions="left:2; width:70; top:0; height:18" style="visible:false">
 						<StillArt id="IBChatTabBg8" dimensions="dock:fill" style="texture:colors; region:white; tint:#2D5F86; alpha:0.9; eatsmice:false"/>
 						<Text id="IBChatTabText8" dimensions="dock:fill" style="font:Demi_10; halign:center; valign:center; color:#FFFFFF; drop-shadow:true; eatsmice:false"/>
 						<FocusBox tag="8" dimensions="dock:fill">
@@ -133,7 +135,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 							</Events>
 						</FocusBox>
 					</Group>
-					<Group id="IBChatPlusGroup" dimensions="left:66; width:22; top:2; height:18">
+					<Group id="IBChatPlusGroup" dimensions="left:66; width:22; top:0; height:18">
 						<Text id="IBChatPlus" dimensions="dock:fill" style="font:Demi_12; halign:center; valign:center; color:#B8B8B8; eatsmice:false">+</Text>
 						<FocusBox dimensions="dock:fill">
 							<Events>
@@ -141,22 +143,14 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 							</Events>
 						</FocusBox>
 					</Group>
-					<!-- compare mode: show / hide the base game chat window (same as /ibchat stock) -->
-					<Group id="IBChatStockToggle" dimensions="right:100%-4; width:62; top:2; height:18">
-						<StillArt dimensions="dock:fill" style="texture:colors; region:white; tint:#1C2A38; alpha:0.9; eatsmice:false"/>
-						<Text id="IBChatStockToggleText" dimensions="dock:fill" style="font:Demi_9; halign:center; valign:center; color:#FFFFFF; drop-shadow:true; eatsmice:false">Stock: on</Text>
-						<FocusBox dimensions="dock:fill">
-							<Events>
-								<OnMouseUp bind="IBChat_OnStockToggle"/>
-							</Events>
-						</FocusBox>
-					</Group>
 				</Group>
 				<!-- message list (mouse wheel scrolls) -->
-				<Group id="IBChatList" dimensions="left:0; right:100%; top:23; bottom:100%-25" style="clip-children:true">
+				<Group id="IBChatList" dimensions="left:0; right:100%; top:19; bottom:100%-25" style="clip-children:true">
 					<FocusBox dimensions="dock:fill">
 						<Events>
 							<OnScroll bind="IBChat_OnListScroll"/>
+							<OnMouseEnter bind="IBChat_OnFadeEnter"/>
+							<OnMouseLeave bind="IBChat_OnFadeLeave"/>
 						</Events>
 					</FocusBox>
 				</Group>
@@ -226,7 +220,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 		<PanelFrame name="IBChatFloat1" dimensions="left:14%; top:25%; width:420; height:220" depth="-18" permanent="true" visible="false">
 			<Children>
 				<StillArt id="IBChatFloatBack1" dimensions="dock:fill" style="texture:colors; region:black; tint:#05080C; alpha:0.97; eatsmice:false"/>
-				<Group id="IBChatFloatTitle1" dimensions="left:0; right:100%; top:0; height:22">
+				<Group id="IBChatFloatTitle1" dimensions="left:0; right:100%; top:0; height:18">
 					<StillArt dimensions="dock:fill" style="texture:colors; region:white; tint:#2D5F86; alpha:0.9; eatsmice:false"/>
 					<Text id="IBChatFloatTitleText1" dimensions="left:6; right:100%-6; top:0; height:100%" style="font:Demi_10; halign:left; valign:center; color:#FFFFFF; drop-shadow:true; eatsmice:false"/>
 					<FocusBox tag="1" dimensions="dock:fill">
@@ -237,10 +231,12 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 						</Events>
 					</FocusBox>
 				</Group>
-				<Group id="IBChatFloatList1" dimensions="left:0; right:100%; top:23; bottom:100%-2" style="clip-children:true">
+				<Group id="IBChatFloatList1" dimensions="left:0; right:100%; top:19; bottom:100%-2" style="clip-children:true">
 					<FocusBox tag="1" dimensions="dock:fill">
 						<Events>
 							<OnScroll bind="IBChat_OnFloatScroll"/>
+							<OnMouseEnter bind="IBChat_OnFadeEnter"/>
+							<OnMouseLeave bind="IBChat_OnFadeLeave"/>
 						</Events>
 					</FocusBox>
 				</Group>
@@ -276,7 +272,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 		<PanelFrame name="IBChatFloat2" dimensions="left:20%; top:30%; width:420; height:220" depth="-18" permanent="true" visible="false">
 			<Children>
 				<StillArt id="IBChatFloatBack2" dimensions="dock:fill" style="texture:colors; region:black; tint:#05080C; alpha:0.97; eatsmice:false"/>
-				<Group id="IBChatFloatTitle2" dimensions="left:0; right:100%; top:0; height:22">
+				<Group id="IBChatFloatTitle2" dimensions="left:0; right:100%; top:0; height:18">
 					<StillArt dimensions="dock:fill" style="texture:colors; region:white; tint:#2D5F86; alpha:0.9; eatsmice:false"/>
 					<Text id="IBChatFloatTitleText2" dimensions="left:6; right:100%-6; top:0; height:100%" style="font:Demi_10; halign:left; valign:center; color:#FFFFFF; drop-shadow:true; eatsmice:false"/>
 					<FocusBox tag="2" dimensions="dock:fill">
@@ -287,10 +283,12 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 						</Events>
 					</FocusBox>
 				</Group>
-				<Group id="IBChatFloatList2" dimensions="left:0; right:100%; top:23; bottom:100%-2" style="clip-children:true">
+				<Group id="IBChatFloatList2" dimensions="left:0; right:100%; top:19; bottom:100%-2" style="clip-children:true">
 					<FocusBox tag="2" dimensions="dock:fill">
 						<Events>
 							<OnScroll bind="IBChat_OnFloatScroll"/>
+							<OnMouseEnter bind="IBChat_OnFadeEnter"/>
+							<OnMouseLeave bind="IBChat_OnFadeLeave"/>
 						</Events>
 					</FocusBox>
 				</Group>
@@ -326,7 +324,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 		<PanelFrame name="IBChatFloat3" dimensions="left:26%; top:35%; width:420; height:220" depth="-18" permanent="true" visible="false">
 			<Children>
 				<StillArt id="IBChatFloatBack3" dimensions="dock:fill" style="texture:colors; region:black; tint:#05080C; alpha:0.97; eatsmice:false"/>
-				<Group id="IBChatFloatTitle3" dimensions="left:0; right:100%; top:0; height:22">
+				<Group id="IBChatFloatTitle3" dimensions="left:0; right:100%; top:0; height:18">
 					<StillArt dimensions="dock:fill" style="texture:colors; region:white; tint:#2D5F86; alpha:0.9; eatsmice:false"/>
 					<Text id="IBChatFloatTitleText3" dimensions="left:6; right:100%-6; top:0; height:100%" style="font:Demi_10; halign:left; valign:center; color:#FFFFFF; drop-shadow:true; eatsmice:false"/>
 					<FocusBox tag="3" dimensions="dock:fill">
@@ -337,10 +335,12 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 						</Events>
 					</FocusBox>
 				</Group>
-				<Group id="IBChatFloatList3" dimensions="left:0; right:100%; top:23; bottom:100%-2" style="clip-children:true">
+				<Group id="IBChatFloatList3" dimensions="left:0; right:100%; top:19; bottom:100%-2" style="clip-children:true">
 					<FocusBox tag="3" dimensions="dock:fill">
 						<Events>
 							<OnScroll bind="IBChat_OnFloatScroll"/>
+							<OnMouseEnter bind="IBChat_OnFadeEnter"/>
+							<OnMouseLeave bind="IBChat_OnFadeLeave"/>
 						</Events>
 					</FocusBox>
 				</Group>
@@ -376,7 +376,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 		<PanelFrame name="IBChatFloat4" dimensions="left:32%; top:40%; width:420; height:220" depth="-18" permanent="true" visible="false">
 			<Children>
 				<StillArt id="IBChatFloatBack4" dimensions="dock:fill" style="texture:colors; region:black; tint:#05080C; alpha:0.97; eatsmice:false"/>
-				<Group id="IBChatFloatTitle4" dimensions="left:0; right:100%; top:0; height:22">
+				<Group id="IBChatFloatTitle4" dimensions="left:0; right:100%; top:0; height:18">
 					<StillArt dimensions="dock:fill" style="texture:colors; region:white; tint:#2D5F86; alpha:0.9; eatsmice:false"/>
 					<Text id="IBChatFloatTitleText4" dimensions="left:6; right:100%-6; top:0; height:100%" style="font:Demi_10; halign:left; valign:center; color:#FFFFFF; drop-shadow:true; eatsmice:false"/>
 					<FocusBox tag="4" dimensions="dock:fill">
@@ -387,10 +387,12 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 						</Events>
 					</FocusBox>
 				</Group>
-				<Group id="IBChatFloatList4" dimensions="left:0; right:100%; top:23; bottom:100%-2" style="clip-children:true">
+				<Group id="IBChatFloatList4" dimensions="left:0; right:100%; top:19; bottom:100%-2" style="clip-children:true">
 					<FocusBox tag="4" dimensions="dock:fill">
 						<Events>
 							<OnScroll bind="IBChat_OnFloatScroll"/>
+							<OnMouseEnter bind="IBChat_OnFadeEnter"/>
+							<OnMouseLeave bind="IBChat_OnFadeLeave"/>
 						</Events>
 					</FocusBox>
 				</Group>

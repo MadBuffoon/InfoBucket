@@ -264,7 +264,7 @@ end
 local IBCHAT_LINE_XML = "<Group dimensions='left:0; right:100%; top:100%; height:16' style='clip-children:true'>" ..
 	"<Text name='text' dimensions='left:4; right:100%-4; top:0; height:400' " ..
 	"style='font:" .. IBCHAT_FONT .. "; halign:left; valign:top; wrap:true; clip:false; drop-shadow:true'/>" ..
-	"<FocusBox name='hit' dimensions='dock:fill'><Events><OnRightMouse bind='IBChat_OnLineRightClick'/></Events></FocusBox>" ..
+	"<FocusBox name='hit' dimensions='dock:fill'><Events><OnRightMouse bind='IBChat_OnLineRightClick'/><OnScroll bind='IBChat_OnLineScroll'/><OnMouseEnter bind='IBChat_OnLineMouseEnter'/><OnMouseLeave bind='IBChat_OnLineMouseLeave'/></Events></FocusBox>" ..
 	"</Group>"
 
 -- Height of one text line, measured from the widget itself (falls back to 16).
@@ -363,21 +363,67 @@ local function IBCHAT_System(text)
 	IBCHAT_AddLine("system", text, IBCHAT_COLORS.system)
 end
 
+IBCHAT_LineViews = setmetatable({}, { __mode = "k" })
+
+function IBCHAT_ViewOfLine(args)
+	if type(args) ~= "table" or args.widget == nil then return IBCHAT_MainView end
+	return IBCHAT_LineViews[args.widget] or IBCHAT_MainView
+end
+
+function IBChat_OnLineScroll(args)
+	if not IBCHAT_Enabled then return end
+	IBCHAT_ScrollView(IBCHAT_ViewOfLine(args), IBCHAT_WheelAmount(args))
+end
+
+function IBChat_OnLineMouseEnter(args)
+	if IBCHAT_FadeHover ~= nil then IBCHAT_FadeHover(IBCHAT_ViewOfLine(args), true) end
+end
+
+function IBChat_OnLineMouseLeave(args)
+	if IBCHAT_FadeHover ~= nil then IBCHAT_FadeHover(IBCHAT_ViewOfLine(args), false) end
+end
+
 function IBChat_OnJumpClick()
 	if IBCHAT_MainView == nil then return end
+	if IBCHAT_FadeWake ~= nil then IBCHAT_FadeWake(IBCHAT_MainView) end
 	IBCHAT_MainView.scroll = 0
 	IBCHAT_ViewLayout(IBCHAT_MainView)
 end
 
+-- Mouse wheel over the chat: wheel up shows older lines, wheel down newer.
+-- amount > 0 = wheel up (same as the base game chat).
+function IBCHAT_WheelAmount(args)
+	local a = nil
+	if type(args) == "table" and type(args.amount) == "number" then a = args.amount
+	elseif type(args) == "number" then a = args end
+	if a ~= nil and a < 0 then return -3 end
+	return 3
+end
+
+function IBCHAT_ScrollView(view, lines)
+	if view == nil then return end
+	IBCHAT_ScrollLayout = true
+	IBCHAT_ViewScrollBy(view, -lines)   -- ViewScrollBy: positive amount moves toward the bottom
+	IBCHAT_ScrollLayout = false
+	if IBCHAT_FadeWake ~= nil then IBCHAT_FadeWake(view) end
+	IBCHAT_RefocusAfterScroll()
+end
+
+-- Scrolling moves message widgets, which can take the keyboard away while
+-- typing. Give it back (same rules as auto-refocus), keeping the typed text.
+function IBCHAT_RefocusAfterScroll()
+	if not IBCHAT_Typing then return end
+	if IBCHAT_HasInputFocus ~= nil and IBCHAT_HasInputFocus() then return end
+	if IBCHAT_CanAutoRefocus ~= nil then
+		local ok = IBCHAT_CanAutoRefocus()
+		if not ok then return end
+	end
+	IBCHAT_TakeFocus()
+end
+
 function IBChat_OnListScroll(args)
 	if not IBCHAT_Enabled or IBCHAT_MainView == nil then return end
-	local amt = 3
-	if type(args) == "table" and type(args.amount) == "number" then
-		amt = args.amount > 0 and 3 or -3
-	elseif type(args) == "number" then
-		amt = args > 0 and 3 or -3
-	end
-	IBCHAT_ViewScrollBy(IBCHAT_MainView, amt)
+	IBCHAT_ScrollView(IBCHAT_MainView, IBCHAT_WheelAmount(args))
 end
 
 -- ------------------------------------------
@@ -521,6 +567,7 @@ local function IBCHAT_OpenNow()
 	if not IBCHAT_ShouldShow() then return end
 	if IBCHAT_Typing then return end   -- already open: never reset the typed text
 	IBCHAT_Typing = true
+	if IBCHAT_FadeWakeAll ~= nil then IBCHAT_FadeWakeAll() end
 	-- Ignore a submit that comes from the same Enter press that opened chat.
 	IBCHAT_OpenSerial = IBCHAT_OpenSerial + 1
 	IBCHAT_SubmitArmed = false
@@ -863,6 +910,7 @@ function IBChat_OnGotFocus()
 	-- clicked straight into our input box
 	if not IBCHAT_Typing and IBCHAT_ShouldShow() then
 		IBCHAT_Typing = true
+	if IBCHAT_FadeWakeAll ~= nil then IBCHAT_FadeWakeAll() end
 		IBCHAT_SubmitArmed = true
 		IBCHAT_HistIdx = 0
 		Component.SetInputMode("cursor")
@@ -1244,7 +1292,7 @@ end
 local function IBCHAT_SetShowStock(on, quiet)
 	IBCHAT_ShowStock = on and true or false
 	Component.SaveSetting("IBChatShowStock", IBCHAT_ShowStock and "1" or "0")
-	-- keep the Chat settings checkbox in step with the Stock button / /ibchat stock
+	-- keep the Chat settings checkbox in step with /ibchat stock
 	Component.SaveSetting("Option-checkbox:IBChatOptStock", IBCHAT_ShowStock)
 	IBCHAT_ApplyStockMode()
 	IBCHAT_ReleaseAfterStockToggle()
@@ -1340,6 +1388,7 @@ function IBChat_OnComponentLoad()
 	IBCHAT_RefreshFloats()
 	IBCHAT_ApplyStockMode()
 	IBCHAT_ChatSettingsLoaded()
+	IBCHAT_FadeStart()
 	-- register /ibchat (stock chat forwards it to us through lib_Slash)
 	if LIB_SLASH ~= nil and LIB_SLASH.BindCallback ~= nil then
 		LIB_SLASH.BindCallback({ slash_list = "ibchat", description = "InfoBucket Chat: /ibchat stock shows or hides the base game chat window", func = function(args)
@@ -1565,11 +1614,12 @@ local function IBCHAT_ViewClear(view)
 	view.lines = {}
 end
 
+IBCHAT_ScrollLayout = false
 IBCHAT_ViewLayout = function (view)
 	if view == nil or view.LIST == nil then return end
 	-- Moving / showing / hiding message lines while typing can take the
 	-- keyboard away from the text box (mouse wheel / chat scroll keys).
-	if IBCHAT_Typing then
+	if IBCHAT_Typing and not IBCHAT_ScrollLayout then
 		IBCHAT_LayoutPending = true
 		return
 	end
@@ -1598,6 +1648,7 @@ local function IBCHAT_ViewAddRecord(view, rec, isNew)
 	L.author = rec.author
 	local hit = L.GROUP:GetChild("hit")
 	if hit ~= nil and hit.SetTag ~= nil and rec.author ~= nil then hit:SetTag(rec.author) end
+	if hit ~= nil then IBCHAT_LineViews[hit] = view end
 	L.TEXT:SetTextColor(rec.color or IBCHAT_COLORS[rec.channel] or "#FFFFFF")
 	L.TEXT:SetText(rec.text)
 	if rec.itemColor ~= nil and rec.itemName ~= nil and rec.itemName ~= "" then
@@ -1704,7 +1755,7 @@ IBCHAT_UpdateTabBar = function (force)
 		total = total + w
 	end
 	local n = #slots
-	local avail = barW - 4 - IBCHAT_DRAG_STRIP - 66 - IBCHAT_PLUS_W - IBCHAT_TAB_GAP - math.max(0, n - 1) * IBCHAT_TAB_GAP
+	local avail = barW - 4 - IBCHAT_DRAG_STRIP - IBCHAT_PLUS_W - IBCHAT_TAB_GAP - math.max(0, n - 1) * IBCHAT_TAB_GAP
 	local scale = 1
 	if total > avail and total > 0 then scale = math.max(0.2, avail / total) end
 
@@ -1715,7 +1766,7 @@ IBCHAT_UpdateTabBar = function (force)
 		local w = math.floor(widths[s] * scale)
 		if g ~= nil then
 			g:Show(true)
-			g:SetDims("left:" .. x .. "; width:" .. w .. "; top:2; height:18")
+			g:SetDims("left:" .. x .. "; width:" .. w .. "; top:0; height:18")
 			local bg = Component.GetWidget("IBChatTabBg" .. s)
 			local tx = Component.GetWidget("IBChatTabText" .. s)
 			if i == IBCHAT_ActiveTab then
@@ -1738,7 +1789,7 @@ IBCHAT_UpdateTabBar = function (force)
 	end
 	local plus = Component.GetWidget("IBChatPlusGroup")
 	if plus ~= nil then
-		plus:SetDims("left:" .. (x + 2) .. "; width:" .. IBCHAT_PLUS_W .. "; top:2; height:18")
+		plus:SetDims("left:" .. (x + 2) .. "; width:" .. IBCHAT_PLUS_W .. "; top:0; height:18")
 		plus:Show(#IBCHAT_Tabs < IBCHAT_MAX_TABS)
 	end
 end
@@ -2087,9 +2138,7 @@ function IBChat_OnFloatScroll(args)
 	local f = tonumber(args.widget:GetTag())
 	local view = f and IBCHAT_Floats[f]
 	if view == nil then return end
-	local amt = 3
-	if type(args) == "table" and type(args.amount) == "number" and args.amount < 0 then amt = -3 end
-	IBCHAT_ViewScrollBy(view, amt)
+	IBCHAT_ScrollView(view, IBCHAT_WheelAmount(args))
 end
 
 function IBChat_OnFloatJumpClick(args)
@@ -2143,6 +2192,7 @@ IBCHAT_RouteRecord = function (rec)
 		if IBCHAT_TabShows(tab, rec.channel) then
 			IBCHAT_ViewAddRecord(v, rec, true)
 			IBCHAT_ViewLayout(v)
+			if IBCHAT_FadeWake ~= nil then IBCHAT_FadeWake(v) end
 		end
 		shown[v.tab or 0] = true
 	end
@@ -2703,7 +2753,7 @@ local function IBCHAT_RebuildLineXml()
 	IBCHAT_LINE_XML = "<Group dimensions='left:0; right:100%; top:100%; height:16' style='clip-children:true'>" ..
 		"<Text name='text' dimensions='left:4; right:100%-4; top:0; height:400' " ..
 		"style='font:" .. font .. "; halign:left; valign:top; wrap:true; clip:false; drop-shadow:true'/>" ..
-		"<FocusBox name='hit' dimensions='dock:fill'><Events><OnRightMouse bind='IBChat_OnLineRightClick'/></Events></FocusBox>" ..
+		"<FocusBox name='hit' dimensions='dock:fill'><Events><OnRightMouse bind='IBChat_OnLineRightClick'/><OnScroll bind='IBChat_OnLineScroll'/><OnMouseEnter bind='IBChat_OnLineMouseEnter'/><OnMouseLeave bind='IBChat_OnLineMouseLeave'/></Events></FocusBox>" ..
 		"</Group>"
 end
 
@@ -2828,6 +2878,14 @@ function IBChat_OnChatSetting(id, value)
 		local n = tonumber(value) or 97
 		IBCHAT_OptOpacity = math.max(0, math.min(100, n))
 		IBCHAT_ApplyOpacity()
+	elseif id == "IBChatOptFadeDelay" then
+		local n = tonumber(value) or 10
+		IBCHAT_Fade.delay = math.max(0, math.min(60, math.floor(n + 0.5)))
+		IBCHAT_FadeWakeAll()
+	elseif id == "IBChatOptFadeTo" then
+		local n = tonumber(value) or 50
+		IBCHAT_Fade.to = math.max(0, math.min(100, n))
+		IBCHAT_FadeWakeAll()
 	elseif id == "IBChatOptHistory" then
 		IBCHAT_OptHistory = IBCHAT_OptBool(value, true)
 		if not IBCHAT_OptHistory then Component.SaveSetting(IBCHAT_HISTORY_KEY, "") end
@@ -2835,6 +2893,7 @@ function IBChat_OnChatSetting(id, value)
 end
 
 function IBCHAT_ChatSettingsLoaded()
+	IBCHAT_FadeWakeAll()
 	IBCHAT_ApplyFont()
 	IBCHAT_ApplyOpacity()
 	IBCHAT_ApplyUnreadOption()
@@ -2845,12 +2904,16 @@ InterfaceOptions.StartGroup({ id = "IBChatOptHeader", label = "Chat", checkbox =
 InterfaceOptions.AddCheckBox({ id = "IBChatOptEnabled", label = "Show InfoBucket Chat", default = true, subtab = { "Chat" },
 	tooltip = "Turns the InfoBucket Chat window on or off. When it is off, the stock chat works as usual." })
 InterfaceOptions.AddCheckBox({ id = "IBChatOptStock", label = "Show Base Game Chat (Compare Mode)", default = false, subtab = { "Chat" },
-	tooltip = "Shows the base game chat window next to InfoBucket Chat. Same as the Stock button and /ibchat stock." })
+	tooltip = "Shows the base game chat window next to InfoBucket Chat. Same as /ibchat stock." })
 InterfaceOptions.AddCheckBox({ id = "IBChatOptUnread", label = "Tab Unread Highlights", default = true, subtab = { "Chat" },
 	tooltip = "Turns tabs gold when new messages arrive on them." })
 InterfaceOptions.AddCheckBox({ id = "IBChatOptTime", label = "Show Timestamps", default = true, subtab = { "Chat" } })
 InterfaceOptions.AddSlider({ id = "IBChatOptFont", label = "Font Size", default = 11, min = 10, max = 18, inc = 1, subtab = { "Chat" } })
 InterfaceOptions.AddSlider({ id = "IBChatOptOpacity", label = "Background Opacity", default = 97, min = 0, max = 100, inc = 1, suffix = "%", subtab = { "Chat" } })
+InterfaceOptions.AddSlider({ id = "IBChatOptFadeDelay", label = "Fade Delay", default = 10, min = 0, max = 60, inc = 1, suffix = " sec", subtab = { "Chat" },
+	tooltip = "Seconds without activity before the whole chat window fades. 0 = never fade." })
+InterfaceOptions.AddSlider({ id = "IBChatOptFadeTo", label = "Fade To Opacity", default = 50, min = 0, max = 100, inc = 5, suffix = "%", subtab = { "Chat" },
+	tooltip = "How visible the whole chat window is after it fades. 100 = no fade." })
 InterfaceOptions.AddCheckBox({ id = "IBChatOptHistory", label = "Save Chat History Across /reloadui", default = true, subtab = { "Chat" },
 	tooltip = "Keeps the last 60 messages after /reloadui." })
 InterfaceOptions.StopGroup({ subtab = { "Chat" } })
@@ -2866,3 +2929,108 @@ InterfaceOptions.SetCallbackFunc(function(id, val)
 	if id == "__LOADED" or id == "__DISPLAY" or id == "IBChatOptHeader" then return end
 	IBChat_OnChatSetting(id, val)
 end)
+
+-- ##########################################################################
+-- Whole-window fade: after "Fade Delay" seconds without activity, the whole
+-- chat window (text, tabs, background together) fades to "Fade To Opacity".
+-- Background Opacity is the alpha of the background fill inside the window,
+-- so the two multiply and never overwrite each other.
+-- ##########################################################################
+IBCHAT_Fade = { delay = 10, to = 50, optionsOpen = false }
+IBCHAT_FadeState = setmetatable({}, { __mode = "k" })   -- [view] = { idle, alpha, hover }
+
+function IBCHAT_FadeFrame(view)
+	if view == nil then return nil end
+	if view == IBCHAT_MainView then return Component.GetFrame("IBChat") end
+	return view.FRAME
+end
+
+function IBCHAT_FadeStateOf(view)
+	local st = IBCHAT_FadeState[view]
+	if st == nil then st = { idle = 0, alpha = 1, hover = 0 }; IBCHAT_FadeState[view] = st end
+	return st
+end
+
+function IBCHAT_FadeSetAlpha(view, a, dur)
+	local st = IBCHAT_FadeStateOf(view)
+	if math.abs(st.alpha - a) < 0.005 then return end
+	st.alpha = a
+	local f = IBCHAT_FadeFrame(view)
+	if f == nil then return end
+	if dur ~= nil and dur > 0 and f.ParamTo ~= nil then
+		f:ParamTo("alpha", a, dur)
+	elseif f.SetParam ~= nil then
+		f:SetParam("alpha", a)
+	end
+end
+
+-- something happened in this window: full opacity, idle timer starts again
+function IBCHAT_FadeWake(view)
+	if view == nil then return end
+	local st = IBCHAT_FadeStateOf(view)
+	st.idle = 0
+	IBCHAT_FadeSetAlpha(view, 1, 0.15)
+end
+
+function IBCHAT_FadeWakeAll()
+	for _, v in ipairs(IBCHAT_AllViews()) do IBCHAT_FadeWake(v) end
+end
+
+function IBCHAT_FadeHover(view, inside)
+	if view == nil then return end
+	local st = IBCHAT_FadeStateOf(view)
+	if inside then st.hover = st.hover + 1 else st.hover = math.max(0, st.hover - 1) end
+	if inside then IBCHAT_FadeWake(view) end
+	-- leaving: the idle timer starts again from now
+	if not inside and st.hover == 0 then st.idle = 0 end
+end
+
+-- windows that must stay fully visible right now
+function IBCHAT_FadeHeld(view)
+	if IBCHAT_Typing then return true end
+	if IBCHAT_MenuKeepsCursor ~= nil and IBCHAT_MenuKeepsCursor() then return true end
+	if IBCHAT_Fade.optionsOpen then return true end
+	local st = IBCHAT_FadeStateOf(view)
+	if st.hover > 0 then return true end
+	return false
+end
+
+function IBCHAT_FadeTick()
+	local step = 0.5
+	local target = IBCHAT_Fade.to / 100
+	for _, v in ipairs(IBCHAT_AllViews()) do
+		local st = IBCHAT_FadeStateOf(v)
+		if IBCHAT_Fade.delay <= 0 or IBCHAT_FadeHeld(v) then
+			st.idle = 0
+			IBCHAT_FadeSetAlpha(v, 1, 0.15)
+		else
+			st.idle = st.idle + step
+			if st.idle >= IBCHAT_Fade.delay then
+				IBCHAT_FadeSetAlpha(v, target, 0.6)
+			end
+		end
+	end
+	callback(IBCHAT_FadeTick, nil, step)
+end
+
+function IBCHAT_FadeStart()
+	IBCHAT_FadeWakeAll()
+	callback(IBCHAT_FadeTick, nil, 0.5)
+end
+
+function IBChat_OnFadeHover(args, inside)
+	local view = IBCHAT_MainView
+	if type(args) == "table" and args.widget ~= nil and args.widget.GetTag ~= nil then
+		local t = tonumber(args.widget:GetTag())
+		if t ~= nil and IBCHAT_Floats[t] ~= nil then view = IBCHAT_Floats[t] end
+	end
+	IBCHAT_FadeHover(view, inside)
+end
+function IBChat_OnFadeEnter(args) IBChat_OnFadeHover(args, true) end
+function IBChat_OnFadeLeave(args) IBChat_OnFadeHover(args, false) end
+
+function IBChat_OnOptionsDisplay(args)
+	local vis = type(args) == "table" and args.visible
+	IBCHAT_Fade.optionsOpen = (vis == true or vis == "true")
+	if IBCHAT_Fade.optionsOpen then IBCHAT_FadeWakeAll() end
+end
