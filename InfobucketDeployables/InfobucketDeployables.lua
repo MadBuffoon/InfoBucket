@@ -65,7 +65,7 @@ DEPLOYABLES = {
 	TimeBarColor = {tint = "B8B8B8", alpha = 1},     -- Time Bar Color (normal, more than 50% time left)
 	TimeBarWarnColor = {tint = "FFDD00", alpha = 1}, -- Time Bar Warning Color (20% to 50% left)
 	TimeBarLowColor = {tint = "FF3333", alpha = 1},  -- Time Bar Low Color (less than 20% left)
-	GrowUp = false,
+	GrowUp = true,
 	Width = 260,
 	MaxRows = 8,
 	List = {},        -- key -> deployable record
@@ -96,6 +96,7 @@ local DEP_ABILITIES = {
 	["34744"] = { typeId = "658", name = "Restock Station" },
 	["35542"] = { typeId = "946" },
 	["35569"] = { typeId = "983", name = "Engineer Anti-Personnel Turret" },
+	["35487"] = { typeId = "899", name = "Sentinel Pod" },
 }
 
 -- Fallback lifetimes in seconds, matched by part of the name (lower case).
@@ -207,7 +208,8 @@ local function DEP_ReadRoster()
 		end
 	end
 	if Game.GetAvailableTargets ~= nil then
-		for _, id in ipairs(Game.GetAvailableTargets() or {}) do
+		-- pairs, not ipairs: the ids are the table keys, not 1..n
+		for _, id in pairs(Game.GetAvailableTargets() or {}) do
 			DEP_Check(id)
 		end
 	end
@@ -255,6 +257,9 @@ local function DEP_MatchesCast(cast, info)
 	end
 	if cast.ability == "34744" then
 		return DEP_IsRestock(info.name) or DEP_IsRestock(info.deployableType)
+	end
+	if cast.ability == "35487" then
+		return tostring(info.deployableTypeId) == "899" or DEP_Contains(info.name, "sentinel") or DEP_Contains(info.deployableType, "sentinel")
 	end
 	return false
 end
@@ -393,66 +398,51 @@ end
 
 -- ---------------------------------------------------------------- drawing
 
--- Top of row number index (1 = first). Rows always stack from the bottom up:
--- row 1 sits at the bottom, row 2 right above it. The frame is sized to the
--- rows shown, so the list fills the frame from top to bottom.
+-- Layout. The DeployablesInfo frame is NEVER moved or resized by this addon:
+-- it stays the fixed 5-row box (260 x 214 in the XML, width follows DEP_Width),
+-- so the HUD Edit blue box always matches the frame and the player's position.
+-- The rows and the background panel are placed inside (or just outside) it:
+--   Grow Up (default): row 1 sits at the bottom of the box, newer rows stack up.
+--                      More than 5 rows draw above the box.
+--   Grow Down:         row 1 sits at the top of the box, newer rows stack down.
+--                      More than 5 rows draw below the box.
+local DEP_BOX_HEIGHT = 5 * DEP_ROW_HEIGHT + 4   -- 214
+
+local function DEP_GrowUp()
+	return DEPLOYABLES.GrowUp ~= false
+end
+
 local function DEP_RowTop(index, count)
-	return (math.max(count, 1) - index) * DEP_ROW_HEIGHT + 2
+	if DEP_GrowUp() then
+		return DEP_BOX_HEIGHT - 2 - index * DEP_ROW_HEIGHT
+	end
+	return (index - 1) * DEP_ROW_HEIGHT + 2
 end
 
--- Dynamic frame size. Keeps the bottom-left corner of the frame where it is,
--- so adding or removing deployables grows or shrinks the box upward.
--- Stored on a global table to stay clear of Lua 5.1's 200 local limit.
-DEP_FIT = { w = nil, h = nil, bottom = nil, left = nil }
-
-function DEP_FIT.Bounds(frame)
-	local a, b, c, d = frame:GetBounds()
-	if type(a) == "table" then return a.left, a.top, a.width, a.height end
-	return a, b, c, d
-end
-
-function DEP_FIT.Apply(frame, rows)
+-- Top edge and height of the background panel for the rows shown.
+local function DEP_BackDims(rows)
 	rows = math.max(1, rows or 1)
-	local w = DEPLOYABLES.Width
 	local h = rows * DEP_ROW_HEIGHT + 4
-	local x, y, cw, ch = DEP_FIT.Bounds(frame)
-	if x == nil or y == nil or cw == nil or ch == nil or cw <= 0 or ch <= 0 then
-		-- not laid out yet: just set the size
+	if DEP_GrowUp() then
+		return DEP_BOX_HEIGHT - h, h
+	end
+	return 0, h
+end
+
+DEP_FIT = { w = nil, h = nil }
+
+-- Keep the frame at the fixed box size (width from the Width option, 5 rows tall).
+-- Only the size is set, never left/top, so the position the player chose stays.
+function DEP_FIT.Apply(frame, rows)
+	local w = DEPLOYABLES.Width
+	local h = DEP_BOX_HEIGHT
+	local a, b, cw, ch = frame:GetBounds()
+	if type(a) == "table" then cw, ch = a.width, a.height end
+	if cw == nil or ch == nil or math.abs(cw - w) > 0.5 or math.abs(ch - h) > 0.5 then
 		frame:SetDims("width:" .. w .. "; height:" .. h)
-		DEP_FIT.w, DEP_FIT.h = w, h
-		return
-	end
-	-- If something else moved the frame since our last fit (HUD Editor drag,
-	-- saved position loaded), use where it is now as the anchor.
-	-- Keep the bottom / left edge from our last fit, unless the frame was
-	-- moved from outside (HUD Editor drag, saved position loaded).
-	local bottom, left = y + ch, x
-	if DEP_FIT.bottom ~= nil and math.abs((y + ch) - DEP_FIT.seenBottom) < 1.5 then
-		bottom = DEP_FIT.bottom
-	end
-	if DEP_FIT.left ~= nil and math.abs(x - DEP_FIT.seenLeft) < 1.5 then
-		left = DEP_FIT.left
-	end
-	if DEP_FIT.force then
-		if DEP_FIT.bottom ~= nil then bottom = DEP_FIT.bottom end
-		if DEP_FIT.left ~= nil then left = DEP_FIT.left end
-		DEP_FIT.force = false
-	end
-	local top = bottom - h
-	if top < 0 then top = 0 end
-	if math.abs(cw - w) > 0.5 or math.abs(ch - h) > 0.5 or math.abs(x - left) > 0.5 or math.abs(y - top) > 0.5 then
-		frame:SetDims(string.format("left:%d; top:%d; width:%d; height:%d",
-			math.floor(left + 0.5), math.floor(top + 0.5), w, h))
 		DEP_RestoreFrameScale(frame, "FrameScale:DeployablesInfo")
 	end
 	DEP_FIT.w, DEP_FIT.h = w, h
-	DEP_FIT.left, DEP_FIT.bottom = left, top + h
-	local sx, sy, sw, sh = DEP_FIT.Bounds(frame)
-	if sx ~= nil and sy ~= nil and sw ~= nil and sh ~= nil then
-		DEP_FIT.seenLeft, DEP_FIT.seenBottom = sx, sy + sh
-	else
-		DEP_FIT.seenLeft, DEP_FIT.seenBottom = left, top + h
-	end
 end
 
 -- Tell the HUD Editor box the new size (it keeps its own copy of width/height).
@@ -564,7 +554,8 @@ function IB_Deployables_Draw()
 	local rowsShown = math.max(count, DEPLOYABLES.Preview and 1 or 0)
 	if DEPLOYABLES.Preview then rowsShown = 5 end
 	DEP_FIT.Apply(frame, rowsShown)
-	back:SetDims("left:0; width:" .. DEPLOYABLES.Width .. "; top:0; height:" .. (rowsShown * DEP_ROW_HEIGHT + 4))
+	local backTop, backH = DEP_BackDims(rowsShown)
+	back:SetDims("left:0; width:" .. DEPLOYABLES.Width .. "; top:" .. backTop .. "; height:" .. backH)
 	back:Show(rowsShown > 0)
 	frame:Show(count > 0 or DEPLOYABLES.Preview)
 end
@@ -754,7 +745,7 @@ function IB_Deployables_OnAbilityUsed(args)
 	end
 	local multi = (expected ~= nil and expected.multi) or DEP_Contains(name, "multi turret") or DEP_Contains(name, "multi deploy turret")
 	if expected == nil and (name == nil or name == "") then return end
-	if expected == nil and not (DEP_Contains(name, "turret") or DEP_Contains(name, "station") or DEP_Contains(name, "deploy") or DEP_Contains(name, "shield") or DEP_Contains(name, "wall")) then
+	if expected == nil and not (DEP_Contains(name, "turret") or DEP_Contains(name, "station") or DEP_Contains(name, "deploy") or DEP_Contains(name, "shield") or DEP_Contains(name, "wall") or DEP_Contains(name, "pod")) then
 		return
 	end
 	table.insert(DEPLOYABLES.Casts, {
@@ -785,40 +776,37 @@ function IB_Deployables_SetPreview(on)
 	local frame = Component.GetFrame("DeployablesInfo")
 	if frame ~= nil then
 		DEP_FIT.EditorBox(frame)
-		-- the editor library re-places the frame by its saved anchor; put the
-		-- bottom-left corner back where it was before entering / leaving HUD Edit
-		DEP_FIT.force = true
 	end
 	IB_Deployables_Draw()
 end
 
 -- ---------------------------------------------------------------- options
 
-InterfaceOptions.StartGroup({id = "DEP_Enabled", label = "Enable Deployables", checkbox = true, default = true})
-InterfaceOptions.AddCheckBox({id = "DEP_ShowList", label = "Show Deployables List", default = true, tooltip = "Shows the Deployables list on the HUD. When off, the list is hidden, but the timer and health circles above your deployables keep working."})
-InterfaceOptions.AddCheckBox({id = "DEP_ShowHealth", label = "Show Health Bar", default = true})
-InterfaceOptions.AddCheckBox({id = "DEP_ShowTimer", label = "Show Timer", default = true})
-InterfaceOptions.AddCheckBox({id = "DEP_ShowTimerBar", label = "Show Timer Bar", default = true})
+InterfaceOptions.StartGroup({subtab = {"General"}, id = "DEP_Enabled", label = "Enable Deployables", checkbox = true, default = true})
+InterfaceOptions.AddCheckBox({subtab = {"General"}, id = "DEP_ShowList", label = "Show Deployables List", default = true, tooltip = "Shows the Deployables list on the HUD. When off, the list is hidden, but the timer and health circles above your deployables keep working."})
+InterfaceOptions.AddCheckBox({subtab = {"General"}, id = "DEP_ShowHealth", label = "Show Health Bar", default = true})
+InterfaceOptions.AddCheckBox({subtab = {"General"}, id = "DEP_ShowTimer", label = "Show Timer", default = true})
+InterfaceOptions.AddCheckBox({subtab = {"General"}, id = "DEP_ShowTimerBar", label = "Show Timer Bar", default = true})
 if InterfaceOptions.AddColorPicker then
-	InterfaceOptions.AddColorPicker({id = "DEP_TimeBarColor", label = "Time Bar Color", default = {tint = "B8B8B8", alpha = 1},
+	InterfaceOptions.AddColorPicker({subtab = {"General"}, id = "DEP_TimeBarColor", label = "Time Bar Color", default = {tint = "B8B8B8", alpha = 1},
 		tooltip = "Colour of the time bar under the health bar while more than 50% of the deployable's time is left. The Alpha slider makes it see-through."})
-	InterfaceOptions.AddColorPicker({id = "DEP_TimeBarWarnColor", label = "Time Bar Warning Color", default = {tint = "FFDD00", alpha = 1},
+	InterfaceOptions.AddColorPicker({subtab = {"General"}, id = "DEP_TimeBarWarnColor", label = "Time Bar Warning Color", default = {tint = "FFDD00", alpha = 1},
 		tooltip = "Colour of the time bar when 20% to 50% of the deployable's time is left."})
-	InterfaceOptions.AddColorPicker({id = "DEP_TimeBarLowColor", label = "Time Bar Low Color", default = {tint = "FF3333", alpha = 1},
+	InterfaceOptions.AddColorPicker({subtab = {"General"}, id = "DEP_TimeBarLowColor", label = "Time Bar Low Color", default = {tint = "FF3333", alpha = 1},
 		tooltip = "Colour of the time bar when less than 20% of the deployable's time is left."})
 end
-InterfaceOptions.AddCheckBox({id = "DEP_Circles", label = "Show Nameplate Timer Circles", default = true, tooltip = "Show a small circle with the time left above your deployables' nameplates in the world."})
-InterfaceOptions.AddChoiceMenu({id = "DEP_CircleStyle", label = "Timer Circle Style", default = "both", tooltip = "Both: the outer ring drains during the first half of the time, then the inner ring drains during the second half. Draining Ring: only the ring that empties as time runs out. Solid Ring: only the full ring, which changes colour."})
 InterfaceOptions.AddChoiceEntry({menuId = "DEP_CircleStyle", val = "both", label = "Both"})
 InterfaceOptions.AddChoiceEntry({menuId = "DEP_CircleStyle", val = "drain", label = "Draining Ring"})
 InterfaceOptions.AddChoiceEntry({menuId = "DEP_CircleStyle", val = "solid", label = "Solid Ring"})
-InterfaceOptions.AddCheckBox({id = "DEP_HideNames", label = "Hide Deployable Names", default = true, tooltip = "Hide the normal nameplate (name and health bar) of deployables that show a 3D timer circle or Restock + in the world, so the name does not overlap it."})
-InterfaceOptions.AddChoiceMenu({id = "DEP_GrowDirection", label = "Grow Direction", default = "down"})
+InterfaceOptions.AddChoiceMenu({subtab = {"General"}, id = "DEP_GrowDirection", label = "Grow Direction", default = "up", tooltip = "Up: the list grows upward from the bottom of the box. Down: the list grows downward from the top of the box."})
 InterfaceOptions.AddChoiceEntry({menuId = "DEP_GrowDirection", val = "down", label = "Down"})
 InterfaceOptions.AddChoiceEntry({menuId = "DEP_GrowDirection", val = "up", label = "Up"})
-InterfaceOptions.AddSlider({id = "DEP_Width", label = "Width", default = 260, min = 180, max = 360, inc = 10})
-InterfaceOptions.AddSlider({id = "DEP_MaxRows", label = "Max Rows", default = 8, min = 3, max = 12, inc = 1})
-InterfaceOptions.AddCheckBox({id = "DEP_ResetPos", label = "Reset position and scale", default = false, tooltip = "Tick this box to put this frame back where it started, at 100% size. Click it again to untick it; every click resets."})
+InterfaceOptions.AddSlider({subtab = {"General"}, id = "DEP_Width", label = "Width", default = 260, min = 180, max = 360, inc = 10})
+InterfaceOptions.AddSlider({subtab = {"General"}, id = "DEP_MaxRows", label = "Max Rows", default = 8, min = 3, max = 12, inc = 1})
+InterfaceOptions.AddCheckBox({subtab = {"General"}, id = "DEP_ResetPos", label = "Reset position and scale", default = false, tooltip = "Tick this box to put this frame back where it started, at 100% size. Click it again to untick it; every click resets."})
+InterfaceOptions.AddCheckBox({subtab = {"3D Timers"}, id = "DEP_Circles", label = "Show Nameplate Timer Circles", default = true, tooltip = "Show a small circle with the time left above your deployables' nameplates in the world."})
+InterfaceOptions.AddChoiceMenu({subtab = {"3D Timers"}, id = "DEP_CircleStyle", label = "Timer Circle Style", default = "both", tooltip = "Both: the outer ring drains during the first half of the time, then the inner ring drains during the second half. Draining Ring: only the ring that empties as time runs out. Solid Ring: only the full ring, which changes colour."})
+InterfaceOptions.AddCheckBox({subtab = {"3D Timers"}, id = "DEP_HideNames", label = "Hide Deployable Names", default = true, tooltip = "Hide the normal nameplate (name and health bar) of deployables that show a 3D timer circle or Restock + in the world, so the name does not overlap it."})
 InterfaceOptions.StopGroup({})
 
 local function DEP_Bool(v, default)
@@ -866,7 +854,8 @@ function IB_Deployables_HandleOption(id, val)
 		DEPLOYABLES.HideNames = DEP_Bool(val, true)
 		Component.GenerateEvent("IB_DEP_PLATE_OPT", { hideNames = tostring(DEPLOYABLES.HideNames) })
 	elseif id == "DEP_GrowDirection" then
-		DEPLOYABLES.GrowUp = (val == "up")
+		DEPLOYABLES.GrowUp = (val ~= "down")
+		IB_Deployables_Draw()
 	elseif id == "DEP_Width" then
 		DEPLOYABLES.Width = math.max(180, math.min(360, tonumber(val) or 260))
 	elseif id == "DEP_MaxRows" then
