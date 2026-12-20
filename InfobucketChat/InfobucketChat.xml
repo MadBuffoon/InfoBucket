@@ -155,12 +155,13 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 					</FocusBox>
 				</Group>
 				<!-- "jump to bottom" button, only shown while scrolled up -->
-				<Group id="IBChatJump" dimensions="right:100%-6; width:110; bottom:100%-28; height:18" style="visible:false">
+				<Group id="IBChatJump" dimensions="right:100%-6; width:130; bottom:100%-28; height:18" style="visible:false">
 					<StillArt dimensions="dock:fill" style="texture:colors; region:white; tint:#2D5F86; alpha:0.9; eatsmice:false"/>
 					<Text id="IBChatJumpText" dimensions="dock:fill" style="font:Demi_10; halign:center; valign:center; color:#FFFFFF; drop-shadow:true; eatsmice:false">v Latest</Text>
 					<FocusBox dimensions="dock:fill">
 						<Events>
-							<OnMouseUp bind="IBChat_OnJumpClick"/>
+							<OnMouseDown bind="IBChat_OnJumpClick"/>
+								<OnMouseUp bind="IBChat_OnJumpClick"/>
 						</Events>
 					</FocusBox>
 				</Group>
@@ -240,12 +241,13 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 						</Events>
 					</FocusBox>
 				</Group>
-				<Group id="IBChatFloatJump1" dimensions="right:100%-6; width:110; bottom:100%-6; height:18" style="visible:false">
+				<Group id="IBChatFloatJump1" dimensions="right:100%-6; width:130; bottom:100%-6; height:18" style="visible:false">
 					<StillArt dimensions="dock:fill" style="texture:colors; region:white; tint:#2D5F86; alpha:0.9; eatsmice:false"/>
 					<Text id="IBChatFloatJumpText1" dimensions="dock:fill" style="font:Demi_10; halign:center; valign:center; color:#FFFFFF; drop-shadow:true; eatsmice:false">v Latest</Text>
 					<FocusBox tag="1" dimensions="dock:fill">
 						<Events>
-							<OnMouseUp bind="IBChat_OnFloatJumpClick"/>
+							<OnMouseDown bind="IBChat_OnFloatJumpClick"/>
+								<OnMouseUp bind="IBChat_OnFloatJumpClick"/>
 						</Events>
 					</FocusBox>
 				</Group>
@@ -292,12 +294,13 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 						</Events>
 					</FocusBox>
 				</Group>
-				<Group id="IBChatFloatJump2" dimensions="right:100%-6; width:110; bottom:100%-6; height:18" style="visible:false">
+				<Group id="IBChatFloatJump2" dimensions="right:100%-6; width:130; bottom:100%-6; height:18" style="visible:false">
 					<StillArt dimensions="dock:fill" style="texture:colors; region:white; tint:#2D5F86; alpha:0.9; eatsmice:false"/>
 					<Text id="IBChatFloatJumpText2" dimensions="dock:fill" style="font:Demi_10; halign:center; valign:center; color:#FFFFFF; drop-shadow:true; eatsmice:false">v Latest</Text>
 					<FocusBox tag="2" dimensions="dock:fill">
 						<Events>
-							<OnMouseUp bind="IBChat_OnFloatJumpClick"/>
+							<OnMouseDown bind="IBChat_OnFloatJumpClick"/>
+								<OnMouseUp bind="IBChat_OnFloatJumpClick"/>
 						</Events>
 					</FocusBox>
 				</Group>
@@ -344,12 +347,13 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 						</Events>
 					</FocusBox>
 				</Group>
-				<Group id="IBChatFloatJump3" dimensions="right:100%-6; width:110; bottom:100%-6; height:18" style="visible:false">
+				<Group id="IBChatFloatJump3" dimensions="right:100%-6; width:130; bottom:100%-6; height:18" style="visible:false">
 					<StillArt dimensions="dock:fill" style="texture:colors; region:white; tint:#2D5F86; alpha:0.9; eatsmice:false"/>
 					<Text id="IBChatFloatJumpText3" dimensions="dock:fill" style="font:Demi_10; halign:center; valign:center; color:#FFFFFF; drop-shadow:true; eatsmice:false">v Latest</Text>
 					<FocusBox tag="3" dimensions="dock:fill">
 						<Events>
-							<OnMouseUp bind="IBChat_OnFloatJumpClick"/>
+							<OnMouseDown bind="IBChat_OnFloatJumpClick"/>
+								<OnMouseUp bind="IBChat_OnFloatJumpClick"/>
 						</Events>
 					</FocusBox>
 				</Group>
@@ -396,12 +400,13 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 						</Events>
 					</FocusBox>
 				</Group>
-				<Group id="IBChatFloatJump4" dimensions="right:100%-6; width:110; bottom:100%-6; height:18" style="visible:false">
+				<Group id="IBChatFloatJump4" dimensions="right:100%-6; width:130; bottom:100%-6; height:18" style="visible:false">
 					<StillArt dimensions="dock:fill" style="texture:colors; region:white; tint:#2D5F86; alpha:0.9; eatsmice:false"/>
 					<Text id="IBChatFloatJumpText4" dimensions="dock:fill" style="font:Demi_10; halign:center; valign:center; color:#FFFFFF; drop-shadow:true; eatsmice:false">v Latest</Text>
 					<FocusBox tag="4" dimensions="dock:fill">
 						<Events>
-							<OnMouseUp bind="IBChat_OnFloatJumpClick"/>
+							<OnMouseDown bind="IBChat_OnFloatJumpClick"/>
+								<OnMouseUp bind="IBChat_OnFloatJumpClick"/>
 						</Events>
 					</FocusBox>
 				</Group>

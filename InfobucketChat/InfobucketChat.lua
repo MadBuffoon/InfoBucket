@@ -383,11 +383,23 @@ function IBChat_OnLineMouseLeave(args)
 	if IBCHAT_FadeHover ~= nil then IBCHAT_FadeHover(IBCHAT_ViewOfLine(args), false) end
 end
 
+-- "v Latest": go back to the newest lines. While typing, the layout is
+-- normally held back, so allow this layout like a mouse-wheel scroll.
+function IBCHAT_JumpToBottom(view)
+	if view == nil then return end
+	IBCHAT_DBG("v Latest clicked, scroll was " .. tostring(view.scroll))
+	view.scroll = 0
+	if IBCHAT_FadeWake ~= nil then IBCHAT_FadeWake(view) end
+	local was = IBCHAT_ScrollLayout
+	IBCHAT_ScrollLayout = true
+	IBCHAT_ViewLayout(view)
+	IBCHAT_ScrollLayout = was
+	if view.JUMP ~= nil then view.JUMP:Show(false) end
+	if IBCHAT_RefocusAfterScroll ~= nil then IBCHAT_RefocusAfterScroll() end
+end
+
 function IBChat_OnJumpClick()
-	if IBCHAT_MainView == nil then return end
-	if IBCHAT_FadeWake ~= nil then IBCHAT_FadeWake(IBCHAT_MainView) end
-	IBCHAT_MainView.scroll = 0
-	IBCHAT_ViewLayout(IBCHAT_MainView)
+	IBCHAT_JumpToBottom(IBCHAT_MainView)
 end
 
 -- Mouse wheel over the chat: wheel up shows older lines, wheel down newer.
@@ -1628,6 +1640,7 @@ IBCHAT_ViewLayout = function (view)
 	if listH == nil or listH <= 0 then listH = 160 end
 	local y = listH - 4
 	local skipPx = 0
+	local below = 0
 	for i = 1, #view.lines do
 		local L = view.lines[i]
 		local h = IBCHAT_Measure(L)
@@ -1649,11 +1662,21 @@ IBCHAT_ViewLayout = function (view)
 		end
 		L.GROUP:SetDims("left:0; right:100%; " .. anchor .. "; height:" .. h)
 		L.GROUP:Show(bottom > 0 and top < listH)
+		-- below = messages hidden under the bottom edge (fully, or cut off there)
+		if fromBottom < 0 then below = below + 1 end
 		-- y must not carry skipPx, or the scroll offset is added again for every
 		-- line and the lines spread apart and slide off the bottom.
 		y = top - skipPx
 	end
 	if view.JUMP ~= nil then view.JUMP:Show(view.scroll > 0) end
+	if view.JUMPTEXT ~= nil then
+		if below > 0 then
+			view.JUMPTEXT:SetText("v Latest (" .. below .. ")")
+		else
+			view.JUMPTEXT:SetText("v Latest")
+		end
+		view.JUMPTEXT:SetTextColor("#FFFFFF")
+	end
 end
 
 local function IBCHAT_ViewAddRecord(view, rec, isNew)
@@ -2192,8 +2215,7 @@ function IBChat_OnFloatJumpClick(args)
 	local f = tonumber(args.widget:GetTag())
 	local view = f and IBCHAT_Floats[f]
 	if view == nil then return end
-	view.scroll = 0
-	IBCHAT_ViewLayout(view)
+	IBCHAT_JumpToBottom(view)
 end
 
 -- Menu labels: set them from Lua in white, so they always show.
@@ -2280,13 +2302,14 @@ IBCHAT_TabsInit = function ()
 	IBCHAT_CATCHER:Show(false)
 	IBCHAT_RENAME:Show(false)
 	IBCHAT_LoadTabs()
-	IBCHAT_MainView = { LIST = IBCHAT_LIST, JUMP = IBCHAT_JUMP, lines = {}, scroll = 0, tab = IBCHAT_ActiveTab }
+	IBCHAT_MainView = { LIST = IBCHAT_LIST, JUMP = IBCHAT_JUMP, JUMPTEXT = Component.GetWidget("IBChatJumpText"), lines = {}, scroll = 0, tab = IBCHAT_ActiveTab }
 	for i = 1, IBCHAT_MAX_FLOATS do
 		local frame = Component.GetFrame("IBChatFloat" .. i)
 		IBCHAT_Floats[i] = {
 			FRAME = frame,
 			LIST = Component.GetWidget("IBChatFloatList" .. i),
 			JUMP = Component.GetWidget("IBChatFloatJump" .. i),
+			JUMPTEXT = Component.GetWidget("IBChatFloatJumpText" .. i),
 			TITLE = Component.GetWidget("IBChatFloatTitleText" .. i),
 			lines = {}, scroll = 0, tab = nil,
 		}
