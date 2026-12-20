@@ -287,7 +287,7 @@ local function IBCHAT_Measure(L)
 	end
 	L.lines = math.max(n, math.ceil(h / lh - 0.05))
 	L.lh = lh
-	return h + 6   -- extra room under each message (line spacing, drop shadow)
+	return h + 2   -- small gap under each message (was 6, which left a big gap)
 end
 
 -- Lay out all message lists again (main window and undocked windows).
