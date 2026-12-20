@@ -2782,12 +2782,17 @@ IBCHAT_RouteRecord = function (rec)
 	-- or Copy Name text box is open (changing message widgets can drop the
 	-- text box focus). Cursor mode alone (Alt cursor, or cursor left on after
 	-- a popup closed) must NOT hold them: that stopped the chat updating live.
-	if IBCHAT_Typing or IBCHAT_TextBoxOpen() then
+	-- While the Rename Tab or Copy Name text box is open, still hold them.
+	-- While the player is typing in the chat input, show them right away
+	-- (like scrolling and tab switching already do while typing).
+	if IBCHAT_TextBoxOpen() then
 		IBCHAT_MessagesWaiting = true
 		table.insert(IBCHAT_WaitingRecords, rec)
 		return
 	end
 	local shown = {}
+	local was = IBCHAT_ScrollLayout
+	if IBCHAT_Typing then IBCHAT_ScrollLayout = true end   -- allow the layout while typing
 	for _, v in ipairs(IBCHAT_AllViews()) do
 		local tab = IBCHAT_Tabs[v.tab or 0]
 		if IBCHAT_TabShows(tab, rec.channel) then
@@ -2797,7 +2802,11 @@ IBCHAT_RouteRecord = function (rec)
 		end
 		shown[v.tab or 0] = true
 	end
+	IBCHAT_ScrollLayout = was
 	IBCHAT_MarkUnread(rec, shown)
+	-- showing the new lines can take the keyboard away: give it back,
+	-- keeping the typed text (same as after scrolling while typing)
+	if IBCHAT_Typing and IBCHAT_RefocusAfterScroll ~= nil then IBCHAT_RefocusAfterScroll() end
 end
 
 -- Mark inactive docked tabs that receive this message as unread.
@@ -3552,6 +3561,7 @@ end
 -- Tell InfoBucket that InfoBucket Chat is installed, so it adds "Show chat"
 -- and the Chat tab to its options.
 function IBCHAT_RegisterWithInfoBucket(args)
+	log("[IBChatDBG] chat sends IB_REGISTER_COMPONENT t=" .. tostring(System ~= nil and System.GetClientTime ~= nil and System.GetClientTime() or "?"))
 	Component.GenerateEvent("IB_REGISTER_COMPONENT", { id = "chat" })
 end
 

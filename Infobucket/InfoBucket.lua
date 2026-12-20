@@ -437,7 +437,10 @@ InterfaceOptions.SetCallbackFunc(function(id, val)--These three lines are part o
 		if IB_ChatOptChanged ~= nil then IB_ChatOptChanged(id, val) end
 		end)
 	Component.GenerateEvent("IB_DISCOVER_COMPONENTS", {})
-	IB_FinishAddonOptions()	-- close Show / Hide Sections, add installed addons' tick boxes and tabs
+	-- Do NOT finish now: Infobucket loads before InfobucketChat, and events can
+	-- arrive a moment later. Finish 0.03 s later, still before the options list
+	-- is sent 0.05 s after SetCallbackFunc (above).
+	callback(IB_FinishAddonOptions, nil, 0.03)
 	SquadsInit()
 	ActionBarOnComponentLoad()   -- Skill slots
 	ReloadUiInit()
@@ -2266,7 +2269,7 @@ function UI.Thumper.UpdateMarker(d)
 		-- over from before /reloadui can never cause a duplicate id
 		local stamp = ""
 		if System ~= nil and System.GetClientTime ~= nil then
-			stamp = "_" .. tostring(System.GetClientTime())
+			stamp = "_" .. tostring(System ~= nil and System.GetClientTime ~= nil and System.GetClientTime() or "?")
 		end
 		mk = MapMarker.Create("InfoBucket_thumper_" .. key .. "_" .. UI.Thumper.MarkerSerial .. stamp)
 		mk:GetIcon():SetTexture("icons", "thumper")
@@ -8293,15 +8296,17 @@ IB_OptionsBuilt = false
 function IB_OnRegisterComponent(args)
 	if type(args) ~= "table" or type(args.id) ~= "string" then return end
 	IB_RegisteredComponents[args.id] = true
+	log("[IBOptionsDBG] InfoBucket got IB_REGISTER_COMPONENT id=" .. args.id .. " t=" .. tostring(System ~= nil and System.GetClientTime ~= nil and System.GetClientTime() or "?") .. " optionsBuilt=" .. tostring(IB_OptionsBuilt))
 end
 
--- Called once, during ON_COMPONENT_LOAD (after every addon file has loaded, so no
--- timer is needed). Addons that loaded before InfoBucket answer
+-- Called once, 0.03 s after ON_COMPONENT_LOAD (before the options are sent at
+-- 0.05 s). Addons that loaded before InfoBucket answer
 -- IB_DISCOVER_COMPONENTS; addons that load after InfoBucket announce themselves
 -- while their own file loads (see InfobucketChat).
 function IB_FinishAddonOptions()
 	if IB_OptionsBuilt then return end
 	IB_OptionsBuilt = true
+	log("[IBOptionsDBG] InfoBucket IB_FinishAddonOptions t=" .. tostring(System ~= nil and System.GetClientTime ~= nil and System.GetClientTime() or "?") .. " chat=" .. tostring(IB_RegisteredComponents.chat == true))
 	if IB_RegisteredComponents.chat then
 		InterfaceOptions.AddCheckBox({id="GeneralToggleChat", label="Show chat", default=true, subtab = {"General"},
 			tooltip = "Turns the InfoBucket Chat window on or off. Same as Show InfoBucket Chat in the Chat tab."})
