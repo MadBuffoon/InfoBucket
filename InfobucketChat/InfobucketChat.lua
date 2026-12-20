@@ -2925,10 +2925,11 @@ function IBChat_OnPreReloadUI(args)
 	if IBCHAT_SaveHistory ~= nil then IBCHAT_SaveHistory() end
 end
 
+-- Title "InfoBucket": the options header label, so the Chat settings show under the InfoBucket name.
 InterfaceOptions.SetCallbackFunc(function(id, val)
 	if id == "__LOADED" or id == "__DISPLAY" or id == "IBChatOptHeader" then return end
 	IBChat_OnChatSetting(id, val)
-end)
+end, "InfoBucket")
 
 -- ##########################################################################
 -- Whole-window fade: after "Fade Delay" seconds without activity, the whole

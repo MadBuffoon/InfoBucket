@@ -46,8 +46,8 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 				<StillArt id="IBChatBack" dimensions="dock:fill" style="texture:colors; region:black; tint:#05080C; alpha:0.97; eatsmice:false"/>
 				<!-- Stage 2: tab bar with 6 tab slots and the "+" button (placed by Lua) -->
 				<Group id="IBChatTabs" dimensions="left:0; right:100%; top:0; height:18">
-					<!-- blue header, same height as the tabs -->
-					<StillArt dimensions="dock:fill" style="texture:colors; region:white; tint:#2D5F86; alpha:0.9; eatsmice:false"/>
+					<!-- dark header, same height as the tabs -->
+					<StillArt dimensions="dock:fill" style="texture:colors; region:black; tint:#101820; alpha:0.9; eatsmice:false"/>
 					<!-- drag strip: click and drag the empty part of the tab bar to move the window -->
 					<FocusBox id="IBChatHeaderDrag" tag="main" dimensions="dock:fill">
 						<Events>
@@ -221,7 +221,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 			<Children>
 				<StillArt id="IBChatFloatBack1" dimensions="dock:fill" style="texture:colors; region:black; tint:#05080C; alpha:0.97; eatsmice:false"/>
 				<Group id="IBChatFloatTitle1" dimensions="left:0; right:100%; top:0; height:18">
-					<StillArt dimensions="dock:fill" style="texture:colors; region:white; tint:#2D5F86; alpha:0.9; eatsmice:false"/>
+					<StillArt dimensions="dock:fill" style="texture:colors; region:black; tint:#101820; alpha:0.9; eatsmice:false"/>
 					<Text id="IBChatFloatTitleText1" dimensions="left:6; right:100%-6; top:0; height:100%" style="font:Demi_10; halign:left; valign:center; color:#FFFFFF; drop-shadow:true; eatsmice:false"/>
 					<FocusBox tag="1" dimensions="dock:fill">
 						<Events>
@@ -273,7 +273,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 			<Children>
 				<StillArt id="IBChatFloatBack2" dimensions="dock:fill" style="texture:colors; region:black; tint:#05080C; alpha:0.97; eatsmice:false"/>
 				<Group id="IBChatFloatTitle2" dimensions="left:0; right:100%; top:0; height:18">
-					<StillArt dimensions="dock:fill" style="texture:colors; region:white; tint:#2D5F86; alpha:0.9; eatsmice:false"/>
+					<StillArt dimensions="dock:fill" style="texture:colors; region:black; tint:#101820; alpha:0.9; eatsmice:false"/>
 					<Text id="IBChatFloatTitleText2" dimensions="left:6; right:100%-6; top:0; height:100%" style="font:Demi_10; halign:left; valign:center; color:#FFFFFF; drop-shadow:true; eatsmice:false"/>
 					<FocusBox tag="2" dimensions="dock:fill">
 						<Events>
@@ -325,7 +325,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 			<Children>
 				<StillArt id="IBChatFloatBack3" dimensions="dock:fill" style="texture:colors; region:black; tint:#05080C; alpha:0.97; eatsmice:false"/>
 				<Group id="IBChatFloatTitle3" dimensions="left:0; right:100%; top:0; height:18">
-					<StillArt dimensions="dock:fill" style="texture:colors; region:white; tint:#2D5F86; alpha:0.9; eatsmice:false"/>
+					<StillArt dimensions="dock:fill" style="texture:colors; region:black; tint:#101820; alpha:0.9; eatsmice:false"/>
 					<Text id="IBChatFloatTitleText3" dimensions="left:6; right:100%-6; top:0; height:100%" style="font:Demi_10; halign:left; valign:center; color:#FFFFFF; drop-shadow:true; eatsmice:false"/>
 					<FocusBox tag="3" dimensions="dock:fill">
 						<Events>
@@ -377,7 +377,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 			<Children>
 				<StillArt id="IBChatFloatBack4" dimensions="dock:fill" style="texture:colors; region:black; tint:#05080C; alpha:0.97; eatsmice:false"/>
 				<Group id="IBChatFloatTitle4" dimensions="left:0; right:100%; top:0; height:18">
-					<StillArt dimensions="dock:fill" style="texture:colors; region:white; tint:#2D5F86; alpha:0.9; eatsmice:false"/>
+					<StillArt dimensions="dock:fill" style="texture:colors; region:black; tint:#101820; alpha:0.9; eatsmice:false"/>
 					<Text id="IBChatFloatTitleText4" dimensions="left:6; right:100%-6; top:0; height:100%" style="font:Demi_10; halign:left; valign:center; color:#FFFFFF; drop-shadow:true; eatsmice:false"/>
 					<FocusBox tag="4" dimensions="dock:fill">
 						<Events>
