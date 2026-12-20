@@ -1361,7 +1361,7 @@ function IBChat_OnComponentLoad()
 	IBCHAT_DragInit()
 	IBCHAT_Log("component loaded")
 	IBCHAT_DBG("loaded Component.GetInfo()=" .. tostring(Component.GetInfo()) .. " holder=" .. tostring(IBCHAT_GetHolderPath()) .. " showStock=" .. tostring(IBCHAT_ShowStock) .. " parked=" .. tostring(IBCHAT_StockParked) .. " debug=on (/ibchat debug toggles)")
-	IBCHAT_System("InfoBucket Chat (Stage 2) loaded.")
+	IBCHAT_System("InfoBucket Chat Loaded")
 end
 
 function IBChat_OnPlayerReady()
