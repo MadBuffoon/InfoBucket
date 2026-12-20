@@ -91,7 +91,9 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 		<Event name="ON_VEHICLE_INFO_CHANGED"				bind="OnEntityInfoChanged"/>
 		<Event name="ON_CARRYABLE_OBJECT_INFO_CHANGED"		bind="OnEntityInfoChanged"/>
 		<Event name="ON_DUEL_UPDATED"			bind="OnDuelUpdated"/>
-	</Events>
+		<Event name="IBCHAT_REQUEST_OPTIONS" bind="IB_ChatOptRequest"/>
+	<Event name="IB_REGISTER_COMPONENT" bind="IB_OnRegisterComponent"/>
+</Events>
 	<Textures>
 		<Texture name="Plate" src="./textures/EntityPlates.dds" premultiplied="true">
 			<Region name="bar" top="130" bottom="142" left="0" right="128"/>
