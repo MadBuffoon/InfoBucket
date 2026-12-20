@@ -367,7 +367,22 @@ IBCHAT_LineViews = setmetatable({}, { __mode = "k" })
 
 function IBCHAT_ViewOfLine(args)
 	if type(args) ~= "table" or args.widget == nil then return IBCHAT_MainView end
-	return IBCHAT_LineViews[args.widget] or IBCHAT_MainView
+	local v = IBCHAT_LineViews[args.widget]
+	if v ~= nil then return v end
+	-- Not found by the hit box itself: walk up to the message list it sits in,
+	-- so the wheel over an undocked window scrolls that window, not the main one.
+	local w = args.widget
+	for _ = 1, 4 do
+		if w == nil or w.GetParent == nil then break end
+		w = w:GetParent()
+		if w == nil then break end
+		v = IBCHAT_LineViews[w]
+		if v ~= nil then return v end
+		for _, fv in ipairs(IBCHAT_AllViews()) do
+			if fv ~= nil and fv.LIST == w then return fv end
+		end
+	end
+	return IBCHAT_MainView
 end
 
 function IBChat_OnLineScroll(args)
@@ -1739,6 +1754,7 @@ local function IBCHAT_ViewAddRecord(view, rec, isNew)
 	local L = {}
 	L.GROUP = Component.CreateWidget(IBCHAT_LINE_XML, view.LIST)
 	L.GROUP:Show(false)   -- hidden until the layout places it
+	IBCHAT_LineViews[L.GROUP] = view
 	L.TEXT = L.GROUP:GetChild("text")
 	L.author = rec.author
 	local hit = L.GROUP:GetChild("hit")
@@ -1777,7 +1793,32 @@ IBCHAT_ViewRebuild = function (view)
 		end
 	end
 	view.scroll = 0
+	-- Switching tabs rebuilds the lines hidden. While typing the layout was
+	-- held back, so the new tab stayed empty until a scroll or typing ended.
+	local was = IBCHAT_ScrollLayout
+	IBCHAT_ScrollLayout = true
 	IBCHAT_ViewLayout(view)
+	IBCHAT_ScrollLayout = was
+	IBCHAT_ScheduleSettleLayout()
+end
+
+-- Lay the lists out again a moment later (text sizes can settle late).
+IBCHAT_SettleTimer = nil
+function IBCHAT_SettleLayout()
+	local was = IBCHAT_ScrollLayout
+	IBCHAT_ScrollLayout = true
+	for _, v in ipairs(IBCHAT_AllViews()) do IBCHAT_ViewLayout(v) end
+	IBCHAT_ScrollLayout = was
+end
+
+function IBCHAT_ScheduleSettleLayout()
+	if Callback2 == nil or Callback2.Create == nil then return end
+	if IBCHAT_SettleTimer == nil then
+		IBCHAT_SettleTimer = Callback2.Create()
+		IBCHAT_SettleTimer:Bind(function() IBCHAT_SettleLayout() end)
+	end
+	if IBCHAT_SettleTimer.Pending ~= nil and IBCHAT_SettleTimer:Pending() then return end
+	IBCHAT_SettleTimer:Schedule(0.05)
 end
 
 IBCHAT_ViewScrollBy = function (view, amount)
