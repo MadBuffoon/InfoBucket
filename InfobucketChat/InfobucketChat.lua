@@ -264,7 +264,7 @@ end
 local IBCHAT_LINE_XML = "<Group dimensions='left:0; right:100%; top:100%; height:16' style='clip-children:true'>" ..
 	"<Text name='text' dimensions='left:4; right:100%-4; top:0; height:400' " ..
 	"style='font:" .. IBCHAT_FONT .. "; halign:left; valign:top; wrap:true; clip:false; drop-shadow:true'/>" ..
-	"<FocusBox name='hit' dimensions='dock:fill'><Events><OnRightMouse bind='IBChat_OnLineRightClick'/><OnScroll bind='IBChat_OnLineScroll'/><OnMouseEnter bind='IBChat_OnLineMouseEnter'/><OnMouseLeave bind='IBChat_OnLineMouseLeave'/></Events></FocusBox>" ..
+	"<FocusBox name='hit' dimensions='dock:fill'><Events><OnMouseUp bind='IBChat_OnLineClick'/><OnRightMouse bind='IBChat_OnLineRightClick'/><OnScroll bind='IBChat_OnLineScroll'/><OnMouseEnter bind='IBChat_OnLineMouseEnter'/><OnMouseLeave bind='IBChat_OnLineMouseLeave'/></Events></FocusBox>" ..
 	"</Group>"
 
 -- Height of one text line, measured from the widget itself (falls back to 16).
@@ -416,9 +416,30 @@ function IBCHAT_ScrollDbg(where, args, view)
 	IBCHAT_DBG("scroll " .. where .. " amount=" .. amt .. " tag=" .. tag .. " -> " .. which)
 end
 
+-- Click-to-focus scrolling: clicking an undocked window makes the mouse
+-- wheel scroll that window; clicking the main window, or starting / ending
+-- typing, puts the wheel back on the main window.
+IBCHAT_ActiveScroll = nil   -- undocked view chosen by a click, or nil = main
+
+function IBCHAT_SetScrollWindow(view, why)
+	if view == IBCHAT_MainView then view = nil end
+	if IBCHAT_ActiveScroll == view then return end
+	IBCHAT_ActiveScroll = view
+	local which = "main"
+	for i = 1, 4 do if IBCHAT_Floats[i] ~= nil and IBCHAT_Floats[i] == view then which = "undocked " .. i end end
+	IBCHAT_DBG("scroll window = " .. which .. " (" .. tostring(why) .. ")")
+end
+
+function IBCHAT_ScrollTarget(fallback)
+	local v = IBCHAT_ActiveScroll
+	if v ~= nil and v.tab ~= nil then return v end
+	IBCHAT_ActiveScroll = nil
+	return fallback
+end
+
 function IBChat_OnLineScroll(args)
 	if not IBCHAT_Enabled then return end
-	local view = IBCHAT_FloatUnderCursor() or IBCHAT_ViewOfLine(args)
+	local view = IBCHAT_ScrollTarget(IBCHAT_FloatUnderCursor() or IBCHAT_ViewOfLine(args))
 	IBCHAT_ScrollDbg("line", args, view)
 	IBCHAT_ScrollView(view, IBCHAT_WheelAmount(args))
 end
@@ -481,9 +502,37 @@ function IBCHAT_RefocusAfterScroll()
 	IBCHAT_TakeFocus()
 end
 
+function IBChat_OnMainListClick(args)
+	IBCHAT_SetScrollWindow(nil, "click on main window")
+end
+
+function IBChat_OnFloatClick(args)
+	local f = nil
+	if type(args) == "table" and args.widget ~= nil and args.widget.GetTag ~= nil then f = tonumber(args.widget:GetTag()) end
+	if f ~= nil and IBCHAT_Floats[f] ~= nil then IBCHAT_SetScrollWindow(IBCHAT_Floats[f], "click on undocked window") end
+end
+
+function IBChat_OnLineClick(args)
+	local view = nil
+	if type(args) == "table" and args.widget ~= nil then
+		view = IBCHAT_LineViews[args.widget]
+		if view == nil then
+			local w = args.widget
+			for _ = 1, 3 do
+				if w == nil or w.GetParent == nil then break end
+				w = w:GetParent()
+				if w == nil then break end
+				view = IBCHAT_LineViews[w]
+				if view ~= nil then break end
+			end
+		end
+	end
+	IBCHAT_SetScrollWindow(view or IBCHAT_FloatUnderCursor(), "click on message")
+end
+
 function IBChat_OnListScroll(args)
 	if not IBCHAT_Enabled or IBCHAT_MainView == nil then return end
-	local view = IBCHAT_FloatUnderCursor() or IBCHAT_MainView
+	local view = IBCHAT_ScrollTarget(IBCHAT_FloatUnderCursor() or IBCHAT_MainView)
 	IBCHAT_ScrollDbg("main list", args, view)
 	IBCHAT_ScrollView(view, IBCHAT_WheelAmount(args))
 end
@@ -667,6 +716,7 @@ end
 -- A stray escape event while our input is closed (for example the stock chat
 -- closing itself just after Enter) must NOT cancel a chat that is opening.
 function IBChat_CloseInput(fromEscape, reason)
+	if IBCHAT_SetScrollWindow ~= nil then IBCHAT_SetScrollWindow(nil, "typing closed") end
 	IBCHAT_Log("close input, typing=" .. tostring(IBCHAT_Typing))
 	local wasTyping = IBCHAT_Typing
 	IBCHAT_DBG("ExitTyping called reason=" .. tostring(reason or (fromEscape and "escape-or-lostfocus" or "normal")) .. " fromEscape=" .. tostring(fromEscape) .. " wasTyping=" .. tostring(wasTyping))
@@ -716,6 +766,7 @@ end
 
 -- args = {command = true} for "/", {reply = true}, {text = "..."} or {}
 function IBChat_OnBeginChat(args)
+	if IBCHAT_SetScrollWindow ~= nil then IBCHAT_SetScrollWindow(nil, "typing started") end
 	IBCHAT_DBG("BEGIN_CHAT args=" .. IBCHAT_DbgArgs(args) .. " showStock=" .. tostring(IBCHAT_ShowStock))
 	-- Enter / "/" / reply ("r"). While the base game chat window is shown
 	-- (Stock: on) the base game chat opens its own input, so we stay closed and
@@ -1258,6 +1309,23 @@ end
 function IBChat_OnChatScroll(args)
 	if not IBCHAT_ShouldShow() or type(args) ~= "table" then return end
 	if IBCHAT_MainView == nil then return end
+	IBCHAT_DBG("scroll chat-scroll event amount=" .. tostring(args.amount) .. " op=" .. tostring(args.op))
+	local target = IBCHAT_ScrollTarget(IBCHAT_MainView)
+	if target ~= IBCHAT_MainView then
+		local was = IBCHAT_ScrollLayout
+		IBCHAT_ScrollLayout = true
+		if args.amount then
+			IBCHAT_ViewScrollBy(target, args.amount)
+		elseif args.op == "up" then
+			IBCHAT_ViewScrollBy(target, -3)
+		elseif args.op == "down" then
+			IBCHAT_ViewScrollBy(target, 3)
+		elseif args.op == "bottom" then
+			IBCHAT_JumpToBottom(target)
+		end
+		IBCHAT_ScrollLayout = was
+		return
+	end
 	if args.amount then
 		IBCHAT_ViewScrollBy(IBCHAT_MainView, args.amount)
 	elseif args.op == "up" then
@@ -2378,7 +2446,7 @@ end
 function IBChat_OnFloatScroll(args)
 	local f = nil
 	if type(args) == "table" and args.widget ~= nil and args.widget.GetTag ~= nil then f = tonumber(args.widget:GetTag()) end
-	local view = IBCHAT_FloatUnderCursor() or (f and IBCHAT_Floats[f])
+	local view = IBCHAT_ScrollTarget(IBCHAT_FloatUnderCursor() or (f and IBCHAT_Floats[f]))
 	if view == nil then return end
 	IBCHAT_ScrollDbg("undocked list", args, view)
 	IBCHAT_ScrollView(view, IBCHAT_WheelAmount(args))
@@ -2999,7 +3067,7 @@ local function IBCHAT_RebuildLineXml()
 	IBCHAT_LINE_XML = "<Group dimensions='left:0; right:100%; top:100%; height:16' style='clip-children:true'>" ..
 		"<Text name='text' dimensions='left:4; right:100%-4; top:0; height:400' " ..
 		"style='font:" .. font .. "; halign:left; valign:top; wrap:true; clip:false; drop-shadow:true'/>" ..
-		"<FocusBox name='hit' dimensions='dock:fill'><Events><OnRightMouse bind='IBChat_OnLineRightClick'/><OnScroll bind='IBChat_OnLineScroll'/><OnMouseEnter bind='IBChat_OnLineMouseEnter'/><OnMouseLeave bind='IBChat_OnLineMouseLeave'/></Events></FocusBox>" ..
+		"<FocusBox name='hit' dimensions='dock:fill'><Events><OnMouseUp bind='IBChat_OnLineClick'/><OnRightMouse bind='IBChat_OnLineRightClick'/><OnScroll bind='IBChat_OnLineScroll'/><OnMouseEnter bind='IBChat_OnLineMouseEnter'/><OnMouseLeave bind='IBChat_OnLineMouseLeave'/></Events></FocusBox>" ..
 		"</Group>"
 end
 

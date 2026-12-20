@@ -149,6 +149,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 					<FocusBox dimensions="dock:fill">
 						<Events>
 							<OnScroll bind="IBChat_OnListScroll"/>
+							<OnMouseUp bind="IBChat_OnMainListClick"/>
 							<OnMouseEnter bind="IBChat_OnFadeEnter"/>
 							<OnMouseLeave bind="IBChat_OnFadeLeave"/>
 						</Events>
@@ -228,6 +229,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 						<Events>
 							<OnRightMouse bind="IBChat_OnFloatRightClick"/>
 								<OnScroll bind="IBChat_OnFloatScroll"/>
+								<OnMouseUp bind="IBChat_OnFloatClick"/>
 							<OnMouseDown bind="IBChat_OnHeaderDown"/>
 							<OnMouseUp bind="IBChat_OnDragUp"/>
 						</Events>
@@ -237,6 +239,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 					<FocusBox tag="1" dimensions="dock:fill">
 						<Events>
 							<OnScroll bind="IBChat_OnFloatScroll"/>
+							<OnMouseUp bind="IBChat_OnFloatClick"/>
 							<OnMouseEnter bind="IBChat_OnFadeEnter"/>
 							<OnMouseLeave bind="IBChat_OnFadeLeave"/>
 						</Events>
@@ -282,6 +285,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 						<Events>
 							<OnRightMouse bind="IBChat_OnFloatRightClick"/>
 								<OnScroll bind="IBChat_OnFloatScroll"/>
+								<OnMouseUp bind="IBChat_OnFloatClick"/>
 							<OnMouseDown bind="IBChat_OnHeaderDown"/>
 							<OnMouseUp bind="IBChat_OnDragUp"/>
 						</Events>
@@ -291,6 +295,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 					<FocusBox tag="2" dimensions="dock:fill">
 						<Events>
 							<OnScroll bind="IBChat_OnFloatScroll"/>
+							<OnMouseUp bind="IBChat_OnFloatClick"/>
 							<OnMouseEnter bind="IBChat_OnFadeEnter"/>
 							<OnMouseLeave bind="IBChat_OnFadeLeave"/>
 						</Events>
@@ -336,6 +341,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 						<Events>
 							<OnRightMouse bind="IBChat_OnFloatRightClick"/>
 								<OnScroll bind="IBChat_OnFloatScroll"/>
+								<OnMouseUp bind="IBChat_OnFloatClick"/>
 							<OnMouseDown bind="IBChat_OnHeaderDown"/>
 							<OnMouseUp bind="IBChat_OnDragUp"/>
 						</Events>
@@ -345,6 +351,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 					<FocusBox tag="3" dimensions="dock:fill">
 						<Events>
 							<OnScroll bind="IBChat_OnFloatScroll"/>
+							<OnMouseUp bind="IBChat_OnFloatClick"/>
 							<OnMouseEnter bind="IBChat_OnFadeEnter"/>
 							<OnMouseLeave bind="IBChat_OnFadeLeave"/>
 						</Events>
@@ -390,6 +397,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 						<Events>
 							<OnRightMouse bind="IBChat_OnFloatRightClick"/>
 								<OnScroll bind="IBChat_OnFloatScroll"/>
+								<OnMouseUp bind="IBChat_OnFloatClick"/>
 							<OnMouseDown bind="IBChat_OnHeaderDown"/>
 							<OnMouseUp bind="IBChat_OnDragUp"/>
 						</Events>
@@ -399,6 +407,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 					<FocusBox tag="4" dimensions="dock:fill">
 						<Events>
 							<OnScroll bind="IBChat_OnFloatScroll"/>
+							<OnMouseUp bind="IBChat_OnFloatClick"/>
 							<OnMouseEnter bind="IBChat_OnFadeEnter"/>
 							<OnMouseLeave bind="IBChat_OnFadeLeave"/>
 						</Events>
