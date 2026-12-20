@@ -106,7 +106,7 @@ local IBCHAT_HudShown  = true    -- false while the HUD is hidden (loading scree
 local IBCHAT_Fostered  = false   -- true while the Lobby / Garage / etc. borrowed the stock chat
 local IBCHAT_UpdateWedges        -- defined near the bottom; earlier functions must see it
 local IBCHAT_OptTime = true       -- Chat settings (Stage 3b), set near the bottom
-local IBCHAT_OptUnread = true
+local IBCHAT_OptUnread = false
 local IBCHAT_Typing    = false   -- true while our input box is open
 local IBCHAT_Name      = nil     -- our own character name
 
@@ -3604,7 +3604,7 @@ function IBChat_OnChatSetting(id, value)
 		local on = IBCHAT_OptBool(value, true)
 		if on ~= IBCHAT_ShowStock then IBCHAT_SetShowStock(on, true) end
 	elseif id == "IBChatOptUnread" then
-		IBCHAT_OptUnread = IBCHAT_OptBool(value, true)
+		IBCHAT_OptUnread = IBCHAT_OptBool(value, false)
 		IBCHAT_ApplyUnreadOption()
 	elseif id == "IBChatOptTime" then
 		IBCHAT_OptTime = IBCHAT_OptBool(value, true)
@@ -3666,7 +3666,7 @@ InterfaceOptions.AddCheckBox({ id = "IBChatOptEnabled", label = "Show InfoBucket
 	tooltip = "Turns the InfoBucket Chat window on or off. When it is off, the stock chat works as usual." })
 InterfaceOptions.AddCheckBox({ id = "IBChatOptStock", label = "Show Base Game Chat (Compare Mode)", default = false,
 	tooltip = "Shows the base game chat window next to InfoBucket Chat. Same as /ibchat stock." })
-InterfaceOptions.AddCheckBox({ id = "IBChatOptUnread", label = "Tab Unread Highlights", default = true,
+InterfaceOptions.AddCheckBox({ id = "IBChatOptUnread", label = "Tab Unread Highlights", default = false,
 	tooltip = "Turns tabs gold when new messages arrive on them." })
 InterfaceOptions.AddCheckBox({ id = "IBChatOptTime", label = "Show Timestamps", default = true })
 InterfaceOptions.AddSlider({ id = "IBChatOptFont", label = "Font Size", default = 11, min = 10, max = 18, inc = 1 })
