@@ -143,15 +143,17 @@ function UI.Thumper.GetTier(raw)
 	if string.find(w, " stock ", 1, true) then
 		return "Stock"
 	elseif string.find(w, " iii ", 1, true) or string.find(w, " large ", 1, true)
-		or string.find(w, " t3 ", 1, true) or string.find(w, " tier 3 ", 1, true) then
+		or string.find(w, " heavy ", 1, true) or string.find(w, " t3 ", 1, true)
+		or string.find(w, " tier 3 ", 1, true) or string.find(w, " 3 ", 1, true) then
 		return "T3"
 	elseif string.find(w, " ii ", 1, true) or string.find(w, " medium ", 1, true)
-		or string.find(w, " heavy ", 1, true) or string.find(w, " t2 ", 1, true)
-		or string.find(w, " tier 2 ", 1, true) then
+		or string.find(w, " improved ", 1, true) or string.find(w, " advanced ", 1, true)
+		or string.find(w, " t2 ", 1, true) or string.find(w, " tier 2 ", 1, true)
+		or string.find(w, " 2 ", 1, true) then
 		return "T2"
 	elseif string.find(w, " i ", 1, true) or string.find(w, " small ", 1, true)
-		or string.find(w, " improved ", 1, true) or string.find(w, " t1 ", 1, true)
-		or string.find(w, " tier 1 ", 1, true) then
+		or string.find(w, " light ", 1, true) or string.find(w, " t1 ", 1, true)
+		or string.find(w, " tier 1 ", 1, true) or string.find(w, " 1 ", 1, true) then
 		return "T1"
 	end
 	return nil
@@ -160,7 +162,7 @@ end
 -- Short name for a thumper, like "Personal T2" or "Squad Stock".
 -- The game's thumper names look like "Stock Squad Thumper", "Squad Thumper II",
 -- "Personal Thumper III" or (on this server) "MEDIUM Squad Thumper".
--- Tier: Stock = the free default thumper. I / Small = T1, II / Medium = T2, III / Large = T3.
+-- Tier: Stock = the free default thumper. I / Small / Light = T1, II / Medium / Improved = T2, III / Large / Heavy = T3.
 -- Who:  "Squad" if the name says squad, or if it belongs to a squadmate.
 --       "Personal" if it is my own (personal) thumper.
 --       "Other" for another player's thumper, "Hostile" for one we can attack.
