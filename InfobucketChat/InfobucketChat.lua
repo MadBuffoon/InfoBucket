@@ -1574,7 +1574,11 @@ local function IBCHAT_SaveTabs()
 			if tab.groups[g.key] then table.insert(keys, g.key) end
 		end
 		local name = string.gsub(tab.name or "Tab", "[;\n\r=]", " ")
-		table.insert(parts, table.concat({ name, tab.docked and "1" or "0", table.concat(keys, ",") }, ";"))
+		local slot = ""
+		if not tab.docked and type(tab.undockSlot) == "number" then slot = tostring(tab.undockSlot) end
+		-- 4th field: which undocked window (1..4) this tab uses, so it keeps
+		-- that window's position and size after /reloadui
+		table.insert(parts, table.concat({ name, tab.docked and "1" or "0", table.concat(keys, ","), slot }, ";"))
 	end
 	Component.SaveSetting("IBChatTabs_v3", table.concat(parts, "\n"))
 end
@@ -1594,8 +1598,11 @@ local function IBCHAT_LoadTabs()
 			elseif active then
 				IBCHAT_ActiveTab = tonumber(active) or 1
 			else
-				local name, docked, keys = string.match(line, "^([^;]*);([01]);?(.*)$")
+				local name, docked, keys, slot = string.match(line, "^([^;]*);([01]);?([^;]*);?(%d*)$")
 				if name ~= nil and #IBCHAT_Tabs < IBCHAT_MAX_TABS then
+					local undockSlot = tonumber(slot)
+					if undockSlot ~= nil and (undockSlot < 1 or undockSlot > IBCHAT_MAX_FLOATS) then undockSlot = nil end
+					if docked == "1" then undockSlot = nil end
 					local groups = {}
 					for k in string.gmatch(keys or "", "[^,]+") do groups[k] = true end
 					if IBCHAT_SavedFormat < 3 then
@@ -1614,7 +1621,7 @@ local function IBCHAT_LoadTabs()
 							for _, k in ipairs({ "loot", "loot_others", "xp", "award" }) do groups[k] = true end
 						end
 					end
-					table.insert(IBCHAT_Tabs, { name = name ~= "" and name or "Tab", groups = groups, docked = docked == "1", unread = false })
+					table.insert(IBCHAT_Tabs, { name = name ~= "" and name or "Tab", groups = groups, docked = docked == "1", unread = false, undockSlot = undockSlot })
 				end
 			end
 		end
@@ -1948,16 +1955,48 @@ end
 
 IBCHAT_RefreshFloats = function ()
 	local used = {}
+	-- Pass 1: tabs that already have a window keep it; otherwise use the
+	-- window saved for this tab (undockSlot). Pass 2: the rest (older saves)
+	-- take the lowest free window. So docking one window never moves another.
+	local pending = {}
+	local function freeSlot(k)
+		return IBCHAT_Floats[k] ~= nil and IBCHAT_Floats[k].tab == nil and not used[k]
+	end
 	for i, tab in ipairs(IBCHAT_Tabs) do
 		if not tab.docked then
 			local f = IBCHAT_FloatForTab(i)
-			if f == nil then
-				for k = 1, IBCHAT_MAX_FLOATS do
-					if IBCHAT_Floats[k] ~= nil and IBCHAT_Floats[k].tab == nil and not used[k] then f = k break end
-				end
+			if f == nil and type(tab.undockSlot) == "number" and freeSlot(tab.undockSlot) then
+				f = tab.undockSlot
 			end
+			if f ~= nil then used[f] = true; tab.undockSlot = f else table.insert(pending, i) end
+		else
+			tab.undockSlot = nil
+		end
+	end
+	for _, i in ipairs(pending) do
+		local tab = IBCHAT_Tabs[i]
+		if not tab.docked then
+			local f = nil
+			for k = 1, IBCHAT_MAX_FLOATS do
+				if freeSlot(k) then f = k break end
+			end
+			if f ~= nil then used[f] = true; tab.undockSlot = f end
 			if f ~= nil then
-				used[f] = true
+				local view = IBCHAT_Floats[f]
+				local changed = view.tab ~= i
+				view.tab = i
+				view.TITLE:SetText(tab.name)
+				if IBCHAT_Enabled and IBCHAT_ShouldShow() then view.FRAME:Show(true) else view.FRAME:Show(false) end
+				if changed then IBCHAT_ViewRebuild(view) end
+			else
+				tab.docked = true
+			end
+		end
+	end
+	for i, tab in ipairs(IBCHAT_Tabs) do
+		if not tab.docked and type(tab.undockSlot) == "number" and used[tab.undockSlot] then
+			local f = tab.undockSlot
+			if IBCHAT_Floats[f] ~= nil then
 				local view = IBCHAT_Floats[f]
 				local changed = view.tab ~= i
 				view.tab = i
