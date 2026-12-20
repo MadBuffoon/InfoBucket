@@ -7353,7 +7353,7 @@ end
 
 -- ##########################################################################
 -- Deployables: your own deployables (turrets, stations, shields...) with
--- name, timer, a simple health bar and a thin remaining-time bar.
+-- name, timer, a health bar and a remaining-time bar of the same thickness.
 -- Same simple look as the Target, Thumper and Squad bars.
 -- Based on the idea of DeployableHelper, written fresh for InfoBucket.
 -- ##########################################################################
@@ -7363,6 +7363,9 @@ DEPLOYABLES = {
 	ShowHealth = true,
 	ShowTimer = true,
 	ShowTimerBar = true,
+	TimeBarColor = {tint = "B8B8B8", alpha = 1},     -- Time Bar Color (normal, more than 50% time left)
+	TimeBarWarnColor = {tint = "FFDD00", alpha = 1}, -- Time Bar Warning Color (20% to 50% left)
+	TimeBarLowColor = {tint = "FF3333", alpha = 1},  -- Time Bar Low Color (less than 20% left)
 	GrowUp = false,
 	Width = 260,
 	MaxRows = 8,
@@ -7652,6 +7655,43 @@ local function DEP_UpdateRow(row)
 	return true
 end
 
+-- Time bar colours from the Deployables colour pickers.
+-- Reads a colour picker value as tint "#RRGGBB" and alpha 0..1. Accepts a table {tint=..., alpha=...},
+-- saved JSON text, "RRGGBB", "#RRGGBB" or "AARRGGBB".
+function DEP_ReadColor(c, defaultTint)
+	local tint, alpha = nil, 1
+	if type(c) == "string" and string.find(c, "tint", 1, true) then
+		local t = string.match(c, '"tint"%s*:%s*"#?(%x+)"')
+		local a = string.match(c, '"alpha"%s*:%s*([%d%.]+)')
+		if a ~= nil then alpha = tonumber(a) or 1 end
+		c = t or c
+	end
+	if type(c) == "table" then
+		tint = c.tint or c.Tint or c.color
+		if c.alpha ~= nil then alpha = tonumber(c.alpha) or 1 end
+	else
+		tint = c
+	end
+	if type(tint) ~= "string" then tint = defaultTint end
+	tint = string.gsub(tint, "#", "")
+	if string.len(tint) == 8 then tint = string.sub(tint, 3) end
+	if string.len(tint) ~= 6 or string.match(tint, "^%x+$") == nil then tint = defaultTint end
+	if alpha < 0 then alpha = 0 end
+	if alpha > 1 then alpha = 1 end
+	return "#" .. string.upper(tint), alpha
+end
+
+-- Same steps as the 3D timer circle: normal while more than 50% of the time is left,
+-- warning from 20% to 50%, low below 20%.
+function DEP_TimeBarColor(ratio)
+	if ratio ~= nil and ratio < 0.2 then
+		return DEP_ReadColor(DEPLOYABLES.TimeBarLowColor, "FF3333")
+	elseif ratio ~= nil and ratio <= 0.5 then
+		return DEP_ReadColor(DEPLOYABLES.TimeBarWarnColor, "FFDD00")
+	end
+	return DEP_ReadColor(DEPLOYABLES.TimeBarColor, "B8B8B8")
+end
+
 -- ---------------------------------------------------------------- drawing
 
 -- Top of row number index (1 = first). Grow Down: from the top. Grow Up: stacked upward from the bottom.
@@ -7685,10 +7725,10 @@ local function DEP_SetRow(i, top, name, timer, health, timeRatio)
 
 	local hpTrack = Component.GetWidget("DepHpTrack" .. i)
 	local hpBar = Component.GetWidget("DepHpBar" .. i)
-	hpTrack:SetDims("left:8; width:" .. barW .. "; top:" .. (top + 28) .. "; height:6")
+	hpTrack:SetDims("left:8; width:" .. barW .. "; top:" .. (top + 28) .. "; height:4")
 	hpTrack:Show(DEPLOYABLES.ShowHealth)
 	if DEPLOYABLES.ShowHealth and health ~= nil then
-		hpBar:SetDims("left:8; width:" .. math.floor(barW * health + 0.5) .. "; top:" .. (top + 28) .. "; height:6")
+		hpBar:SetDims("left:8; width:" .. math.floor(barW * health + 0.5) .. "; top:" .. (top + 28) .. "; height:4")
 		hpBar:SetParam("tint", HealthBarColor(health):toRGB())
 		hpBar:Show(true)
 	else
@@ -7698,10 +7738,13 @@ local function DEP_SetRow(i, top, name, timer, health, timeRatio)
 	local tTrack = Component.GetWidget("DepTimeTrack" .. i)
 	local tBar = Component.GetWidget("DepTimeBar" .. i)
 	local showTime = DEPLOYABLES.ShowTimerBar and timeRatio ~= nil
-	tTrack:SetDims("left:8; width:" .. barW .. "; top:" .. (top + 36) .. "; height:2")
+	tTrack:SetDims("left:8; width:" .. barW .. "; top:" .. (top + 34) .. "; height:4")
 	tTrack:Show(showTime)
 	if showTime then
-		tBar:SetDims("left:8; width:" .. math.floor(barW * timeRatio + 0.5) .. "; top:" .. (top + 36) .. "; height:2")
+		tBar:SetDims("left:8; width:" .. math.floor(barW * timeRatio + 0.5) .. "; top:" .. (top + 34) .. "; height:4")
+		local timeTint, timeAlpha = DEP_TimeBarColor(timeRatio)
+		tBar:SetParam("tint", timeTint)
+		tBar:SetParam("alpha", timeAlpha)
 	end
 	tBar:Show(showTime)
 end
@@ -7966,6 +8009,14 @@ InterfaceOptions.AddCheckBox({id = "DEP_ShowList", label = "Show Deployables Lis
 InterfaceOptions.AddCheckBox({id = "DEP_ShowHealth", label = "Show Health Bar", default = true, subtab = {"Deployables"}})
 InterfaceOptions.AddCheckBox({id = "DEP_ShowTimer", label = "Show Timer", default = true, subtab = {"Deployables"}})
 InterfaceOptions.AddCheckBox({id = "DEP_ShowTimerBar", label = "Show Timer Bar", default = true, subtab = {"Deployables"}})
+if InterfaceOptions.AddColorPicker then
+	InterfaceOptions.AddColorPicker({id = "DEP_TimeBarColor", label = "Time Bar Color", default = {tint = "B8B8B8", alpha = 1}, subtab = {"Deployables"},
+		tooltip = "Colour of the time bar under the health bar while more than 50% of the deployable's time is left. The Alpha slider makes it see-through."})
+	InterfaceOptions.AddColorPicker({id = "DEP_TimeBarWarnColor", label = "Time Bar Warning Color", default = {tint = "FFDD00", alpha = 1}, subtab = {"Deployables"},
+		tooltip = "Colour of the time bar when 20% to 50% of the deployable's time is left."})
+	InterfaceOptions.AddColorPicker({id = "DEP_TimeBarLowColor", label = "Time Bar Low Color", default = {tint = "FF3333", alpha = 1}, subtab = {"Deployables"},
+		tooltip = "Colour of the time bar when less than 20% of the deployable's time is left."})
+end
 InterfaceOptions.AddCheckBox({id = "DEP_Circles", label = "Show Nameplate Timer Circles", default = true, subtab = {"Deployables"}, tooltip = "Show a small circle with the time left above your deployables' nameplates in the world."})
 InterfaceOptions.AddChoiceMenu({id = "DEP_CircleStyle", label = "Timer Circle Style", default = "both", subtab = {"Deployables"}, tooltip = "Both: the outer ring drains during the first half of the time, then the inner ring drains during the second half. Draining Ring: only the ring that empties as time runs out. Solid Ring: only the full ring, which changes colour."})
 InterfaceOptions.AddChoiceEntry({menuId = "DEP_CircleStyle", val = "both", label = "Both", subtab = {"Deployables"}})
@@ -8007,6 +8058,12 @@ function IB_Deployables_HandleOption(id, val)
 		DEPLOYABLES.ShowTimer = DEP_Bool(val, true)
 	elseif id == "DEP_ShowTimerBar" then
 		DEPLOYABLES.ShowTimerBar = DEP_Bool(val, true)
+	elseif id == "DEP_TimeBarColor" then
+		DEPLOYABLES.TimeBarColor = val
+	elseif id == "DEP_TimeBarWarnColor" then
+		DEPLOYABLES.TimeBarWarnColor = val
+	elseif id == "DEP_TimeBarLowColor" then
+		DEPLOYABLES.TimeBarLowColor = val
 	elseif id == "DEP_Circles" then
 		DEPLOYABLES.Circles = DEP_Bool(val, true)
 		IB_OnNameplateOption("DEP_CIRCLES|b|" .. tostring(DEPLOYABLES.Circles))
