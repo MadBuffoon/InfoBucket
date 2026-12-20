@@ -211,7 +211,7 @@ InterfaceOptions.AddChoiceEntry({menuId="ShieldAltEnabled", val="HPp", label="Pe
 InterfaceOptions.AddChoiceEntry({menuId="ShieldAltEnabled", val="HPHPp", label="Numbers and percentage", subtab = {"Shield"}})
 InterfaceOptions.AddCheckBox({id="ShieldBackGround", label="Show background", default=true, subtab = {"Shield"}})
 InterfaceOptions.AddCheckBox({id="ShieldVehicle", label="Show while in a vehicle", default=true, subtab = {"Shield"}})
-InterfaceOptions.StopGroup()
+InterfaceOptions.StopGroup({subtab = {"Shield"}})
 --## Deployable shield
 InterfaceOptions.StartGroup({id="DShieldEnabled", label="Show deployable shield", checkbox = true, default=true, subtab = {"Deployable Shield"}})
 InterfaceOptions.AddChoiceMenu({id="DShieldAltEnabled", label="Show", default="HPHPp", subtab = {"Deployable Shield"}})
@@ -220,19 +220,19 @@ InterfaceOptions.AddChoiceEntry({menuId="DShieldAltEnabled", val="HPp", label="P
 InterfaceOptions.AddChoiceEntry({menuId="DShieldAltEnabled", val="HPHPp", label="Numbers and percentage", subtab = {"Deployable Shield"}})
 InterfaceOptions.AddCheckBox({id="DShieldBackGround", label="Show background", default=true, subtab = {"Deployable Shield"}})
 InterfaceOptions.AddCheckBox({id="DShieldVehicle", label="Show while in a vehicle", default=true, subtab = {"Deployable Shield"}})
-InterfaceOptions.StopGroup()
+InterfaceOptions.StopGroup({subtab = {"Deployable Shield"}})
 --## General
 InterfaceOptions.StartGroup({id="ENABLED", label="Enable InfoBucket shields", checkbox = true, default=true, subtab = {"General"}})
 InterfaceOptions.AddCheckBox({id="ShortNumbers", label="Shorten big numbers (12.3K, 1.2M)", default=true, subtab = {"General"}})
 InterfaceOptions.AddSlider({id="BackGroundOpacity", label="Background darkness", default=100, min = 10, max = 100, inc = 5, suffix = "%", subtab = {"General"}})
-InterfaceOptions.StopGroup()
+InterfaceOptions.StopGroup({subtab = {"General"}})
 end
 --#######################################
 do
 function OnComponentLoad() --Starter
 InterfaceOptions.SetCallbackFunc(function(id, val)--These three lines are part of the in-game options. Basically any time a setting is changed it will pass those changes to the lua file, rather than make the changes itself (cause it wouldn't know wnat to do with them). So we tell it to run "OnMessage" whenever it tries to message the lua, which lets us see the args and react to them.
 		OnMessage({type=id, data=val})
-		end)
+		end, "InfoBucket Shields")
 end
 function OnMessage(args)
 	local option, message = args.type, args.data
@@ -574,7 +574,7 @@ end
 UpdateShieldBar_Visibility()
 end
 function OnTookHit(args)
-if args.damage then
+if args and args.damage then
 		if  args.type == "shield_buff" then --shield on or off
 			CShield = CShield - args.damage
 			MShield = MShield - args.damage

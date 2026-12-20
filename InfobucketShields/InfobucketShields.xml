@@ -1,10 +1,9 @@
-
 <?xml version="1.0" encoding="utf-8"?>
 <Component xmlns="http://www.red5studios.com/"
 xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
 xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xsd">
 	<Info
-		title="InfoBucketShields"
+		title="InfoBucket Shields"
 		author="Soulnex"
 		description="Info Stuff"
 		url="http://forums.firefallthegame.com/community/threads/addon-info-bucket.4830121"
