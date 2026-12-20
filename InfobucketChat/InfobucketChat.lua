@@ -385,9 +385,42 @@ function IBCHAT_ViewOfLine(args)
 	return IBCHAT_MainView
 end
 
+-- Which undocked window is the mouse over right now? (nil if none)
+-- Used so the wheel over an undocked window always scrolls that window,
+-- whichever widget under the mouse received the wheel event.
+function IBCHAT_FloatUnderCursor()
+	if Component.GetCursorPos == nil then return nil end
+	local cx, cy = Component.GetCursorPos()
+	if type(cx) ~= "number" or type(cy) ~= "number" then return nil end
+	for i = 1, 4 do
+		local view = IBCHAT_Floats[i]
+		if view ~= nil and view.tab ~= nil and view.FRAME ~= nil and view.FRAME:IsShown() then
+			local a, b, c, d = view.FRAME:GetBounds()
+			local x, y, w, h
+			if type(a) == "table" then x, y, w, h = a.left, a.top, a.width, a.height else x, y, w, h = a, b, c, d end
+			x, y, w, h = tonumber(x), tonumber(y), tonumber(w), tonumber(h)
+			if x ~= nil and y ~= nil and w ~= nil and h ~= nil and cx >= x and cx <= x + w and cy >= y and cy <= y + h then
+				return view, i
+			end
+		end
+	end
+	return nil
+end
+
+function IBCHAT_ScrollDbg(where, args, view)
+	local amt = type(args) == "table" and tostring(args.amount) or tostring(args)
+	local tag = "?"
+	if type(args) == "table" and args.widget ~= nil and args.widget.GetTag ~= nil then tag = tostring(args.widget:GetTag()) end
+	local which = "main"
+	for i = 1, 4 do if IBCHAT_Floats[i] == view then which = "undocked " .. i end end
+	IBCHAT_DBG("scroll " .. where .. " amount=" .. amt .. " tag=" .. tag .. " -> " .. which)
+end
+
 function IBChat_OnLineScroll(args)
 	if not IBCHAT_Enabled then return end
-	IBCHAT_ScrollView(IBCHAT_ViewOfLine(args), IBCHAT_WheelAmount(args))
+	local view = IBCHAT_FloatUnderCursor() or IBCHAT_ViewOfLine(args)
+	IBCHAT_ScrollDbg("line", args, view)
+	IBCHAT_ScrollView(view, IBCHAT_WheelAmount(args))
 end
 
 function IBChat_OnLineMouseEnter(args)
@@ -450,7 +483,9 @@ end
 
 function IBChat_OnListScroll(args)
 	if not IBCHAT_Enabled or IBCHAT_MainView == nil then return end
-	IBCHAT_ScrollView(IBCHAT_MainView, IBCHAT_WheelAmount(args))
+	local view = IBCHAT_FloatUnderCursor() or IBCHAT_MainView
+	IBCHAT_ScrollDbg("main list", args, view)
+	IBCHAT_ScrollView(view, IBCHAT_WheelAmount(args))
 end
 
 -- ------------------------------------------
@@ -2341,9 +2376,11 @@ end
 
 -- ---------- floating window scrolling ----------
 function IBChat_OnFloatScroll(args)
-	local f = tonumber(args.widget:GetTag())
-	local view = f and IBCHAT_Floats[f]
+	local f = nil
+	if type(args) == "table" and args.widget ~= nil and args.widget.GetTag ~= nil then f = tonumber(args.widget:GetTag()) end
+	local view = IBCHAT_FloatUnderCursor() or (f and IBCHAT_Floats[f])
 	if view == nil then return end
+	IBCHAT_ScrollDbg("undocked list", args, view)
 	IBCHAT_ScrollView(view, IBCHAT_WheelAmount(args))
 end
 
