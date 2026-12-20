@@ -38,3 +38,5 @@ InfoBucket Chat is the **InfobucketChat** addon, included in the InfoBucket zip.
 ![Player right-click menu](../screenshots/infobucket-2.0.0-chat-player-menu.png)
 
 ![Clicked coordinates set a waypoint](../screenshots/infobucket-2.0.0-chat-loc-waypoint.png)
+
+![Scrolled back in the chat history, with the v Latest (22) button showing how many newer messages are below](../screenshots/infobucket-2.0.0-chat-scrollback-latest.png)

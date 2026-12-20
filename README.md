@@ -42,6 +42,8 @@ You can move each part anywhere and scale it, turn parts on or off, make them fa
 
 ![A ;loc coordinate posted in chat and clicked to set a waypoint, with the nav trail leading to it](screenshots/infobucket-2.0.0-chat-loc-waypoint.png)
 
+![Scrolled back in the chat history, with the v Latest (22) button showing how many newer messages are below](screenshots/infobucket-2.0.0-chat-scrollback-latest.png)
+
 ## Addons
 
 Since 2.0.0, InfoBucket is split into 7 addons that are installed together from one zip. Each one has its own entry in the Interface Options, so one part can be turned off without the others. Settings from older versions are moved over to the new addons automatically the first time they load.
