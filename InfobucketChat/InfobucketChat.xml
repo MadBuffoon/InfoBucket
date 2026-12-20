@@ -229,7 +229,6 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 						<Events>
 							<OnRightMouse bind="IBChat_OnFloatRightClick"/>
 								<OnScroll bind="IBChat_OnFloatScroll"/>
-								<OnMouseUp bind="IBChat_OnFloatClick"/>
 							<OnMouseDown bind="IBChat_OnHeaderDown"/>
 							<OnMouseUp bind="IBChat_OnDragUp"/>
 						</Events>
@@ -285,7 +284,6 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 						<Events>
 							<OnRightMouse bind="IBChat_OnFloatRightClick"/>
 								<OnScroll bind="IBChat_OnFloatScroll"/>
-								<OnMouseUp bind="IBChat_OnFloatClick"/>
 							<OnMouseDown bind="IBChat_OnHeaderDown"/>
 							<OnMouseUp bind="IBChat_OnDragUp"/>
 						</Events>
@@ -341,7 +339,6 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 						<Events>
 							<OnRightMouse bind="IBChat_OnFloatRightClick"/>
 								<OnScroll bind="IBChat_OnFloatScroll"/>
-								<OnMouseUp bind="IBChat_OnFloatClick"/>
 							<OnMouseDown bind="IBChat_OnHeaderDown"/>
 							<OnMouseUp bind="IBChat_OnDragUp"/>
 						</Events>
@@ -397,7 +394,6 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 						<Events>
 							<OnRightMouse bind="IBChat_OnFloatRightClick"/>
 								<OnScroll bind="IBChat_OnFloatScroll"/>
-								<OnMouseUp bind="IBChat_OnFloatClick"/>
 							<OnMouseDown bind="IBChat_OnHeaderDown"/>
 							<OnMouseUp bind="IBChat_OnDragUp"/>
 						</Events>

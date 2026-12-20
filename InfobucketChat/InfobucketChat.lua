@@ -394,7 +394,7 @@ function IBCHAT_FloatUnderCursor()
 	if type(cx) ~= "number" or type(cy) ~= "number" then return nil end
 	for i = 1, 4 do
 		local view = IBCHAT_Floats[i]
-		if view ~= nil and view.tab ~= nil and view.FRAME ~= nil and view.FRAME:IsShown() then
+		if view ~= nil and view.tab ~= nil and view.FRAME ~= nil then
 			local a, b, c, d = view.FRAME:GetBounds()
 			local x, y, w, h
 			if type(a) == "table" then x, y, w, h = a.left, a.top, a.width, a.height else x, y, w, h = a, b, c, d end
@@ -2790,6 +2790,15 @@ end
 function IBChat_OnHeaderDown(args)
 	-- a FocusBox only gets clicks while the mouse cursor is on screen
 	local key = IBCHAT_DragKey(args)
+	-- clicking a title bar also picks which window the mouse wheel scrolls
+	if IBCHAT_SetScrollWindow ~= nil then
+		local n = key and tonumber(string.match(key, "^float(%d)$"))
+		if n ~= nil and IBCHAT_Floats[n] ~= nil then
+			IBCHAT_SetScrollWindow(IBCHAT_Floats[n], "click on undocked title")
+		elseif key == "main" then
+			IBCHAT_SetScrollWindow(nil, "click on main title")
+		end
+	end
 	local frame = key and IBCHAT_FrameForKey(key)
 	if frame == nil then return end
 	if IBCHAT_Drag ~= nil then IBCHAT_FinishDrag() end
