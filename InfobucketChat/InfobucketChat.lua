@@ -1637,9 +1637,21 @@ IBCHAT_ViewLayout = function (view)
 		-- Anchor from the bottom of the list: a line scrolled partly above the
 		-- top would need a negative "top", which the game reads as "from the
 		-- bottom", so those lines landed on top of the newest lines.
-		L.GROUP:SetDims("left:0; right:100%; bottom:" .. (listH - bottom) .. "; height:" .. h)
+		-- "bottom:Y" (no 100%) is measured DOWN from the top, so a plain number
+		-- put every line at or above the top edge. "bottom:100%-Y" is Y pixels
+		-- up from the bottom; "bottom:100%+Y" is Y pixels below the bottom.
+		local fromBottom = listH - bottom
+		local anchor
+		if fromBottom >= 0 then
+			anchor = "bottom:100%-" .. fromBottom
+		else
+			anchor = "bottom:100%+" .. (-fromBottom)
+		end
+		L.GROUP:SetDims("left:0; right:100%; " .. anchor .. "; height:" .. h)
 		L.GROUP:Show(bottom > 0 and top < listH)
-		y = top
+		-- y must not carry skipPx, or the scroll offset is added again for every
+		-- line and the lines spread apart and slide off the bottom.
+		y = top - skipPx
 	end
 	if view.JUMP ~= nil then view.JUMP:Show(view.scroll > 0) end
 end
