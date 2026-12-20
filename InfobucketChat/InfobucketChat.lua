@@ -3659,3 +3659,9 @@ function IBChat_OnOptionsDisplay(args)
 	IBCHAT_Fade.optionsOpen = (vis == true or vis == "true")
 	if IBCHAT_Fade.optionsOpen then IBCHAT_FadeWakeAll() end
 end
+
+-- Tell InfoBucket that InfoBucket Chat is installed, while this file loads.
+-- InfoBucket closes its Show / Hide Sections group during its ON_COMPONENT_LOAD,
+-- which happens after every addon file has loaded, so this works even when
+-- InfoBucket loaded before InfoBucket Chat.
+IBCHAT_RegisterWithInfoBucket()

@@ -317,6 +317,44 @@ InterfaceOptions.AddMovableFrame({ --Teling the interface system that we want to
 InterfaceOptions.NotifyOnDisplay(true)
 InterfaceOptions.NotifyOnLoaded(true)
  
+--## General
+InterfaceOptions.StartGroup({id="ENABLED", label="Enable InfoBucket", checkbox = true, default=true, subtab = {"General"}})
+InterfaceOptions.AddCheckBox({id="ShortNumbers", label="Shorten big numbers (12.3K, 1.2M)", default=true, subtab = {"General"}})
+InterfaceOptions.AddSlider({id="BackGroundOpacity", label="Background darkness", default=100, min = 10, max = 100, inc = 5, suffix = "%", subtab = {"General"}})
+	-- Stock HUD: hide the base game's own health and energy displays (both off by default)
+	InterfaceOptions.AddCheckBox({id="HideStockHealth", label="Hide the stock health bar", default=false, subtab = {"General"},
+		tooltip = "Hides the base game's health number on the bottom bar (and the stock Health Bar, if you turned that on). The bottom bar also holds the abilities, so they hide with it."})
+	InterfaceOptions.AddCheckBox({id="HideStockEnergy", label="Hide the stock energy bar", default=false, subtab = {"General"},
+		tooltip = "Hides the base game's energy bar (the arc beside your crosshair)."})
+	-- Reset button (made from a tick box, because this client has no option buttons)
+	InterfaceOptions.AddCheckBox({id="ResetAllPos", label="Reset all positions and scales", default=false, subtab = {"General"},
+		tooltip = "Tick this box to put every InfoBucket frame back where it started, at 100% size. Click it again to untick it; every click resets."})
+	InterfaceOptions.AddCheckBox({id="GeneralReloadUiButton", label="Show Reload UI button on ESC menu", default=true, subtab = {"General"},
+		tooltip = "Shows a Reload UI button near the bottom center of the screen while the ESC / Dashboard menu is open. Clicking it reloads the UI, same as /reloadui."})
+InterfaceOptions.StopGroup({subtab = {"General"}})
+-- The group is left OPEN here. It is closed during ON_COMPONENT_LOAD
+-- (IB_FinishAddonOptions), after installed addons had the chance to add their
+-- own tick box (for example "Show chat").
+InterfaceOptions.StartGroup({label = "Show / Hide Sections", subtab = {"General"}})
+	InterfaceOptions.AddCheckBox({id="GeneralToggleHealth", label="Show health", default=true, subtab = {"General"},
+		tooltip = "Turns the Health section on or off. Same as \"Show health\" in the Health tab."})
+	InterfaceOptions.AddCheckBox({id="GeneralToggleAmmo", label="Show ammo", default=true, subtab = {"General"},
+		tooltip = "Turns the Ammo section on or off. Same as \"Show ammo\" in the Ammo tab."})
+	InterfaceOptions.AddCheckBox({id="GeneralToggleEnergy", label="Show energy", default=true, subtab = {"General"},
+		tooltip = "Turns the Energy section on or off. Same as \"Show energy\" in the Energy tab."})
+	InterfaceOptions.AddCheckBox({id="GeneralToggleTarget", label="Show target info", default=true, subtab = {"General"},
+		tooltip = "Turns the Target section on or off. Same as \"Show target info\" in the Target tab."})
+	InterfaceOptions.AddCheckBox({id="GeneralToggleThumper", label="Show Thumper Monitor", default=true, subtab = {"General"},
+		tooltip = "Turns the Thumper Monitor on or off. Same as \"Show Thumper Monitor\" in the Thumper tab."})
+	InterfaceOptions.AddCheckBox({id="GeneralToggleSquads", label="Show squad", default=true, subtab = {"General"},
+		tooltip = "Turns the Squads section on or off. Same as \"Show squad\" in the Squads tab."})
+	InterfaceOptions.AddCheckBox({id="GeneralToggleSkillSlots", label="Show skill slots", default=true, subtab = {"General"},
+		tooltip = "Turns the Skill Slots on or off. Same as \"Show skill slots\" in the Skill Slots tab."})
+	InterfaceOptions.AddCheckBox({id="GeneralToggleDeployables", label="Show deployables", default=true, subtab = {"General"},
+		tooltip = "Turns the Deployables section on or off. Same as \"Enable Deployables\" in the Deployables tab."})
+	InterfaceOptions.AddCheckBox({id="GeneralToggleNameplates", label="Show nameplates", default=true, subtab = {"General"},
+		tooltip = "Turns the nameplates on or off. Same as \"Enable Nameplates\" in the Nameplates tab."})
+
 --## Health
 InterfaceOptions.StartGroup({id="HealthEnabled", label="Show health", checkbox = true, default=true, subtab = {"Health"}})
 InterfaceOptions.AddCheckBox({id="HealthBackGround", label="Show background", default=true, subtab = {"Health"}})
@@ -369,7 +407,7 @@ InterfaceOptions.AddSlider({id="TargetMaxDistance", label="Max target distance",
 	InterfaceOptions.AddCheckBox({id="TargetDebug", label="Debug mode (write target info to console.log)", default=false, subtab = {"Target"}, tooltip = "When on, every new target writes all the info the game gives about it to console.log, marked [IB-TARGET-DEBUG]."})
 InterfaceOptions.AddCheckBox({id="ResetTargetPos", label="Reset position and scale", default=false, subtab = {"Target"}, tooltip = "Tick this box to put this frame back where it started, at 100% size. Click it again to untick it; every click resets."})
 InterfaceOptions.StopGroup({subtab = {"Target"}})
---## General
+
 -- Thumper Monitor (1.3)
 InterfaceOptions.StartGroup({id="ThumperEnabled", label="Show Thumper Monitor", checkbox = true, default=true, subtab = {"Thumper"}})
 InterfaceOptions.AddCheckBox({id="ThumperBackGround", label="Show background", default=true, subtab = {"Thumper"}})
@@ -381,24 +419,6 @@ InterfaceOptions.AddCheckBox({id="ThumperMapMarkers", label="Show Map Markers", 
 	-- Reset button (made from a tick box, because this client has no option buttons)
 	InterfaceOptions.AddCheckBox({id="ResetThumperPos", label="Reset position and scale", default=false, subtab = {"Thumper"}, tooltip = "Tick this box to put this frame back where it started, at 100% size. Click it again to untick it; every click resets."})
 InterfaceOptions.StopGroup({subtab = {"Thumper"}})
-
-InterfaceOptions.StartGroup({id="ENABLED", label="Enable InfoBucket", checkbox = true, default=true, subtab = {"General"}})
-InterfaceOptions.AddCheckBox({id="ShortNumbers", label="Shorten big numbers (12.3K, 1.2M)", default=true, subtab = {"General"}})
-InterfaceOptions.AddSlider({id="BackGroundOpacity", label="Background darkness", default=100, min = 10, max = 100, inc = 5, suffix = "%", subtab = {"General"}})
-	-- Stock HUD: hide the base game's own health and energy displays (both off by default)
-	InterfaceOptions.AddCheckBox({id="HideStockHealth", label="Hide the stock health bar", default=false, subtab = {"General"},
-		tooltip = "Hides the base game's health number on the bottom bar (and the stock Health Bar, if you turned that on). The bottom bar also holds the abilities, so they hide with it."})
-	InterfaceOptions.AddCheckBox({id="HideStockEnergy", label="Hide the stock energy bar", default=false, subtab = {"General"},
-		tooltip = "Hides the base game's energy bar (the arc beside your crosshair)."})
-	-- Reset button (made from a tick box, because this client has no option buttons)
-	InterfaceOptions.AddCheckBox({id="ResetAllPos", label="Reset all positions and scales", default=false, subtab = {"General"},
-		tooltip = "Tick this box to put every InfoBucket frame back where it started, at 100% size. Click it again to untick it; every click resets."})
-	InterfaceOptions.AddCheckBox({id="GeneralReloadUiButton", label="Show Reload UI button on ESC menu", default=true, subtab = {"General"},
-		tooltip = "Shows a Reload UI button near the bottom center of the screen while the ESC / Dashboard menu is open. Clicking it reloads the UI, same as /reloadui."})
-InterfaceOptions.StopGroup({subtab = {"General"}})
--- Show / Hide Sections is added near the end of this file (IB_AddShowHideSections),
--- just before the options are sent, so installed addons can add their own tick box.
-InterfaceOptions.StopGroup({subtab = {"General"}})
 end
 --#######################################
 do
@@ -416,11 +436,8 @@ InterfaceOptions.SetCallbackFunc(function(id, val)--These three lines are part o
 		NP_HandleOption(id, val)
 		if IB_ChatOptChanged ~= nil then IB_ChatOptChanged(id, val) end
 		end)
--- Build Show / Hide Sections (+ registered addons) 0.03 s after this file loads,
--- before lib_InterfaceOptions sends the options list at 0.05 s.
-callback(function() IB_AddShowHideSections() end, nil, 0.03)
 	Component.GenerateEvent("IB_DISCOVER_COMPONENTS", {})
-	callback(IB_AddShowHideSections, nil, 0.02)	-- backup; whichever runs first wins
+	IB_FinishAddonOptions()	-- close Show / Hide Sections, add installed addons' tick boxes and tabs
 	SquadsInit()
 	ActionBarOnComponentLoad()   -- Skill slots
 	ReloadUiInit()
@@ -8264,11 +8281,11 @@ end
 -- An addon that wants settings inside InfoBucket announces itself with
 -- IB_REGISTER_COMPONENT { id = "chat" }, on its own load and whenever
 -- InfoBucket asks with IB_DISCOVER_COMPONENTS.
--- The options list is sent to the options screen once, about 0.05 s after
--- ON_COMPONENT_LOAD, and anything that arrives later is refused by the game
--- ("Data came in to late"). So the Show / Hide Sections box and the addons'
--- tabs are added 0.02 s after load: after every component has loaded, but
--- before the list is sent.
+-- The options list is sent to the options screen once, 0.05 s after
+-- SetCallbackFunc, and anything that arrives later is refused by the game
+-- ("Data came in to late"). Timers are not safe here: on /reloadui a timer can
+-- run before the other addons have loaded. So the addon tick boxes and tabs
+-- are added during ON_COMPONENT_LOAD, with no timer.
 -- ##########################################################################
 IB_RegisteredComponents = {}
 IB_OptionsBuilt = false
@@ -8278,36 +8295,18 @@ function IB_OnRegisterComponent(args)
 	IB_RegisteredComponents[args.id] = true
 end
 
-function IB_AddShowHideSections()
+-- Called once, during ON_COMPONENT_LOAD (after every addon file has loaded, so no
+-- timer is needed). Addons that loaded before InfoBucket answer
+-- IB_DISCOVER_COMPONENTS; addons that load after InfoBucket announce themselves
+-- while their own file loads (see InfobucketChat).
+function IB_FinishAddonOptions()
 	if IB_OptionsBuilt then return end
 	IB_OptionsBuilt = true
-	-- Show / Hide Sections: one bordered box in the General tab with a tick box for
-	-- every section. Each tick box follows the section's own "Show ..." tick box, both ways.
-	InterfaceOptions.StartGroup({label = "Show / Hide Sections", subtab = {"General"}})
-		InterfaceOptions.AddCheckBox({id="GeneralToggleHealth", label="Show health", default=true, subtab = {"General"},
-			tooltip = "Turns the Health section on or off. Same as \"Show health\" in the Health tab."})
-		InterfaceOptions.AddCheckBox({id="GeneralToggleAmmo", label="Show ammo", default=true, subtab = {"General"},
-			tooltip = "Turns the Ammo section on or off. Same as \"Show ammo\" in the Ammo tab."})
-		InterfaceOptions.AddCheckBox({id="GeneralToggleEnergy", label="Show energy", default=true, subtab = {"General"},
-			tooltip = "Turns the Energy section on or off. Same as \"Show energy\" in the Energy tab."})
-		InterfaceOptions.AddCheckBox({id="GeneralToggleTarget", label="Show target info", default=true, subtab = {"General"},
-			tooltip = "Turns the Target section on or off. Same as \"Show target info\" in the Target tab."})
-		InterfaceOptions.AddCheckBox({id="GeneralToggleThumper", label="Show Thumper Monitor", default=true, subtab = {"General"},
-			tooltip = "Turns the Thumper Monitor on or off. Same as \"Show Thumper Monitor\" in the Thumper tab."})
-		InterfaceOptions.AddCheckBox({id="GeneralToggleSquads", label="Show squad", default=true, subtab = {"General"},
-			tooltip = "Turns the Squads section on or off. Same as \"Show squad\" in the Squads tab."})
-		InterfaceOptions.AddCheckBox({id="GeneralToggleSkillSlots", label="Show skill slots", default=true, subtab = {"General"},
-			tooltip = "Turns the Skill Slots on or off. Same as \"Show skill slots\" in the Skill Slots tab."})
-		InterfaceOptions.AddCheckBox({id="GeneralToggleDeployables", label="Show deployables", default=true, subtab = {"General"},
-			tooltip = "Turns the Deployables section on or off. Same as \"Enable Deployables\" in the Deployables tab."})
-		InterfaceOptions.AddCheckBox({id="GeneralToggleNameplates", label="Show nameplates", default=true, subtab = {"General"},
-			tooltip = "Turns the nameplates on or off. Same as \"Enable Nameplates\" in the Nameplates tab."})
-
 	if IB_RegisteredComponents.chat then
 		InterfaceOptions.AddCheckBox({id="GeneralToggleChat", label="Show chat", default=true, subtab = {"General"},
 			tooltip = "Turns the InfoBucket Chat window on or off. Same as Show InfoBucket Chat in the Chat tab."})
 	end
-	InterfaceOptions.StopGroup({subtab = {"General"}})
+	InterfaceOptions.StopGroup({subtab = {"General"}})	-- closes Show / Hide Sections
 	if IB_RegisteredComponents.chat then
 		IB_ChatTabOptions()
 	end
