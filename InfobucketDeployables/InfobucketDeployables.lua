@@ -383,8 +383,9 @@ end
 local function DEP_UpdateRow(row)
 	local now = DEP_Now()
 	if row.estimated then
-		local duration = DEP_DUR.Custom(row.name) or DEP_FallbackDuration(row.name) or 45
-		row.customDur = (DEP_DUR.Custom(row.name) ~= nil)
+		local custom = DEP_DUR.Custom(row.name)
+		local duration = custom or DEP_FallbackDuration(row.name) or 45
+		row.customDur = (custom ~= nil)
 		row.duration = duration
 		row.remaining = math.max(0, duration - (now - row.created) / 1000)
 		return row.remaining > 0
@@ -438,13 +439,6 @@ local function DEP_UpdateRow(row)
 	if custom ~= nil then
 		duration = custom
 		remaining = custom - (now - (row.created or row.firstSeen)) / 1000
-	end
-	-- learned from an earlier deployable of this type that lived longer
-	local learned = DEP_DUR.Learned(row.name, row.typeName)
-	row.learnedDur = (learned ~= nil)
-	if learned ~= nil then
-		duration = learned
-		remaining = learned - (now - (row.created or row.firstSeen)) / 1000
 	end
 	row.duration = duration
 	row.remaining = remaining ~= nil and math.max(0, remaining) or nil
@@ -718,7 +712,7 @@ function DEP_SendPlateTimer(key, row)
 	local duration = row.duration or 0
 	if row.overtime then duration = 0 end   -- overtime: the circle counts up
 	-- live timers: send the moment it ends, so the circle matches the panel even if the clock differs
-	if row.liveExpiry ~= nil and row.duration ~= nil and duration > 0 and not row.customDur and not row.learnedDur then
+	if row.liveExpiry ~= nil and row.duration ~= nil and duration > 0 and not row.customDur then
 		created = row.liveExpiry - duration * 1000
 	end
 	created = math.floor(created)
@@ -771,7 +765,7 @@ end
 -- ---------------------------------------------------------------- events (called from InfoBucket handlers)
 
 function IB_Deployables_OnLoad()
-	DEP_DUR.LoadLearned()   -- durations learned from deployables that lived longer (component is loaded now)
+	DEP_DUR.MigrateLearned()   -- move durations learned by the previous build into the slider settings
 	InterfaceOptions.SetCallbackFunc(function(id, val)
 		if id == "__LOADED" then
 			DEP_OptionsLoaded = true
@@ -949,7 +943,7 @@ function DEP_DUR.Reset()
 	for _, t in ipairs(DEP_DUR.types) do
 		DEP_DUR.custom[t.id] = DEP_DUR.Default(t)
 		Component.SaveSetting("Option-slider:" .. t.id, nil)
-		DEP_DUR.SaveLearned(t, nil)   -- forget learned (overtime) durations too
+		DEP_DUR.ClearLegacyLearned(t)
 	end
 	DEP_DUR.Refresh()
 end
@@ -957,9 +951,12 @@ end
 -- ---------------------------------------------------------------- learned durations
 -- If a deployable stays alive longer than its current duration, the extra seconds
 -- are added: while it is alive the row goes into "overtime" (counts up), and when it
--- is gone the longer lifetime is saved for that deployable type, so the next one
--- starts with that duration. Learned values are kept in their own saved settings
--- ("DEP_Learned_<option id>"), because the options library owns the slider values.
+-- is gone the longer lifetime is written into that deployable's Durations slider
+-- setting, so the next one starts with that duration and the slider shows it after
+-- /reloadui. The slider setting is the only stored value, so moving the slider by
+-- hand (even lower) always sticks.
+-- lib_InterfaceOptions saves slider values as "Option-slider:<id>" and reads them
+-- once, when the component loads. It has no function to change a slider on screen.
 function DEP_DUR.TypeFor(name, typeName)
 	for _, t in ipairs(DEP_DUR.types) do
 		for _, k in ipairs(t.keys) do
@@ -969,33 +966,45 @@ function DEP_DUR.TypeFor(name, typeName)
 	return nil
 end
 
-function DEP_DUR.LearnedKey(t)
+function DEP_DUR.SliderKey(t)
+	return "Option-slider:" .. t.id
+end
+
+function DEP_DUR.LegacyKey(t)
 	return "DEP_Learned_" .. t.id
 end
 
-function DEP_DUR.SaveLearned(t, seconds)
-	t.learned = seconds
-	Component.SaveSetting(DEP_DUR.LearnedKey(t), seconds)
+function DEP_DUR.ClearLegacyLearned(t)
+	Component.SaveSetting(DEP_DUR.LegacyKey(t), nil)
 end
 
--- Read saved learned durations. Called from ON_COMPONENT_LOAD, never at file scope.
-function DEP_DUR.LoadLearned()
-	for _, t in ipairs(DEP_DUR.types) do
-		local saved = Component.GetSetting(DEP_DUR.LearnedKey(t))
-		local n = tonumber(saved)
-		if n ~= nil and n > 0 then t.learned = math.min(DEP_DUR.max, math.ceil(n)) else t.learned = nil end
+-- Write a learned duration into the slider's own saved setting and use it right away.
+function DEP_DUR.SetSlider(t, seconds)
+	DEP_DUR.custom[t.id] = seconds
+	if seconds == DEP_DUR.Default(t) then
+		Component.SaveSetting(DEP_DUR.SliderKey(t), nil)   -- same as the default: nothing to save
+	else
+		Component.SaveSetting(DEP_DUR.SliderKey(t), seconds)
 	end
 end
 
--- Duration learned for this deployable type, if it is longer than what the slider gives.
--- A slider moved by hand (override) always wins over a learned value.
-function DEP_DUR.Learned(name, typeName)
-	local t = DEP_DUR.TypeFor(name, typeName)
-	if t == nil or t.learned == nil then return nil end
-	if DEP_DUR.Custom(name, typeName) ~= nil then return nil end
-	local base = DEP_DUR.Default(t)
-	if t.learned > base then return t.learned end
-	return nil
+-- Previous build saved learned durations as "DEP_Learned_<id>". Move them into the
+-- slider setting, unless the slider was set by hand. Called from ON_COMPONENT_LOAD,
+-- before lib_InterfaceOptions reads the saved slider values (0.05 s after load).
+function DEP_DUR.MigrateLearned()
+	for _, t in ipairs(DEP_DUR.types) do
+		local saved = Component.GetSetting(DEP_DUR.LegacyKey(t))
+		local n = tonumber(saved)
+		if n ~= nil then
+			n = math.min(DEP_DUR.max, math.ceil(n))
+			local sliderSaved = tonumber(Component.GetSetting(DEP_DUR.SliderKey(t)))
+			local manual = sliderSaved ~= nil and sliderSaved > 0 and sliderSaved ~= DEP_DUR.Default(t)
+			if not manual and n > DEP_DUR.Default(t) then
+				DEP_DUR.SetSlider(t, n)
+			end
+			DEP_DUR.ClearLegacyLearned(t)
+		end
+	end
 end
 
 -- Still alive past its duration: extend the row so it keeps counting instead of sitting at 0.
@@ -1003,8 +1012,8 @@ function DEP_DUR.Overtime(row, now)
 	if row.estimated or row.id == nil then return end
 	if not row.spawnKnown or row.created == nil then return end
 	local start = row.created
-	-- live timers are counted from their own end time, unless a custom/learned value drives them
-	if row.liveExpiry ~= nil and row.liveDuration ~= nil and not row.customDur and not row.learnedDur then
+	-- live timers are counted from their own end time, unless a custom slider value drives them
+	if row.liveExpiry ~= nil and row.liveDuration ~= nil and not row.customDur then
 		start = row.liveExpiry - row.liveDuration * 1000
 	end
 	local elapsed = (now - start) / 1000
@@ -1043,11 +1052,12 @@ function DEP_DUR.OnGone(row, killed)
 	end
 	if not learn then return end
 
-	local known = t.learned or 0
+	-- compare with the duration this deployable was using (stock, live, slider or earlier learned)
+	local known = current or 0
 	local slider = DEP_DUR.custom[t.id]
-	if slider ~= nil and slider > 0 and slider ~= DEP_DUR.Default(t) then known = math.max(known, slider) end
+	if slider ~= nil and slider > known then known = slider end
 	if observed > known and observed > DEP_DUR.Default(t) then
-		DEP_DUR.SaveLearned(t, observed)
+		DEP_DUR.SetSlider(t, observed)
 	end
 end
 
@@ -1272,7 +1282,7 @@ function DEP_WF.DrawCircle(M, t)
 	if style ~= "drain" and style ~= "solid" then style = "both" end
 	local now = DEP_Now()
 	local created = t.created or now
-	if t.liveExpiry ~= nil and t.duration ~= nil and t.duration > 0 and not t.customDur and not t.learnedDur then
+	if t.liveExpiry ~= nil and t.duration ~= nil and t.duration > 0 and not t.customDur then
 		created = t.liveExpiry - t.duration * 1000
 	end
 	local elapsed = (now - created) / 1000
