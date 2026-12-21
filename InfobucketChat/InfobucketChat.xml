@@ -32,209 +32,219 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 		<Event name="ON_CHANNEL_JOIN"				bind="IBChat_OnJoinChannel"/>
 		<Event name="ON_CHANNEL_LEAVE"				bind="IBChat_OnLeaveChannel"/>
 	</Events>
-	<Textures>
-		<Texture name="IBChatWedge" src="./textures/chatResizeWedge.png"/>
-		<Texture name="IBChatWedgeHover" src="./textures/chatResizeWedgeHover.png"/>
-	</Textures>
 	<Frames>
 		<!-- InfoBucket Chat (Stage 1): our chat window, bottom-left, drawn on top of the stock chat (stock depth is -20) -->
 		<!-- PanelFrame (like the stock chat), so the text input can take keyboard focus. -->
 		<!-- depth -19 is just in front of the stock chat (-20) but behind menus and panels (0 and up). -->
+		<!-- Click-outside catcher: a full-screen, invisible frame that is only shown
+		     while the chat input is open. A click on empty space outside the chat
+		     windows closes the chat input. In Firefall a HIGHER depth number is
+		     further back, so depth 1000 puts this frame behind the chat windows
+		     (-19 / -18) and behind the HUD and panels. Clicks on chat, tabs,
+		     scrollbars, the input box and other HUD frames still reach them;
+		     only clicks that nothing else wants land here. -->
+		<PanelFrame name="IBChatClickOutsideFrame" dimensions="dock:fill" depth="1000" permanent="true" visible="false">
+			<Children>
+				<FocusBox dimensions="dock:fill">
+					<Events>
+						<OnMouseDown bind="IBChat_OnClickOutside"/>
+						<OnRightMouse bind="IBChat_OnClickOutside"/>
+					</Events>
+				</FocusBox>
+			</Children>
+		</PanelFrame>
 		<PanelFrame name="IBChat" dimensions="left:0; bottom:100%-2; width:800; height:250" depth="-19" permanent="true">
 			<Children>
-				<!-- dark semi-transparent panel -->
-				<StillArt id="IBChatBack" dimensions="dock:fill" style="texture:colors; region:black; tint:#05080C; alpha:0.97; eatsmice:false"/>
-				<!-- Stage 2: tab bar with 6 tab slots and the "+" button (placed by Lua) -->
-				<Group id="IBChatTabs" dimensions="left:0; right:100%; top:0; height:18">
-					<!-- dark header, same height as the tabs -->
-					<StillArt dimensions="dock:fill" style="texture:colors; region:black; tint:#101820; alpha:0.9; eatsmice:false"/>
-					<!-- drag strip: click and drag the empty part of the tab bar to move the window -->
-					<FocusBox id="IBChatHeaderDrag" tag="main" dimensions="dock:fill">
-						<Events>
-							<OnMouseDown bind="IBChat_OnHeaderDown"/>
-							<OnMouseUp bind="IBChat_OnDragUp"/>
-						</Events>
-					</FocusBox>
-					<Group id="IBChatTabSlot1" dimensions="left:2; width:70; top:0; height:18" style="visible:false">
-						<StillArt id="IBChatTabBg1" dimensions="dock:fill" style="texture:colors; region:white; tint:#2D5F86; alpha:0.9; eatsmice:false"/>
-						<Text id="IBChatTabText1" dimensions="dock:fill" style="font:Demi_10; halign:center; valign:center; color:#FFFFFF; drop-shadow:true; eatsmice:false"/>
-						<FocusBox tag="1" dimensions="dock:fill">
+				<!-- All of the chat window sits in one group, so the Lobby, Battleframe Garage,
+				     New You and Molecular Printer screens can borrow it (see IBChat_OnFosterRequest). -->
+				<Group id="IBChatRoot" dimensions="dock:fill">
+					<!-- dark semi-transparent panel -->
+					<StillArt id="IBChatBack" dimensions="dock:fill" style="texture:colors; region:black; tint:#05080C; alpha:0.97; eatsmice:false"/>
+					<!-- Stage 2: tab bar with 6 tab slots and the "+" button (placed by Lua) -->
+					<Group id="IBChatTabs" dimensions="left:0; right:100%; top:0; height:18">
+						<!-- dark header, same height as the tabs -->
+						<StillArt dimensions="dock:fill" style="texture:colors; region:black; tint:#101820; alpha:0.9; eatsmice:false"/>
+						<!-- drag strip: click and drag the empty part of the tab bar to move the window -->
+						<FocusBox id="IBChatHeaderDrag" tag="main" dimensions="dock:fill">
 							<Events>
-								<OnMouseUp bind="IBChat_OnTabClick"/>
-								<OnRightMouse bind="IBChat_OnTabRightClick"/>
+								<OnMouseDown bind="IBChat_OnHeaderDown"/>
+								<OnMouseUp bind="IBChat_OnDragUp"/>
 							</Events>
 						</FocusBox>
+						<Group id="IBChatTabSlot1" dimensions="left:2; width:70; top:0; height:18" style="visible:false">
+							<StillArt id="IBChatTabBg1" dimensions="dock:fill" style="texture:colors; region:white; tint:#2D5F86; alpha:0.9; eatsmice:false"/>
+							<Text id="IBChatTabText1" dimensions="dock:fill" style="font:Demi_10; halign:center; valign:center; color:#FFFFFF; drop-shadow:true; eatsmice:false"/>
+							<FocusBox tag="1" dimensions="dock:fill">
+								<Events>
+									<OnMouseDown bind="IBChat_OnTabDown"/>
+									<OnMouseUp bind="IBChat_OnTabClick"/>
+									<OnRightMouse bind="IBChat_OnTabRightClick"/>
+								</Events>
+							</FocusBox>
+						</Group>
+						<Group id="IBChatTabSlot2" dimensions="left:2; width:70; top:0; height:18" style="visible:false">
+							<StillArt id="IBChatTabBg2" dimensions="dock:fill" style="texture:colors; region:white; tint:#2D5F86; alpha:0.9; eatsmice:false"/>
+							<Text id="IBChatTabText2" dimensions="dock:fill" style="font:Demi_10; halign:center; valign:center; color:#FFFFFF; drop-shadow:true; eatsmice:false"/>
+							<FocusBox tag="2" dimensions="dock:fill">
+								<Events>
+									<OnMouseDown bind="IBChat_OnTabDown"/>
+									<OnMouseUp bind="IBChat_OnTabClick"/>
+									<OnRightMouse bind="IBChat_OnTabRightClick"/>
+								</Events>
+							</FocusBox>
+						</Group>
+						<Group id="IBChatTabSlot3" dimensions="left:2; width:70; top:0; height:18" style="visible:false">
+							<StillArt id="IBChatTabBg3" dimensions="dock:fill" style="texture:colors; region:white; tint:#2D5F86; alpha:0.9; eatsmice:false"/>
+							<Text id="IBChatTabText3" dimensions="dock:fill" style="font:Demi_10; halign:center; valign:center; color:#FFFFFF; drop-shadow:true; eatsmice:false"/>
+							<FocusBox tag="3" dimensions="dock:fill">
+								<Events>
+									<OnMouseDown bind="IBChat_OnTabDown"/>
+									<OnMouseUp bind="IBChat_OnTabClick"/>
+									<OnRightMouse bind="IBChat_OnTabRightClick"/>
+								</Events>
+							</FocusBox>
+						</Group>
+						<Group id="IBChatTabSlot4" dimensions="left:2; width:70; top:0; height:18" style="visible:false">
+							<StillArt id="IBChatTabBg4" dimensions="dock:fill" style="texture:colors; region:white; tint:#2D5F86; alpha:0.9; eatsmice:false"/>
+							<Text id="IBChatTabText4" dimensions="dock:fill" style="font:Demi_10; halign:center; valign:center; color:#FFFFFF; drop-shadow:true; eatsmice:false"/>
+							<FocusBox tag="4" dimensions="dock:fill">
+								<Events>
+									<OnMouseDown bind="IBChat_OnTabDown"/>
+									<OnMouseUp bind="IBChat_OnTabClick"/>
+									<OnRightMouse bind="IBChat_OnTabRightClick"/>
+								</Events>
+							</FocusBox>
+						</Group>
+						<Group id="IBChatTabSlot5" dimensions="left:2; width:70; top:0; height:18" style="visible:false">
+							<StillArt id="IBChatTabBg5" dimensions="dock:fill" style="texture:colors; region:white; tint:#2D5F86; alpha:0.9; eatsmice:false"/>
+							<Text id="IBChatTabText5" dimensions="dock:fill" style="font:Demi_10; halign:center; valign:center; color:#FFFFFF; drop-shadow:true; eatsmice:false"/>
+							<FocusBox tag="5" dimensions="dock:fill">
+								<Events>
+									<OnMouseDown bind="IBChat_OnTabDown"/>
+									<OnMouseUp bind="IBChat_OnTabClick"/>
+									<OnRightMouse bind="IBChat_OnTabRightClick"/>
+								</Events>
+							</FocusBox>
+						</Group>
+						<Group id="IBChatTabSlot6" dimensions="left:2; width:70; top:0; height:18" style="visible:false">
+							<StillArt id="IBChatTabBg6" dimensions="dock:fill" style="texture:colors; region:white; tint:#2D5F86; alpha:0.9; eatsmice:false"/>
+							<Text id="IBChatTabText6" dimensions="dock:fill" style="font:Demi_10; halign:center; valign:center; color:#FFFFFF; drop-shadow:true; eatsmice:false"/>
+							<FocusBox tag="6" dimensions="dock:fill">
+								<Events>
+									<OnMouseDown bind="IBChat_OnTabDown"/>
+									<OnMouseUp bind="IBChat_OnTabClick"/>
+									<OnRightMouse bind="IBChat_OnTabRightClick"/>
+								</Events>
+							</FocusBox>
+						</Group>
+						<Group id="IBChatTabSlot7" dimensions="left:2; width:70; top:0; height:18" style="visible:false">
+							<StillArt id="IBChatTabBg7" dimensions="dock:fill" style="texture:colors; region:white; tint:#2D5F86; alpha:0.9; eatsmice:false"/>
+							<Text id="IBChatTabText7" dimensions="dock:fill" style="font:Demi_10; halign:center; valign:center; color:#FFFFFF; drop-shadow:true; eatsmice:false"/>
+							<FocusBox tag="7" dimensions="dock:fill">
+								<Events>
+									<OnMouseDown bind="IBChat_OnTabDown"/>
+									<OnMouseUp bind="IBChat_OnTabClick"/>
+									<OnRightMouse bind="IBChat_OnTabRightClick"/>
+								</Events>
+							</FocusBox>
+						</Group>
+						<Group id="IBChatTabSlot8" dimensions="left:2; width:70; top:0; height:18" style="visible:false">
+							<StillArt id="IBChatTabBg8" dimensions="dock:fill" style="texture:colors; region:white; tint:#2D5F86; alpha:0.9; eatsmice:false"/>
+							<Text id="IBChatTabText8" dimensions="dock:fill" style="font:Demi_10; halign:center; valign:center; color:#FFFFFF; drop-shadow:true; eatsmice:false"/>
+							<FocusBox tag="8" dimensions="dock:fill">
+								<Events>
+									<OnMouseDown bind="IBChat_OnTabDown"/>
+									<OnMouseUp bind="IBChat_OnTabClick"/>
+									<OnRightMouse bind="IBChat_OnTabRightClick"/>
+								</Events>
+							</FocusBox>
+						</Group>
+						<Group id="IBChatPlusGroup" dimensions="left:66; width:22; top:0; height:18">
+							<Text id="IBChatPlus" dimensions="dock:fill" style="font:Demi_12; halign:center; valign:center; color:#B8B8B8; eatsmice:false">+</Text>
+							<FocusBox dimensions="dock:fill">
+								<Events>
+									<OnMouseUp bind="IBChat_OnPlusClick"/>
+								</Events>
+							</FocusBox>
+						</Group>
 					</Group>
-					<Group id="IBChatTabSlot2" dimensions="left:2; width:70; top:0; height:18" style="visible:false">
-						<StillArt id="IBChatTabBg2" dimensions="dock:fill" style="texture:colors; region:white; tint:#2D5F86; alpha:0.9; eatsmice:false"/>
-						<Text id="IBChatTabText2" dimensions="dock:fill" style="font:Demi_10; halign:center; valign:center; color:#FFFFFF; drop-shadow:true; eatsmice:false"/>
-						<FocusBox tag="2" dimensions="dock:fill">
-							<Events>
-								<OnMouseUp bind="IBChat_OnTabClick"/>
-								<OnRightMouse bind="IBChat_OnTabRightClick"/>
-							</Events>
-						</FocusBox>
-					</Group>
-					<Group id="IBChatTabSlot3" dimensions="left:2; width:70; top:0; height:18" style="visible:false">
-						<StillArt id="IBChatTabBg3" dimensions="dock:fill" style="texture:colors; region:white; tint:#2D5F86; alpha:0.9; eatsmice:false"/>
-						<Text id="IBChatTabText3" dimensions="dock:fill" style="font:Demi_10; halign:center; valign:center; color:#FFFFFF; drop-shadow:true; eatsmice:false"/>
-						<FocusBox tag="3" dimensions="dock:fill">
-							<Events>
-								<OnMouseUp bind="IBChat_OnTabClick"/>
-								<OnRightMouse bind="IBChat_OnTabRightClick"/>
-							</Events>
-						</FocusBox>
-					</Group>
-					<Group id="IBChatTabSlot4" dimensions="left:2; width:70; top:0; height:18" style="visible:false">
-						<StillArt id="IBChatTabBg4" dimensions="dock:fill" style="texture:colors; region:white; tint:#2D5F86; alpha:0.9; eatsmice:false"/>
-						<Text id="IBChatTabText4" dimensions="dock:fill" style="font:Demi_10; halign:center; valign:center; color:#FFFFFF; drop-shadow:true; eatsmice:false"/>
-						<FocusBox tag="4" dimensions="dock:fill">
-							<Events>
-								<OnMouseUp bind="IBChat_OnTabClick"/>
-								<OnRightMouse bind="IBChat_OnTabRightClick"/>
-							</Events>
-						</FocusBox>
-					</Group>
-					<Group id="IBChatTabSlot5" dimensions="left:2; width:70; top:0; height:18" style="visible:false">
-						<StillArt id="IBChatTabBg5" dimensions="dock:fill" style="texture:colors; region:white; tint:#2D5F86; alpha:0.9; eatsmice:false"/>
-						<Text id="IBChatTabText5" dimensions="dock:fill" style="font:Demi_10; halign:center; valign:center; color:#FFFFFF; drop-shadow:true; eatsmice:false"/>
-						<FocusBox tag="5" dimensions="dock:fill">
-							<Events>
-								<OnMouseUp bind="IBChat_OnTabClick"/>
-								<OnRightMouse bind="IBChat_OnTabRightClick"/>
-							</Events>
-						</FocusBox>
-					</Group>
-					<Group id="IBChatTabSlot6" dimensions="left:2; width:70; top:0; height:18" style="visible:false">
-						<StillArt id="IBChatTabBg6" dimensions="dock:fill" style="texture:colors; region:white; tint:#2D5F86; alpha:0.9; eatsmice:false"/>
-						<Text id="IBChatTabText6" dimensions="dock:fill" style="font:Demi_10; halign:center; valign:center; color:#FFFFFF; drop-shadow:true; eatsmice:false"/>
-						<FocusBox tag="6" dimensions="dock:fill">
-							<Events>
-								<OnMouseUp bind="IBChat_OnTabClick"/>
-								<OnRightMouse bind="IBChat_OnTabRightClick"/>
-							</Events>
-						</FocusBox>
-					</Group>
-					<Group id="IBChatTabSlot7" dimensions="left:2; width:70; top:0; height:18" style="visible:false">
-						<StillArt id="IBChatTabBg7" dimensions="dock:fill" style="texture:colors; region:white; tint:#2D5F86; alpha:0.9; eatsmice:false"/>
-						<Text id="IBChatTabText7" dimensions="dock:fill" style="font:Demi_10; halign:center; valign:center; color:#FFFFFF; drop-shadow:true; eatsmice:false"/>
-						<FocusBox tag="7" dimensions="dock:fill">
-							<Events>
-								<OnMouseUp bind="IBChat_OnTabClick"/>
-								<OnRightMouse bind="IBChat_OnTabRightClick"/>
-							</Events>
-						</FocusBox>
-					</Group>
-					<Group id="IBChatTabSlot8" dimensions="left:2; width:70; top:0; height:18" style="visible:false">
-						<StillArt id="IBChatTabBg8" dimensions="dock:fill" style="texture:colors; region:white; tint:#2D5F86; alpha:0.9; eatsmice:false"/>
-						<Text id="IBChatTabText8" dimensions="dock:fill" style="font:Demi_10; halign:center; valign:center; color:#FFFFFF; drop-shadow:true; eatsmice:false"/>
-						<FocusBox tag="8" dimensions="dock:fill">
-							<Events>
-								<OnMouseUp bind="IBChat_OnTabClick"/>
-								<OnRightMouse bind="IBChat_OnTabRightClick"/>
-							</Events>
-						</FocusBox>
-					</Group>
-					<Group id="IBChatPlusGroup" dimensions="left:66; width:22; top:0; height:18">
-						<Text id="IBChatPlus" dimensions="dock:fill" style="font:Demi_12; halign:center; valign:center; color:#B8B8B8; eatsmice:false">+</Text>
+					<!-- message list (mouse wheel scrolls) -->
+					<Group id="IBChatList" dimensions="left:0; right:100%; top:19; bottom:100%-25" style="clip-children:true">
 						<FocusBox dimensions="dock:fill">
 							<Events>
-								<OnMouseUp bind="IBChat_OnPlusClick"/>
+								<OnScroll bind="IBChat_OnListScroll"/>
+								<OnMouseUp bind="IBChat_OnMainListClick"/>
+								<OnMouseEnter bind="IBChat_OnFadeEnter"/>
+								<OnMouseLeave bind="IBChat_OnFadeLeave"/>
+							</Events>
+						</FocusBox>
+					</Group>
+					<!-- "jump to bottom" button, only shown while scrolled up -->
+					<Group id="IBChatJump" dimensions="right:100%-6; width:130; bottom:100%-28; height:18" style="visible:false">
+						<StillArt dimensions="dock:fill" style="texture:colors; region:white; tint:#2D5F86; alpha:0.9; eatsmice:false"/>
+						<Text id="IBChatJumpText" dimensions="dock:fill" style="font:Demi_10; halign:center; valign:center; color:#FFFFFF; drop-shadow:true; eatsmice:false">v Latest</Text>
+						<FocusBox dimensions="dock:fill">
+							<Events>
+								<OnMouseDown bind="IBChat_OnJumpClick"/>
+									<OnMouseUp bind="IBChat_OnJumpClick"/>
+							</Events>
+						</FocusBox>
+					</Group>
+					<!-- input bar -->
+					<Group id="IBChatInputGroup" dimensions="left:2; right:100%-2; bottom:100%-2; height:22">
+						<StillArt dimensions="dock:fill" style="texture:colors; region:black; tint:#18222C; alpha:0.95; eatsmice:false"/>
+						<Text id="IBChatChannel" dimensions="width:220; left:6; height:100%" style="font:Demi_11; halign:left; valign:center; clip:false; wrap:false; eatsmice:false"/>
+						<!-- Click catcher under the text box: while the text box is hidden (idle),
+						     a click on the input bar opens InfoBucket's input. -->
+						<FocusBox dimensions="dock:fill" style="eatsmice:true">
+							<Events>
+								<OnMouseUp bind="IBChat_OnInputBarClick"/>
+							</Events>
+						</FocusBox>
+						<!-- Hidden while idle: a shown TextInput can take keyboard focus by
+						     itself (e.g. when the stock chat is parked), which locked the mouse. -->
+						<TextInput id="IBChatInput" dimensions="dock:fill" class="#TextInput" style="font:Demi_11; valign:center; wrap:false; maxlen:256; color:#FFFFFF; texture:colors; region:transparent; visible:false;">
+							<Events>
+								<OnGotFocus bind="IBChat_OnGotFocus"/>
+								<OnLostFocus bind="IBChat_OnLostFocus"/>
+								<OnSubmit bind="IBChat_OnSubmit"/>
+								<OnTextChange bind="IBChat_OnTextChange"/>
+								<OnTab bind="IBChat_OnTabKey"/>
+								<OnPrevious bind="IBChat_OnUpArrow"/>
+								<OnNext bind="IBChat_OnDownArrow"/>
+								</Events>
+						</TextInput>
+						<!-- The base game chat (R5Chat) is moved ("fostered") into this clipped strip.
+						     Its input bar sits at the bottom of the strip; its tabs and message log
+						     are above the strip and clipped away. The base game handles all typing. -->
+						<Group id="IBChatInputHost" dimensions="dock:fill" style="clip:true; visible:false"/>
+					</Group>
+					<!-- resize wedge: triangle in the lower-right corner, shown only while the mouse cursor is visible -->
+					<Group id="IBChatWedge_main" dimensions="right:100%; width:18; bottom:100%; height:18" style="visible:false">
+						<StillArt id="IBChatWedgeBar_main_0" dimensions="right:100%; width:3; bottom:100%-15; height:3" style="texture:colors; region:white; tint:#DCEEFF; alpha:0.95; eatsmice:false"/>
+						<StillArt id="IBChatWedgeBar_main_1" dimensions="right:100%; width:6; bottom:100%-12; height:3" style="texture:colors; region:white; tint:#6FA8DC; alpha:0.95; eatsmice:false"/>
+						<StillArt id="IBChatWedgeBar_main_2" dimensions="right:100%; width:9; bottom:100%-9; height:3" style="texture:colors; region:white; tint:#DCEEFF; alpha:0.95; eatsmice:false"/>
+						<StillArt id="IBChatWedgeBar_main_3" dimensions="right:100%; width:12; bottom:100%-6; height:3" style="texture:colors; region:white; tint:#6FA8DC; alpha:0.95; eatsmice:false"/>
+						<StillArt id="IBChatWedgeBar_main_4" dimensions="right:100%; width:15; bottom:100%-3; height:3" style="texture:colors; region:white; tint:#DCEEFF; alpha:0.95; eatsmice:false"/>
+						<StillArt id="IBChatWedgeBar_main_5" dimensions="right:100%; width:18; bottom:100%-0; height:3" style="texture:colors; region:white; tint:#6FA8DC; alpha:0.95; eatsmice:false"/>
+						<FocusBox tag="main" dimensions="dock:fill">
+							<Events>
+								<OnMouseDown bind="IBChat_OnResizeDown"/>
+								<OnMouseUp bind="IBChat_OnDragUp"/>
+								<OnMouseEnter bind="IBChat_OnWedgeEnter"/>
+								<OnMouseLeave bind="IBChat_OnWedgeLeave"/>
 							</Events>
 						</FocusBox>
 					</Group>
 				</Group>
-				<!-- message list (mouse wheel scrolls) -->
-				<Group id="IBChatList" dimensions="left:0; right:100%; top:19; bottom:100%-25" style="clip-children:true">
-					<FocusBox dimensions="dock:fill">
-						<Events>
-							<OnScroll bind="IBChat_OnListScroll"/>
-							<OnMouseUp bind="IBChat_OnMainListClick"/>
-							<OnMouseEnter bind="IBChat_OnFadeEnter"/>
-							<OnMouseLeave bind="IBChat_OnFadeLeave"/>
-						</Events>
-					</FocusBox>
-				</Group>
-				<!-- "jump to bottom" button, only shown while scrolled up -->
-				<Group id="IBChatJump" dimensions="right:100%-6; width:130; bottom:100%-28; height:18" style="visible:false">
-					<StillArt dimensions="dock:fill" style="texture:colors; region:white; tint:#2D5F86; alpha:0.9; eatsmice:false"/>
-					<Text id="IBChatJumpText" dimensions="dock:fill" style="font:Demi_10; halign:center; valign:center; color:#FFFFFF; drop-shadow:true; eatsmice:false">v Latest</Text>
-					<FocusBox dimensions="dock:fill">
-						<Events>
-							<OnMouseDown bind="IBChat_OnJumpClick"/>
-								<OnMouseUp bind="IBChat_OnJumpClick"/>
-						</Events>
-					</FocusBox>
-				</Group>
-				<!-- input bar -->
-				<Group id="IBChatInputGroup" dimensions="left:2; right:100%-2; bottom:100%-2; height:22">
-					<StillArt dimensions="dock:fill" style="texture:colors; region:black; tint:#18222C; alpha:0.95; eatsmice:false"/>
-					<Text id="IBChatChannel" dimensions="width:220; left:6; height:100%" style="font:Demi_11; halign:left; valign:center; clip:false; wrap:false; eatsmice:false"/>
-					<!-- Click catcher under the text box: while the text box is hidden (idle),
-					     a click on the input bar opens InfoBucket's input. -->
-					<FocusBox dimensions="dock:fill" style="eatsmice:true">
-						<Events>
-							<OnMouseUp bind="IBChat_OnInputBarClick"/>
-						</Events>
-					</FocusBox>
-					<!-- Hidden while idle: a shown TextInput can take keyboard focus by
-					     itself (e.g. when the stock chat is parked), which locked the mouse. -->
-					<TextInput id="IBChatInput" dimensions="dock:fill" class="#TextInput" style="font:Demi_11; valign:center; wrap:false; maxlen:256; color:#FFFFFF; texture:colors; region:transparent; visible:false;">
-						<Events>
-							<OnGotFocus bind="IBChat_OnGotFocus"/>
-							<OnLostFocus bind="IBChat_OnLostFocus"/>
-							<OnSubmit bind="IBChat_OnSubmit"/>
-							<OnTextChange bind="IBChat_OnTextChange"/>
-							<OnTab bind="IBChat_OnTabKey"/>
-							<OnPrevious bind="IBChat_OnUpArrow"/>
-							<OnNext bind="IBChat_OnDownArrow"/>
-							<OnEscape bind="IBChat_OnInputEscape"/>
-						</Events>
-					</TextInput>
-					<!-- The base game chat (R5Chat) is moved ("fostered") into this clipped strip.
-					     Its input bar sits at the bottom of the strip; its tabs and message log
-					     are above the strip and clipped away. The base game handles all typing. -->
-					<Group id="IBChatInputHost" dimensions="dock:fill" style="clip:true; visible:false"/>
-				</Group>
-				<!-- resize wedge: triangle in the lower-right corner, shown only while the mouse cursor is visible -->
-				<Group id="IBChatWedge_main" dimensions="right:100%; width:18; bottom:100%; height:18" style="visible:false">
-					<StillArt id="IBChatWedgeBar_main_0" dimensions="right:100%; width:3; bottom:100%-15; height:3" style="texture:colors; region:white; tint:#DCEEFF; alpha:0.95; eatsmice:false"/>
-					<StillArt id="IBChatWedgeBar_main_1" dimensions="right:100%; width:6; bottom:100%-12; height:3" style="texture:colors; region:white; tint:#6FA8DC; alpha:0.95; eatsmice:false"/>
-					<StillArt id="IBChatWedgeBar_main_2" dimensions="right:100%; width:9; bottom:100%-9; height:3" style="texture:colors; region:white; tint:#DCEEFF; alpha:0.95; eatsmice:false"/>
-					<StillArt id="IBChatWedgeBar_main_3" dimensions="right:100%; width:12; bottom:100%-6; height:3" style="texture:colors; region:white; tint:#6FA8DC; alpha:0.95; eatsmice:false"/>
-					<StillArt id="IBChatWedgeBar_main_4" dimensions="right:100%; width:15; bottom:100%-3; height:3" style="texture:colors; region:white; tint:#DCEEFF; alpha:0.95; eatsmice:false"/>
-					<StillArt id="IBChatWedgeBar_main_5" dimensions="right:100%; width:18; bottom:100%-0; height:3" style="texture:colors; region:white; tint:#6FA8DC; alpha:0.95; eatsmice:false"/>
-					<FocusBox tag="main" dimensions="dock:fill">
-						<Events>
-							<OnMouseDown bind="IBChat_OnResizeDown"/>
-							<OnMouseUp bind="IBChat_OnDragUp"/>
-							<OnMouseEnter bind="IBChat_OnWedgeEnter"/>
-							<OnMouseLeave bind="IBChat_OnWedgeLeave"/>
-						</Events>
-					</FocusBox>
-				</Group>
 			</Children>
-			<!-- Stock chat is moved ("fostered") into this hidden group, far off the screen,
-			     so its input box and messages cannot cover ours. The stock chat keeps working. -->
-			<OnEscape bind="IBChat_OnEscape"/>
+			<!-- No OnEscape here: Esc is left to the game, so Esc opens the game menu. -->
 		</PanelFrame>
 		<!-- Stage 2: undocked chat tab window 1 -->
 		<PanelFrame name="IBChatFloat1" dimensions="left:14%; top:25%; width:420; height:220" depth="-18" permanent="true" visible="false">
 			<Children>
 				<StillArt id="IBChatFloatBack1" dimensions="dock:fill" style="texture:colors; region:black; tint:#05080C; alpha:0.97; eatsmice:false"/>
-				<Group id="IBChatFloatTitle1" dimensions="left:0; right:100%; top:0; height:18">
-					<StillArt dimensions="dock:fill" style="texture:colors; region:black; tint:#101820; alpha:0.9; eatsmice:false"/>
-					<Text id="IBChatFloatTitleText1" dimensions="left:6; right:100%-6; top:0; height:100%" style="font:Demi_10; halign:left; valign:center; color:#FFFFFF; drop-shadow:true; eatsmice:false"/>
-					<FocusBox tag="1" dimensions="dock:fill">
-						<Events>
-							<OnRightMouse bind="IBChat_OnFloatRightClick"/>
-								<OnScroll bind="IBChat_OnFloatScroll"/>
-							<OnMouseDown bind="IBChat_OnHeaderDown"/>
-							<OnMouseUp bind="IBChat_OnDragUp"/>
-						</Events>
-					</FocusBox>
-				</Group>
-				<Group id="IBChatFloatList1" dimensions="left:0; right:100%; top:19; bottom:100%-2" style="clip-children:true">
+				<Group id="IBChatFloatList1" dimensions="left:0; right:100%; top:28; bottom:100%-2" style="clip-children:true">
 					<FocusBox tag="1" dimensions="dock:fill">
 						<Events>
 							<OnScroll bind="IBChat_OnFloatScroll"/>
@@ -271,16 +281,11 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 						</Events>
 					</FocusBox>
 				</Group>
-			</Children>
-		</PanelFrame>
-		<!-- Stage 2: undocked chat tab window 2 -->
-		<PanelFrame name="IBChatFloat2" dimensions="left:20%; top:30%; width:420; height:220" depth="-18" permanent="true" visible="false">
-			<Children>
-				<StillArt id="IBChatFloatBack2" dimensions="dock:fill" style="texture:colors; region:black; tint:#05080C; alpha:0.97; eatsmice:false"/>
-				<Group id="IBChatFloatTitle2" dimensions="left:0; right:100%; top:0; height:18">
+
+				<Group id="IBChatFloatTitle1" dimensions="left:0; right:100%; top:0; height:26">
 					<StillArt dimensions="dock:fill" style="texture:colors; region:black; tint:#101820; alpha:0.9; eatsmice:false"/>
-					<Text id="IBChatFloatTitleText2" dimensions="left:6; right:100%-6; top:0; height:100%" style="font:Demi_10; halign:left; valign:center; color:#FFFFFF; drop-shadow:true; eatsmice:false"/>
-					<FocusBox tag="2" dimensions="dock:fill">
+					<Text id="IBChatFloatTitleText1" dimensions="left:6; right:100%-6; top:0; height:100%" style="font:Demi_10; halign:left; valign:center; color:#FFFFFF; drop-shadow:true; eatsmice:false"/>
+					<FocusBox tag="1" dimensions="dock:fill">
 						<Events>
 							<OnRightMouse bind="IBChat_OnFloatRightClick"/>
 								<OnScroll bind="IBChat_OnFloatScroll"/>
@@ -289,7 +294,13 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 						</Events>
 					</FocusBox>
 				</Group>
-				<Group id="IBChatFloatList2" dimensions="left:0; right:100%; top:19; bottom:100%-2" style="clip-children:true">
+			</Children>
+		</PanelFrame>
+		<!-- Stage 2: undocked chat tab window 2 -->
+		<PanelFrame name="IBChatFloat2" dimensions="left:20%; top:30%; width:420; height:220" depth="-18" permanent="true" visible="false">
+			<Children>
+				<StillArt id="IBChatFloatBack2" dimensions="dock:fill" style="texture:colors; region:black; tint:#05080C; alpha:0.97; eatsmice:false"/>
+				<Group id="IBChatFloatList2" dimensions="left:0; right:100%; top:28; bottom:100%-2" style="clip-children:true">
 					<FocusBox tag="2" dimensions="dock:fill">
 						<Events>
 							<OnScroll bind="IBChat_OnFloatScroll"/>
@@ -326,16 +337,11 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 						</Events>
 					</FocusBox>
 				</Group>
-			</Children>
-		</PanelFrame>
-		<!-- Stage 2: undocked chat tab window 3 -->
-		<PanelFrame name="IBChatFloat3" dimensions="left:26%; top:35%; width:420; height:220" depth="-18" permanent="true" visible="false">
-			<Children>
-				<StillArt id="IBChatFloatBack3" dimensions="dock:fill" style="texture:colors; region:black; tint:#05080C; alpha:0.97; eatsmice:false"/>
-				<Group id="IBChatFloatTitle3" dimensions="left:0; right:100%; top:0; height:18">
+
+				<Group id="IBChatFloatTitle2" dimensions="left:0; right:100%; top:0; height:26">
 					<StillArt dimensions="dock:fill" style="texture:colors; region:black; tint:#101820; alpha:0.9; eatsmice:false"/>
-					<Text id="IBChatFloatTitleText3" dimensions="left:6; right:100%-6; top:0; height:100%" style="font:Demi_10; halign:left; valign:center; color:#FFFFFF; drop-shadow:true; eatsmice:false"/>
-					<FocusBox tag="3" dimensions="dock:fill">
+					<Text id="IBChatFloatTitleText2" dimensions="left:6; right:100%-6; top:0; height:100%" style="font:Demi_10; halign:left; valign:center; color:#FFFFFF; drop-shadow:true; eatsmice:false"/>
+					<FocusBox tag="2" dimensions="dock:fill">
 						<Events>
 							<OnRightMouse bind="IBChat_OnFloatRightClick"/>
 								<OnScroll bind="IBChat_OnFloatScroll"/>
@@ -344,7 +350,13 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 						</Events>
 					</FocusBox>
 				</Group>
-				<Group id="IBChatFloatList3" dimensions="left:0; right:100%; top:19; bottom:100%-2" style="clip-children:true">
+			</Children>
+		</PanelFrame>
+		<!-- Stage 2: undocked chat tab window 3 -->
+		<PanelFrame name="IBChatFloat3" dimensions="left:26%; top:35%; width:420; height:220" depth="-18" permanent="true" visible="false">
+			<Children>
+				<StillArt id="IBChatFloatBack3" dimensions="dock:fill" style="texture:colors; region:black; tint:#05080C; alpha:0.97; eatsmice:false"/>
+				<Group id="IBChatFloatList3" dimensions="left:0; right:100%; top:28; bottom:100%-2" style="clip-children:true">
 					<FocusBox tag="3" dimensions="dock:fill">
 						<Events>
 							<OnScroll bind="IBChat_OnFloatScroll"/>
@@ -381,16 +393,11 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 						</Events>
 					</FocusBox>
 				</Group>
-			</Children>
-		</PanelFrame>
-		<!-- Stage 2: undocked chat tab window 4 -->
-		<PanelFrame name="IBChatFloat4" dimensions="left:32%; top:40%; width:420; height:220" depth="-18" permanent="true" visible="false">
-			<Children>
-				<StillArt id="IBChatFloatBack4" dimensions="dock:fill" style="texture:colors; region:black; tint:#05080C; alpha:0.97; eatsmice:false"/>
-				<Group id="IBChatFloatTitle4" dimensions="left:0; right:100%; top:0; height:18">
+
+				<Group id="IBChatFloatTitle3" dimensions="left:0; right:100%; top:0; height:26">
 					<StillArt dimensions="dock:fill" style="texture:colors; region:black; tint:#101820; alpha:0.9; eatsmice:false"/>
-					<Text id="IBChatFloatTitleText4" dimensions="left:6; right:100%-6; top:0; height:100%" style="font:Demi_10; halign:left; valign:center; color:#FFFFFF; drop-shadow:true; eatsmice:false"/>
-					<FocusBox tag="4" dimensions="dock:fill">
+					<Text id="IBChatFloatTitleText3" dimensions="left:6; right:100%-6; top:0; height:100%" style="font:Demi_10; halign:left; valign:center; color:#FFFFFF; drop-shadow:true; eatsmice:false"/>
+					<FocusBox tag="3" dimensions="dock:fill">
 						<Events>
 							<OnRightMouse bind="IBChat_OnFloatRightClick"/>
 								<OnScroll bind="IBChat_OnFloatScroll"/>
@@ -399,7 +406,13 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 						</Events>
 					</FocusBox>
 				</Group>
-				<Group id="IBChatFloatList4" dimensions="left:0; right:100%; top:19; bottom:100%-2" style="clip-children:true">
+			</Children>
+		</PanelFrame>
+		<!-- Stage 2: undocked chat tab window 4 -->
+		<PanelFrame name="IBChatFloat4" dimensions="left:32%; top:40%; width:420; height:220" depth="-18" permanent="true" visible="false">
+			<Children>
+				<StillArt id="IBChatFloatBack4" dimensions="dock:fill" style="texture:colors; region:black; tint:#05080C; alpha:0.97; eatsmice:false"/>
+				<Group id="IBChatFloatList4" dimensions="left:0; right:100%; top:28; bottom:100%-2" style="clip-children:true">
 					<FocusBox tag="4" dimensions="dock:fill">
 						<Events>
 							<OnScroll bind="IBChat_OnFloatScroll"/>
@@ -433,6 +446,19 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 							<OnMouseUp bind="IBChat_OnDragUp"/>
 							<OnMouseEnter bind="IBChat_OnWedgeEnter"/>
 							<OnMouseLeave bind="IBChat_OnWedgeLeave"/>
+						</Events>
+					</FocusBox>
+				</Group>
+
+				<Group id="IBChatFloatTitle4" dimensions="left:0; right:100%; top:0; height:26">
+					<StillArt dimensions="dock:fill" style="texture:colors; region:black; tint:#101820; alpha:0.9; eatsmice:false"/>
+					<Text id="IBChatFloatTitleText4" dimensions="left:6; right:100%-6; top:0; height:100%" style="font:Demi_10; halign:left; valign:center; color:#FFFFFF; drop-shadow:true; eatsmice:false"/>
+					<FocusBox tag="4" dimensions="dock:fill">
+						<Events>
+							<OnRightMouse bind="IBChat_OnFloatRightClick"/>
+								<OnScroll bind="IBChat_OnFloatScroll"/>
+							<OnMouseDown bind="IBChat_OnHeaderDown"/>
+							<OnMouseUp bind="IBChat_OnDragUp"/>
 						</Events>
 					</FocusBox>
 				</Group>
