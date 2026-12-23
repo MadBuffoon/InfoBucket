@@ -1,0 +1,42 @@
+
+<?xml version="1.0" encoding="utf-8"?>
+<Component xmlns="http://www.red5studios.com/"
+xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+xsi:schemaLocation="http://www.red5studios.com/ ../../../../../schemas/component.xsd">
+	<Info
+		title="Turret"
+		author="Red 5 Studios"
+		description="Mannable Turret"
+		url="http://www.red5studios.com/"
+		uiVersion="1000"
+	/>
+	
+	<Textures>
+		<Texture name="art" src="components/MainUI/HUD/Reticle/types/Reticle_Turret.dds" premultiplied="true"/>
+	</Textures>
+
+	<Events>
+		<Event name="ON_COMPONENT_LOAD"						bind="OnComponentLoad" />
+		<Event name="ON_KEYBINDINGS_CHANGE"				bind="OnKeybindingsChange"/>
+		<Event name="MY_ABPREVIEW"							bind="OnABPreview"/>
+	</Events>
+
+	<Colors>
+		<Color name="reticle" value="80A0FF"/>
+		<Color name="reticle_glow" value="804080FF"/>
+	</Colors>
+
+	<Frames>
+		<HUDFrame name="Main" dimensions="center-x:50%; center-y:50%; width:100%; height:100%; relative:screen" visible="false" stereo_depth="game_intersection">
+			<Children>
+				<StillArt id="vignette" dimensions="center-x:50%; center-y:50%; width:142%; height:142%" style="texture:gradients; region:halo; tint:000000"/>
+				<Group name="base_container" dimensions="height:70%; width:100%; center-x:50%; center-y:50%" style="alpha:1.0">
+					<StillArt id="base" class="ElectricHUD" style="texture:art; alpha:0.5; tint:reticle; glow:reticle_glow; exposure:1.0" dimensions="center-x:50%; center-y:50%; width:143.583t; height:100%;"/>
+					<Text id="exit" style="font:Demi_11; alpha:0.5; color:reticle; bgcolor:reticle_glow; exposure:1.0; halign:center; valign:center; wrap:false; clip:false" dimensions="center-x:50%; center-y:93%-1; width:100; height:20;" key="{Error: exit prompt}"/>
+				</Group>
+				<!-- Action Bar Preview label -->
+				<Text id="ABPreviewLabel" dimensions="center-x:50%; top:8%; width:600; height:20" style="font:Demi_12; halign:center; valign:center; color:#FFFFFF; bgcolor:#000000; clip:false; wrap:false; visible:false"/>
+			</Children>
+		</HUDFrame>
+	</Frames>
+</Component>

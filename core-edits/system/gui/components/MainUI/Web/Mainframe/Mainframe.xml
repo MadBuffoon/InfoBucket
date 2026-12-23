@@ -1,0 +1,710 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Component xmlns="http://www.red5studios.com/"
+xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xsd">
+	<Info
+		title="Mainframe WebUI Container"
+		author="Red 5 Studios"
+		description="Single WebUI page handler with native Core Inventory replacement"
+		url="http://www.red5studios.com/"
+		uiVersion="1000"
+	/>
+
+	<Events>
+		<Event name="ON_COMPONENT_LOAD"					bind="OnComponentLoad"/>
+		<Event name="ON_PLAYER_READY"					bind="OnPlayerReady"/>
+		<Event name="ON_LOADOUTS_CHANGED"				bind="OnLoadoutsChanged"/>
+		<Event name="ON_MATCH_QUEUE_RESPONSE"			bind="OnMatchQueueResponse" />
+		<Event name="ON_EXIT_ZONE"						bind="OnExitZone" />
+		<Event name="ON_STREAM_PROGRESS"				bind="OnStreamProgress" />
+		<Event name="ON_SCREENSHOT"						bind="OnScreenshot" />
+		<!-- ARES-35 lab (Round 54): counts the pink "connection problems" warnings for the in-game problem report -->
+		<Event name="ON_CONNECTION_PROBLEMS"			bind="OnConnectionProblems" />
+		<Event name="MY_HUD_SHOW"						bind="OnHudShow"/>
+
+		<Event name="ON_WEBUI_TOGGLE"					bind="OnWebUiToggle"/>
+		<Event name="MY_WEBUI_TOGGLE"					bind="OnWebUiToggle"/>
+		<Event name="ON_MARKET_LISTING_COMPLETE"		bind="OnMarketListingComplete"/>
+		<Event name="MY_MARKET_SEARCH"					bind="OnMarketSearch"/>
+		<Event name="ON_INVENTORY_TOGGLE"				bind="OnInventoryToggle"/>
+		<Event name="MY_INVENTORY_TOGGLE"				bind="OnInventoryToggle"/>
+		<Event name="ON_CACHE_INVENTORY_CHANGED"		bind="CI_OnCacheInventoryChanged"/>
+		<Event name="ON_WALLET_CHANGED"					bind="CI_OnWalletChanged"/>
+		<Event name="ON_PVP_TOGGLE"						bind="OnPVPToggle"/>
+		<Event name="ON_PVP_CANCEL_QUEUE"				bind="OnPvPCancel"/>
+		<Event name="MY_ARMY_TOGGLE"					bind="OnArmyToggle"/>
+		<Event name="MY_MATCHMAKER_TOGGLE"				bind="OnMatchmakerToggle"/>
+		<Event name="ON_PVP_QUEUE_FAILURE"				bind="OnPvpQueueFailure"/>
+		<Event name="MY_FORGE_TOGGLE"					bind="OnLoadoutsToggle"/>
+		<Event name="ON_LOADOUTS_TOGGLE"				bind="OnLoadoutsToggle"/>
+		<Event name="MY_LOADOUTS_TOGGLE"				bind="OnLoadoutsToggle"/>
+		<Event name="ON_MATCHLIST_TOGGLE"				bind="MatchList_Toggle"/>
+		<Event name="MY_MATCHLIST_TOGGLE"				bind="MatchList_Toggle"/>
+		<Event name="ON_DASHBOARD"						bind="OnDashboardToggle"/>
+		<Event name="MY_DASHBOARD"						bind="OnDashboardToggle"/>
+		<Event name="ON_LEADERBOARD_PVP"				bind="OnLeaderboardsPvPToggle"/>
+		<Event name="MY_LEADERBOARD_PVP"				bind="OnLeaderboardsPvPToggle"/>
+		<Event name="MY_MATCHMAKER_MESSAGE_HANDLER"		bind="OnMyMessageHandler"/>
+
+		<Event name="ON_TERMINAL_AUTHORIZED"			bind="OnTerminalAuth"/>
+	</Events>
+
+	<BluePrints>
+		<!-- Pooled NAMES card (176x124) -->
+		<BluePrint name="CI_NameCard" instantiable="true">
+				<StillArt name="bg" dimensions="dock:fill" style="texture:colors; region:white; tint:#18212B; alpha:0.96; eatsmice:false"/>
+				<StillArt dimensions="left:0; right:100%; top:0; height:28" style="texture:gradients; region:white_down; tint:#FFFFFF; alpha:0.06; eatsmice:false"/>
+				<StillArt name="border" dimensions="left:0; right:100%; top:0; height:2" style="texture:colors; region:white; tint:#D8E0E8; alpha:0.85; eatsmice:false"/>
+				<!-- Bottom/left/right hairline border matching stock slate feel -->
+				<StillArt dimensions="left:0; right:100%; bottom:100%; height:1" style="texture:colors; region:white; tint:#405264; alpha:0.85; eatsmice:false"/>
+				<StillArt dimensions="left:0; width:1; top:2; bottom:100%-1" style="texture:colors; region:white; tint:#405264; alpha:0.85; eatsmice:false"/>
+				<StillArt dimensions="right:100%; width:1; top:2; bottom:100%-1" style="texture:colors; region:white; tint:#405264; alpha:0.85; eatsmice:false"/>
+				<!-- Selected tag (moved right by CoreInventory.lua when the item is favorited) -->
+				<Group name="selTag" dimensions="left:5; top:5; width:62; height:15" style="visible:false; eatsmice:false">
+					<StillArt dimensions="dock:fill" style="texture:colors; region:white; tint:#DFC896; alpha:0.95; eatsmice:false"/>
+					<Text name="selLbl" dimensions="dock:fill" style="font:Demi_7; color:#141C24; halign:center; valign:center; eatsmice:false"/>
+				</Group>
+				<!-- Top-right Lv / CY badge -->
+				<Group name="badgeBg" dimensions="right:100%-5; top:5; width:56; height:15" style="visible:false; eatsmice:false">
+					<StillArt dimensions="dock:fill" style="texture:colors; region:black; tint:#080D12; alpha:0.82; eatsmice:false"/>
+					<Text name="badge" dimensions="dock:fill" style="font:Demi_8; color:#D8E4F0; halign:center; valign:center; eatsmice:false"></Text>
+				</Group>
+				<!-- Centered item icon -->
+				<WebImage name="webIcon" dimensions="center-x:50%; top:18; width:62; height:62" style="fixed-bounds:true; valign:center; halign:center; visible:false; eatsmice:false"/>
+				<Icon name="icon" dimensions="center-x:50%; top:18; width:62; height:62" style="fixed-bounds:true; valign:center; halign:center; visible:false; eatsmice:false"/>
+				<!-- Stack quantity pill -->
+				<Group name="qtyBg" dimensions="right:100%-5; top:64; width:46; height:15" style="visible:false; eatsmice:false">
+					<StillArt dimensions="dock:fill" style="texture:colors; region:black; tint:#080D12; alpha:0.86; eatsmice:false"/>
+					<Text name="qty" dimensions="dock:fill" style="font:Demi_8; color:#FFFFFF; halign:center; valign:center; eatsmice:false"></Text>
+				</Group>
+				<!-- Bottom item name strip -->
+				<StillArt dimensions="left:2; right:100%-2; bottom:100%-2; height:36" style="texture:colors; region:black; tint:#0B1118; alpha:0.82; eatsmice:false"/>
+				<Text name="name" dimensions="left:7; right:100%-7; bottom:100%-4; height:32" style="font:Demi_10; color:#EEF3F7; halign:center; valign:center; wrap:true; eatsmice:false"></Text>
+				<!-- Gold favorite star (upper-left) -->
+				<StillArt name="favStar" dimensions="left:4; top:5; width:14; height:14" style="texture:MapMarkers; region:misc; tint:#FFD84D; visible:false; eatsmice:false"/>
+				<FocusBox name="focus" dimensions="dock:fill" style="cursor:sys_hand"><Events><OnScroll bind="CI_OnMouseScroll"/></Events></FocusBox>
+		</BluePrint>
+
+		<!-- Pooled ICONS compact tile (98x98) -->
+		<BluePrint name="CI_IconCard" instantiable="true">
+				<StillArt name="bg" dimensions="dock:fill" style="texture:colors; region:white; tint:#18212B; alpha:0.96; eatsmice:false"/>
+				<StillArt name="border" dimensions="left:0; right:100%; top:0; height:2" style="texture:colors; region:white; tint:#D8E0E8; alpha:0.85; eatsmice:false"/>
+				<StillArt dimensions="left:0; right:100%; bottom:100%; height:1" style="texture:colors; region:white; tint:#405264; alpha:0.85; eatsmice:false"/>
+				<StillArt dimensions="left:0; width:1; top:2; bottom:100%-1" style="texture:colors; region:white; tint:#405264; alpha:0.85; eatsmice:false"/>
+				<StillArt dimensions="right:100%; width:1; top:2; bottom:100%-1" style="texture:colors; region:white; tint:#405264; alpha:0.85; eatsmice:false"/>
+				<WebImage name="webIcon" dimensions="center-x:50%; center-y:46%; width:64; height:64" style="fixed-bounds:true; valign:center; halign:center; visible:false; eatsmice:false"/>
+				<Icon name="icon" dimensions="center-x:50%; center-y:46%; width:64; height:64" style="fixed-bounds:true; valign:center; halign:center; visible:false; eatsmice:false"/>
+				<StillArt name="dot" dimensions="left:5; bottom:100%-5; width:7; height:7" style="texture:colors; region:white; tint:#D8E0E8; alpha:1; eatsmice:false"/>
+				<Group name="badgeBg" dimensions="right:100%-4; bottom:100%-4; width:44; height:15" style="visible:false; eatsmice:false">
+					<StillArt dimensions="dock:fill" style="texture:colors; region:black; tint:#080D12; alpha:0.88; eatsmice:false"/>
+					<Text name="badge" dimensions="dock:fill" style="font:Demi_8; color:#FFFFFF; halign:center; valign:center; eatsmice:false"></Text>
+				</Group>
+				<!-- Gold favorite star (upper-left) -->
+				<StillArt name="favStar" dimensions="left:4; top:4; width:14; height:14" style="texture:MapMarkers; region:misc; tint:#FFD84D; visible:false; eatsmice:false"/>
+				<FocusBox name="focus" dimensions="dock:fill" style="cursor:sys_hand"><Events><OnScroll bind="CI_OnMouseScroll"/></Events></FocusBox>
+		</BluePrint>
+
+		<!-- Pooled LIST & GROUPED row (722x35) -->
+		<BluePrint name="CI_ListRow" instantiable="true">
+				<StillArt name="bg" dimensions="dock:fill" style="texture:colors; region:white; tint:#141E28; alpha:0.95; eatsmice:false"/>
+				<StillArt name="border" dimensions="left:0; right:100%; bottom:100%; height:1" style="texture:colors; region:white; tint:#243240; alpha:0.9; eatsmice:false"/>
+				<!-- Group header band (used in GROUPED mode) -->
+				<Group name="headerBg" dimensions="dock:fill" style="visible:false; eatsmice:false">
+					<StillArt dimensions="left:0; width:4; top:0; bottom:100%" style="texture:colors; region:white; tint:#DFC896; alpha:0.95; eatsmice:false"/>
+					<Text name="headerLabel" dimensions="left:14; right:100%-12; top:0; bottom:100%" style="font:Demi_11; color:#DFC896; halign:left; valign:center; eatsmice:false"></Text>
+				</Group>
+				<!-- Item row content -->
+				<Group name="rowContent" dimensions="dock:fill" style="visible:true; eatsmice:false">
+					<StillArt name="rarityBar" dimensions="left:0; width:3; top:0; bottom:100%" style="texture:colors; region:white; tint:#D8E0E8; alpha:1; eatsmice:false"/>
+					<WebImage name="webIcon" dimensions="left:10; center-y:50%; width:26; height:26" style="fixed-bounds:true; valign:center; halign:center; visible:false; eatsmice:false"/>
+					<Icon name="icon" dimensions="left:10; center-y:50%; width:26; height:26" style="fixed-bounds:true; valign:center; halign:center; visible:false; eatsmice:false"/>
+					<Text name="name" dimensions="left:44; width:308; top:0; bottom:100%" style="font:Demi_11; color:#EEF3F7; halign:left; valign:center; wrap:false; eatsmice:false"></Text>
+					<Text name="sub" dimensions="left:358; width:126; top:0; bottom:100%" style="font:Narrow_11; color:#9AB0C4; halign:left; valign:center; wrap:false; eatsmice:false"></Text>
+					<Text name="lvCy" dimensions="left:488; width:82; top:0; bottom:100%" style="font:Demi_10; color:#B7C8D8; halign:center; valign:center; wrap:false; eatsmice:false"></Text>
+					<Text name="rar" dimensions="left:574; width:82; top:0; bottom:100%" style="font:Demi_10; color:#D8E0E8; halign:center; valign:center; wrap:false; eatsmice:false"></Text>
+					<Text name="qty" dimensions="right:100%-10; width:56; top:0; bottom:100%" style="font:Demi_11; color:#FFFFFF; halign:right; valign:center; wrap:false; eatsmice:false"></Text>
+				</Group>
+				<!-- Gold favorite star (upper-left corner of the row) -->
+				<StillArt name="favStar" dimensions="left:3; top:2; width:11; height:11" style="texture:MapMarkers; region:misc; tint:#FFD84D; visible:false; eatsmice:false"/>
+				<FocusBox name="focus" dimensions="dock:fill" style="cursor:sys_hand"><Events><OnScroll bind="CI_OnMouseScroll"/></Events></FocusBox>
+		</BluePrint>
+
+		<!-- Dropdown menu row -->
+		<BluePrint name="CI_MenuRow" instantiable="true">
+				<StillArt name="bg" dimensions="dock:fill" style="texture:colors; region:white; tint:#121C26; alpha:0.98; eatsmice:false"/>
+				<Text name="label" dimensions="left:8; right:100%-6; top:0; bottom:100%" style="font:Demi_10; color:#DCE6F0; halign:left; valign:center; eatsmice:false"></Text>
+				<FocusBox name="focus" dimensions="dock:fill" style="cursor:sys_hand"><Events><OnScroll bind="CI_OnMouseScroll"/></Events></FocusBox>
+		</BluePrint>
+	</BluePrints>
+
+	<Frames>
+		<!-- Stock WebFrame (kept intact for Vendors, Market, Support, Stock Web UI fallback, etc.) -->
+		<WebFrame name="Main" dimensions="center-x:50%; center-y:50%; width:100%; height:100%;" type-target="false" showloading="true" enable-plugins="true" depth="-20">
+			<Children>
+				<Self style="shadow:0"/>
+				<StillArt id="Paperdoll" dimensions="left:10; width:200; center-y:50%; height:400;" class="Untinted" style="texture:#paper_doll; visible:false; eatsmice:false"/>
+			</Children>
+			<OnMessage bind="OnMessage"/>
+			<OnOpen bind="OnOpen"/>
+			<OnClose bind="OnClose"/>
+			<OnEscape bind="OnEscape"/>
+			<OnNavigationStarted bind="OnNavigationStarted"/>
+			<OnNavigationFinished bind="OnNavigationFinished"/>
+		</WebFrame>
+
+		<!-- Native Core Inventory UI Replacement (v2b approved layout) -->
+		<PanelFrame name="CoreInventory" dimensions="center-x:50%; center-y:50%; width:1200; height:690" visible="false" depth="-15">
+			<Children>
+				<!-- Left hanging category tabs (4 tabs) -->
+				<Group name="CILeftTabs" dimensions="left:0; width:96; top:42; height:490">
+					<!-- Tab 1: ALL -->
+					<Group dimensions="left:4; width:92; top:0; height:72">
+						<StillArt id="CITabBg_all" dimensions="dock:fill" style="texture:colors; region:white; tint:#DFC896; alpha:0.96; eatsmice:false"/>
+						<StillArt id="CITabBorder_all" dimensions="left:0; width:3; top:0; bottom:100%" style="texture:colors; region:white; tint:#FFF2CC; alpha:1; eatsmice:false"/>
+						<StillArt dimensions="left:0; right:100%; top:0; height:1" style="texture:colors; region:white; tint:#C9D4DE; alpha:0.7; eatsmice:false"/>
+						<StillArt dimensions="left:0; right:100%; bottom:100%; height:1" style="texture:colors; region:white; tint:#C9D4DE; alpha:0.7; eatsmice:false"/>
+						<Text id="CITabTitle_all" dimensions="left:4; right:100%-4; top:14; height:18" style="font:Demi_12; color:#141C24; halign:center; valign:center; eatsmice:false"/>
+						<Text id="CITabSub_all" dimensions="left:4; right:100%-4; top:32; height:14" style="font:Demi_8; color:#3B3424; halign:center; valign:center; eatsmice:false"/>
+						<Text id="CITabCount_all" dimensions="left:4; right:100%-4; top:48; height:16" style="font:Demi_10; color:#2E2616; halign:center; valign:center; eatsmice:false"/>
+						<FocusBox dimensions="dock:fill" style="cursor:sys_hand"><Events><OnMouseDown bind="CI_OnTabAll"/></Events></FocusBox>
+					</Group>
+					<!-- Tab 2: EQUIPMENT -->
+					<Group dimensions="left:4; width:92; top:78; height:72">
+						<StillArt id="CITabBg_equipment" dimensions="dock:fill" style="texture:colors; region:white; tint:#32506A; alpha:0.94; eatsmice:false"/>
+						<StillArt id="CITabBorder_equipment" dimensions="left:0; width:3; top:0; bottom:100%" style="texture:colors; region:white; tint:#62829E; alpha:1; eatsmice:false"/>
+						<StillArt dimensions="left:0; right:100%; top:0; height:1" style="texture:colors; region:white; tint:#6F8CA6; alpha:0.6; eatsmice:false"/>
+						<StillArt dimensions="left:0; right:100%; bottom:100%; height:1" style="texture:colors; region:white; tint:#263A4D; alpha:0.9; eatsmice:false"/>
+						<Text id="CITabTitle_equipment" dimensions="left:2; right:100%-2; top:14; height:18" style="font:Demi_10; color:#DCE6F0; halign:center; valign:center; eatsmice:false"/>
+						<Text id="CITabSub_equipment" dimensions="left:4; right:100%-4; top:32; height:14" style="font:Demi_8; color:#98B2C8; halign:center; valign:center; eatsmice:false"/>
+						<Text id="CITabCount_equipment" dimensions="left:4; right:100%-4; top:48; height:16" style="font:Demi_10; color:#BBD0E4; halign:center; valign:center; eatsmice:false"/>
+						<FocusBox dimensions="dock:fill" style="cursor:sys_hand"><Events><OnMouseDown bind="CI_OnTabEquipment"/></Events></FocusBox>
+					</Group>
+					<!-- Tab 3: MATERIALS -->
+					<Group dimensions="left:4; width:92; top:156; height:72">
+						<StillArt id="CITabBg_materials" dimensions="dock:fill" style="texture:colors; region:white; tint:#32506A; alpha:0.94; eatsmice:false"/>
+						<StillArt id="CITabBorder_materials" dimensions="left:0; width:3; top:0; bottom:100%" style="texture:colors; region:white; tint:#62829E; alpha:1; eatsmice:false"/>
+						<StillArt dimensions="left:0; right:100%; top:0; height:1" style="texture:colors; region:white; tint:#6F8CA6; alpha:0.6; eatsmice:false"/>
+						<StillArt dimensions="left:0; right:100%; bottom:100%; height:1" style="texture:colors; region:white; tint:#263A4D; alpha:0.9; eatsmice:false"/>
+						<Text id="CITabTitle_materials" dimensions="left:2; right:100%-2; top:14; height:18" style="font:Demi_10; color:#DCE6F0; halign:center; valign:center; eatsmice:false"/>
+						<Text id="CITabSub_materials" dimensions="left:4; right:100%-4; top:32; height:14" style="font:Demi_8; color:#98B2C8; halign:center; valign:center; eatsmice:false"/>
+						<Text id="CITabCount_materials" dimensions="left:4; right:100%-4; top:48; height:16" style="font:Demi_10; color:#BBD0E4; halign:center; valign:center; eatsmice:false"/>
+						<FocusBox dimensions="dock:fill" style="cursor:sys_hand"><Events><OnMouseDown bind="CI_OnTabMaterials"/></Events></FocusBox>
+					</Group>
+					<!-- Tab 4: CALLDOWNS -->
+					<Group dimensions="left:4; width:92; top:234; height:72">
+						<StillArt id="CITabBg_calldowns" dimensions="dock:fill" style="texture:colors; region:white; tint:#32506A; alpha:0.94; eatsmice:false"/>
+						<StillArt id="CITabBorder_calldowns" dimensions="left:0; width:3; top:0; bottom:100%" style="texture:colors; region:white; tint:#62829E; alpha:1; eatsmice:false"/>
+						<StillArt dimensions="left:0; right:100%; top:0; height:1" style="texture:colors; region:white; tint:#6F8CA6; alpha:0.6; eatsmice:false"/>
+						<StillArt dimensions="left:0; right:100%; bottom:100%; height:1" style="texture:colors; region:white; tint:#263A4D; alpha:0.9; eatsmice:false"/>
+						<Text id="CITabTitle_calldowns" dimensions="left:2; right:100%-2; top:14; height:18" style="font:Demi_10; color:#DCE6F0; halign:center; valign:center; eatsmice:false"/>
+						<Text id="CITabSub_calldowns" dimensions="left:4; right:100%-4; top:32; height:14" style="font:Demi_8; color:#98B2C8; halign:center; valign:center; eatsmice:false"/>
+						<Text id="CITabCount_calldowns" dimensions="left:4; right:100%-4; top:48; height:16" style="font:Demi_10; color:#BBD0E4; halign:center; valign:center; eatsmice:false"/>
+						<FocusBox dimensions="dock:fill" style="cursor:sys_hand"><Events><OnMouseDown bind="CI_OnTabCalldowns"/></Events></FocusBox>
+					</Group>
+				</Group>
+
+				<!-- Main dark slate window (1104x690) -->
+				<Group name="CIMainWindow" dimensions="left:96; right:100%; top:0; bottom:100%">
+					<!-- Outer crisp silver frame -->
+					<StillArt dimensions="dock:fill" style="texture:colors; region:black; tint:#0E141B; alpha:0.96; eatsmice:false; shadow:1"/>
+					<StillArt dimensions="left:0; right:100%; top:0; height:36" style="texture:gradients; region:white_down; tint:#4A6B8A; alpha:0.14; eatsmice:false"/>
+					<StillArt dimensions="left:0; right:100%; top:0; height:2" style="texture:colors; region:white; tint:#C9D4DE; alpha:0.95; eatsmice:false"/>
+					<StillArt dimensions="left:0; right:100%; bottom:100%; height:2" style="texture:colors; region:white; tint:#C9D4DE; alpha:0.95; eatsmice:false"/>
+					<StillArt dimensions="left:0; width:2; top:0; bottom:100%" style="texture:colors; region:white; tint:#C9D4DE; alpha:0.95; eatsmice:false"/>
+					<StillArt dimensions="right:100%; width:2; top:0; bottom:100%" style="texture:colors; region:white; tint:#C9D4DE; alpha:0.95; eatsmice:false"/>
+					<!-- Inner subtle slate frame line -->
+					<StillArt dimensions="left:8; right:100%-8; top:8; height:1" style="texture:colors; region:white; tint:#2F4254; alpha:0.8; eatsmice:false"/>
+					<StillArt dimensions="left:8; right:100%-8; bottom:100%-8; height:1" style="texture:colors; region:white; tint:#2F4254; alpha:0.8; eatsmice:false"/>
+
+					<!-- Header bar (draggable; resets to screen center on every open) -->
+					<FocusBox id="CIHeaderDrag" dimensions="left:10; right:100%-52; top:8; height:52" style="cursor:sys_sizeall">
+						<Events>
+							<OnMouseDown bind="CI_OnHeaderDown"/>
+							<OnMouseUp bind="CI_OnHeaderUp"/>
+						</Events>
+					</FocusBox>
+					<Text id="CIStatic_2" dimensions="left:20; width:196; top:14; height:36" style="font:Demi_20; color:#FFFFFF; halign:left; valign:center; eatsmice:false"/>
+					<Text id="CICountLabel" dimensions="left:216; width:634; top:20; height:24" style="font:Demi_10; color:#8FA6BC; halign:left; valign:center; eatsmice:false"/>
+					<!-- Close button (X) -->
+					<Group dimensions="right:100%-16; width:28; top:18; height:28">
+						<StillArt dimensions="dock:fill" style="texture:colors; region:white; tint:#1B2734; alpha:0.95; eatsmice:false"/>
+						<StillArt dimensions="left:0; right:100%; top:0; height:1" style="texture:colors; region:white; tint:#586F85; alpha:0.9; eatsmice:false"/>
+						<StillArt dimensions="left:0; right:100%; bottom:100%; height:1" style="texture:colors; region:white; tint:#586F85; alpha:0.9; eatsmice:false"/>
+						<Text id="CIStatic_4" dimensions="dock:fill" style="font:Demi_13; color:#E8EEF4; halign:center; valign:center; eatsmice:false"/>
+						<FocusBox dimensions="dock:fill" style="cursor:sys_hand"><Events><OnMouseDown bind="CI_OnCloseClick"/></Events></FocusBox>
+					</Group>
+
+					<!-- Header divider -->
+					<StillArt dimensions="left:18; right:100%-18; top:56; height:1" style="texture:colors; region:white; tint:#2B3B4C; alpha:0.9; eatsmice:false"/>
+
+					<!-- Toolbar row (Search, TYPE, SORT + dir, Rarity Dots, 4 View Toggles) -->
+					<Group name="CIToolbar" dimensions="left:18; right:100%-18; top:66; height:32">
+						<!-- Search box -->
+						<Group dimensions="left:0; width:280; top:0; height:30">
+							<StillArt dimensions="dock:fill" style="texture:colors; region:white; tint:#0A1016; alpha:0.98; eatsmice:false"/>
+							<StillArt dimensions="left:0; right:100%; top:0; height:1" style="texture:colors; region:white; tint:#3E5468; alpha:0.95; eatsmice:false"/>
+							<StillArt dimensions="left:0; right:100%; bottom:100%; height:1" style="texture:colors; region:white; tint:#3E5468; alpha:0.95; eatsmice:false"/>
+							<StillArt dimensions="left:0; width:1; top:0; bottom:100%" style="texture:colors; region:white; tint:#3E5468; alpha:0.95; eatsmice:false"/>
+							<StillArt dimensions="right:100%; width:1; top:0; bottom:100%" style="texture:colors; region:white; tint:#3E5468; alpha:0.95; eatsmice:false"/>
+							<!-- Magnifier indicator -->
+							<Text id="CIStatic_5" dimensions="left:6; width:16; top:0; bottom:100%" style="font:Demi_10; color:#7F96AC; halign:center; valign:center; eatsmice:false"/>
+							<Text id="CISearchPlaceholder" dimensions="left:24; right:100%-26; top:0; bottom:100%" style="font:Demi_10; color:#698096; halign:left; valign:center; eatsmice:false"/>
+							<FocusBox dimensions="left:0; right:100%-24; top:0; bottom:100%" style="cursor:sys_ibeam"><Events><OnMouseDown bind="CI_OnSearchFocus"/></Events></FocusBox>
+							<TextInput id="CISearchInput" dimensions="left:24; right:100%-26; top:2; bottom:100%-2" class="#TextInput" style="font:Demi_10; valign:center; wrap:false; maxlen:64; color:#FFFFFF; texture:colors; region:transparent; visible:false;">
+								<Events>
+									<OnTextChange bind="CI_OnSearchTextChange"/>
+									<OnLostFocus bind="CI_OnSearchLostFocus"/>
+								</Events>
+							</TextInput>
+							<Group id="CISearchClear" dimensions="right:100%-4; width:20; center-y:50%; height:20" style="visible:false">
+								<Text id="CIStatic_6" dimensions="dock:fill" style="font:Demi_10; color:#A8BCD0; halign:center; valign:center; eatsmice:false"/>
+								<FocusBox dimensions="dock:fill" style="cursor:sys_hand"><Events><OnMouseDown bind="CI_OnSearchClear"/></Events></FocusBox>
+							</Group>
+						</Group>
+
+						<!-- TYPE subtype filter button -->
+						<Group dimensions="left:290; width:174; top:0; height:30">
+							<StillArt dimensions="dock:fill" style="texture:colors; region:white; tint:#16222E; alpha:0.96; eatsmice:false"/>
+							<StillArt dimensions="left:0; right:100%; top:0; height:1" style="texture:colors; region:white; tint:#486077; alpha:0.9; eatsmice:false"/>
+							<StillArt dimensions="left:0; right:100%; bottom:100%; height:1" style="texture:colors; region:white; tint:#486077; alpha:0.9; eatsmice:false"/>
+							<Text id="CIStatic_7" dimensions="left:8; width:36; top:0; bottom:100%" style="font:Demi_8; color:#7F96AC; halign:left; valign:center; eatsmice:false"/>
+							<Text id="CITypeValue" dimensions="left:44; right:100%-18; top:0; bottom:100%" style="font:Demi_10; color:#FFFFFF; halign:left; valign:center; wrap:false; eatsmice:false"/>
+							<Text id="CIStatic_8" dimensions="right:100%-4; width:14; top:0; bottom:100%" style="font:Demi_9; color:#8FA6BC; halign:center; valign:center; eatsmice:false"/>
+							<FocusBox dimensions="dock:fill" style="cursor:sys_hand"><Events><OnMouseDown bind="CI_OnTypeToggle"/></Events></FocusBox>
+						</Group>
+
+						<!-- SORT selector button -->
+						<Group dimensions="left:474; width:142; top:0; height:30">
+							<StillArt dimensions="dock:fill" style="texture:colors; region:white; tint:#16222E; alpha:0.96; eatsmice:false"/>
+							<StillArt dimensions="left:0; right:100%; top:0; height:1" style="texture:colors; region:white; tint:#486077; alpha:0.9; eatsmice:false"/>
+							<StillArt dimensions="left:0; right:100%; bottom:100%; height:1" style="texture:colors; region:white; tint:#486077; alpha:0.9; eatsmice:false"/>
+							<Text id="CIStatic_9" dimensions="left:8; width:36; top:0; bottom:100%" style="font:Demi_8; color:#7F96AC; halign:left; valign:center; eatsmice:false"/>
+							<Text id="CISortValue" dimensions="left:44; right:100%-18; top:0; bottom:100%" style="font:Demi_10; color:#FFFFFF; halign:left; valign:center; wrap:false; eatsmice:false"/>
+							<Text id="CIStatic_10" dimensions="right:100%-4; width:14; top:0; bottom:100%" style="font:Demi_9; color:#8FA6BC; halign:center; valign:center; eatsmice:false"/>
+							<FocusBox dimensions="dock:fill" style="cursor:sys_hand"><Events><OnMouseDown bind="CI_OnSortToggle"/></Events></FocusBox>
+						</Group>
+
+						<!-- Sort direction toggle -->
+						<Group dimensions="left:620; width:38; top:0; height:30">
+							<StillArt dimensions="dock:fill" style="texture:colors; region:white; tint:#16222E; alpha:0.96; eatsmice:false"/>
+							<StillArt dimensions="left:0; right:100%; top:0; height:1" style="texture:colors; region:white; tint:#486077; alpha:0.9; eatsmice:false"/>
+							<StillArt dimensions="left:0; right:100%; bottom:100%; height:1" style="texture:colors; region:white; tint:#486077; alpha:0.9; eatsmice:false"/>
+							<Text id="CISortDirText" dimensions="dock:fill" style="font:Demi_8; color:#DFC896; halign:center; valign:center; eatsmice:false"/>
+							<FocusBox dimensions="dock:fill" style="cursor:sys_hand"><Events><OnMouseDown bind="CI_OnSortDirToggle"/></Events></FocusBox>
+						</Group>
+
+						<!-- Rarity color filter dots -->
+						<Group dimensions="left:668; width:160; top:0; height:30">
+							<StillArt dimensions="dock:fill" style="texture:colors; region:white; tint:#0E161E; alpha:0.95; eatsmice:false"/>
+							<StillArt dimensions="left:0; right:100%; top:0; height:1" style="texture:colors; region:white; tint:#3E5468; alpha:0.9; eatsmice:false"/>
+							<StillArt dimensions="left:0; right:100%; bottom:100%; height:1" style="texture:colors; region:white; tint:#3E5468; alpha:0.9; eatsmice:false"/>
+							<!-- ALL dot -->
+							<Group dimensions="left:5; width:34; center-y:50%; height:20">
+								<StillArt id="CIDotRing_all" dimensions="dock:fill" style="texture:colors; region:white; tint:#DFC896; alpha:1; eatsmice:false"/>
+								<StillArt dimensions="left:1; right:100%-1; top:1; bottom:100%-1" style="texture:colors; region:white; tint:#1A2632; alpha:1; eatsmice:false"/>
+								<Text id="CIStatic_11" dimensions="dock:fill" style="font:Demi_8; color:#FFFFFF; halign:center; valign:center; eatsmice:false"/>
+								<FocusBox dimensions="dock:fill" style="cursor:sys_hand"><Events><OnMouseDown bind="CI_OnDotAll"/></Events></FocusBox>
+							</Group>
+							<!-- Common dot -->
+							<Group dimensions="left:45; width:20; center-y:50%; height:20">
+								<StillArt id="CIDotRing_common" dimensions="dock:fill" style="texture:colors; region:white; tint:#5A6E82; alpha:0.18; eatsmice:false"/>
+								<StillArt dimensions="left:3; right:100%-3; top:3; bottom:100%-3" style="texture:colors; region:white; tint:#D8E0E8; alpha:1; eatsmice:false"/>
+								<FocusBox dimensions="dock:fill" style="cursor:sys_hand"><Events><OnMouseDown bind="CI_OnDotCommon"/></Events></FocusBox>
+							</Group>
+							<!-- Uncommon dot -->
+							<Group dimensions="left:67; width:20; center-y:50%; height:20">
+								<StillArt id="CIDotRing_uncommon" dimensions="dock:fill" style="texture:colors; region:white; tint:#5A6E82; alpha:0.18; eatsmice:false"/>
+								<StillArt dimensions="left:3; right:100%-3; top:3; bottom:100%-3" style="texture:colors; region:white; tint:#6FD05E; alpha:1; eatsmice:false"/>
+								<FocusBox dimensions="dock:fill" style="cursor:sys_hand"><Events><OnMouseDown bind="CI_OnDotUncommon"/></Events></FocusBox>
+							</Group>
+							<!-- Rare dot -->
+							<Group dimensions="left:89; width:20; center-y:50%; height:20">
+								<StillArt id="CIDotRing_rare" dimensions="dock:fill" style="texture:colors; region:white; tint:#5A6E82; alpha:0.18; eatsmice:false"/>
+								<StillArt dimensions="left:3; right:100%-3; top:3; bottom:100%-3" style="texture:colors; region:white; tint:#4499FF; alpha:1; eatsmice:false"/>
+								<FocusBox dimensions="dock:fill" style="cursor:sys_hand"><Events><OnMouseDown bind="CI_OnDotRare"/></Events></FocusBox>
+							</Group>
+							<!-- Epic dot -->
+							<Group dimensions="left:111; width:20; center-y:50%; height:20">
+								<StillArt id="CIDotRing_epic" dimensions="dock:fill" style="texture:colors; region:white; tint:#5A6E82; alpha:0.18; eatsmice:false"/>
+								<StillArt dimensions="left:3; right:100%-3; top:3; bottom:100%-3" style="texture:colors; region:white; tint:#AA30EE; alpha:1; eatsmice:false"/>
+								<FocusBox dimensions="dock:fill" style="cursor:sys_hand"><Events><OnMouseDown bind="CI_OnDotEpic"/></Events></FocusBox>
+							</Group>
+							<!-- Legendary dot -->
+							<Group dimensions="left:133; width:20; center-y:50%; height:20">
+								<StillArt id="CIDotRing_legendary" dimensions="dock:fill" style="texture:colors; region:white; tint:#5A6E82; alpha:0.18; eatsmice:false"/>
+								<StillArt dimensions="left:3; right:100%-3; top:3; bottom:100%-3" style="texture:colors; region:white; tint:#FF6630; alpha:1; eatsmice:false"/>
+								<FocusBox dimensions="dock:fill" style="cursor:sys_hand"><Events><OnMouseDown bind="CI_OnDotLegendary"/></Events></FocusBox>
+							</Group>
+						</Group>
+
+						<!-- 4 View Mode toggles (LIST / ICONS / NAMES / GROUPED) -->
+						<Group dimensions="right:100%; width:228; top:0; height:30">
+							<StillArt dimensions="left:0; right:100%; top:0; height:1" style="texture:colors; region:white; tint:#486077; alpha:0.9; eatsmice:false"/>
+							<StillArt dimensions="left:0; right:100%; bottom:100%; height:1" style="texture:colors; region:white; tint:#486077; alpha:0.9; eatsmice:false"/>
+							<Group dimensions="left:0; width:57; top:1; bottom:100%-1">
+								<StillArt id="CIViewBg_list" dimensions="dock:fill" style="texture:colors; region:white; tint:#16212C; alpha:0.96; eatsmice:false"/>
+								<Text id="CIViewLbl_list" dimensions="dock:fill" style="font:Demi_8; color:#9AB0C4; halign:center; valign:center; eatsmice:false"/>
+								<FocusBox dimensions="dock:fill" style="cursor:sys_hand"><Events><OnMouseDown bind="CI_OnViewList"/></Events></FocusBox>
+							</Group>
+							<Group dimensions="left:57; width:57; top:1; bottom:100%-1">
+								<StillArt id="CIViewBg_icons" dimensions="dock:fill" style="texture:colors; region:white; tint:#16212C; alpha:0.96; eatsmice:false"/>
+								<Text id="CIViewLbl_icons" dimensions="dock:fill" style="font:Demi_8; color:#9AB0C4; halign:center; valign:center; eatsmice:false"/>
+								<FocusBox dimensions="dock:fill" style="cursor:sys_hand"><Events><OnMouseDown bind="CI_OnViewIcons"/></Events></FocusBox>
+							</Group>
+							<Group dimensions="left:114; width:57; top:1; bottom:100%-1">
+								<StillArt id="CIViewBg_names" dimensions="dock:fill" style="texture:colors; region:white; tint:#DFC896; alpha:0.98; eatsmice:false"/>
+								<Text id="CIViewLbl_names" dimensions="dock:fill" style="font:Demi_8; color:#141C24; halign:center; valign:center; eatsmice:false"/>
+								<FocusBox dimensions="dock:fill" style="cursor:sys_hand"><Events><OnMouseDown bind="CI_OnViewNames"/></Events></FocusBox>
+							</Group>
+							<Group dimensions="left:171; width:57; top:1; bottom:100%-1">
+								<StillArt id="CIViewBg_grouped" dimensions="dock:fill" style="texture:colors; region:white; tint:#16212C; alpha:0.96; eatsmice:false"/>
+								<Text id="CIViewLbl_grouped" dimensions="dock:fill" style="font:Demi_7; color:#9AB0C4; halign:center; valign:center; eatsmice:false"/>
+								<FocusBox dimensions="dock:fill" style="cursor:sys_hand"><Events><OnMouseDown bind="CI_OnViewGrouped"/></Events></FocusBox>
+							</Group>
+						</Group>
+					</Group>
+
+					<!-- Main Content Area (Items Grid/List + Scrollbar + Inspector) -->
+					<Group name="CIContent" dimensions="left:18; right:100%-18; top:108; bottom:100%-56">
+						<!-- Scrollable viewport -->
+						<Group name="CIViewport" dimensions="left:0; width:746; top:0; bottom:100%">
+							<!-- Mousewheel capture behind cards/rows -->
+							<FocusBox dimensions="left:0; width:726; top:0; bottom:100%">
+								<Events><OnScroll bind="CI_OnMouseScroll"/></Events>
+							</FocusBox>
+							<Group id="CIGridNames" dimensions="left:0; width:726; top:0; bottom:100%" style="clipchildren:true"/>
+							<Group id="CIGridIcons" dimensions="left:0; width:726; top:0; bottom:100%" style="clipchildren:true; visible:false"/>
+							<Group id="CIGridList" dimensions="left:0; width:726; top:0; bottom:100%" style="clipchildren:true; visible:false"/>
+							<Text id="CIEmptyLabel" dimensions="left:24; width:678; center-y:50%; height:48" style="font:Demi_13; color:#7F96AC; halign:center; valign:center; wrap:true; visible:false; eatsmice:false"></Text>
+							<!-- Vertical scrollbar -->
+							<Slider id="CIScroll" dimensions="right:100%; width:16; top:0; bottom:100%" class="#Slider" style="thumbsize:1; alpha:1; horizontal:false;">
+								<Events>
+									<OnStateChanged bind="CI_OnScrollSlider"/>
+								</Events>
+							</Slider>
+						</Group>
+
+						<!-- Vertical divider between Grid and Inspector -->
+						<StillArt dimensions="left:756; width:2; top:0; bottom:100%" style="texture:colors; region:white; tint:#3B4F62; alpha:0.9; eatsmice:false"/>
+
+						<!-- Right-Side Item Inspector (Classic Firefall Tooltip Card Layout) -->
+						<Group name="CIInspector" dimensions="left:768; right:100%; top:0; bottom:100%">
+							<!-- Tooltip Card Frame with Rarity-Colored Border -->
+							<!-- Card bottom is moved by CoreInventory.lua: 92 when EQUIP CALLDOWN shows, 50 when it does not. clipchildren keeps text inside the border. -->
+							<Group id="CIInspCard" dimensions="left:4; right:100%-4; top:4; bottom:100%-92" style="clipchildren:true">
+								<StillArt dimensions="dock:fill" style="texture:colors; region:black; tint:#06090D; alpha:0.95; eatsmice:false"/>
+								<StillArt id="CIInspBorderTop" dimensions="left:0; right:100%; top:0; height:2" style="texture:colors; region:white; tint:#6FD05E; alpha:0.95; eatsmice:false"/>
+								<StillArt id="CIInspBorderBot" dimensions="left:0; right:100%; bottom:100%; height:2" style="texture:colors; region:white; tint:#6FD05E; alpha:0.95; eatsmice:false"/>
+								<StillArt id="CIInspBorderLeft" dimensions="left:0; width:2; top:0; bottom:100%" style="texture:colors; region:white; tint:#6FD05E; alpha:0.95; eatsmice:false"/>
+								<StillArt id="CIInspBorderRight" dimensions="right:100%; width:2; top:0; bottom:100%" style="texture:colors; region:white; tint:#6FD05E; alpha:0.95; eatsmice:false"/>
+
+								<!-- Header: Item Name in Rarity Color + Compact Clamped Icon -->
+								<Group dimensions="left:12; right:100%-12; top:10; height:64">
+									<Text id="CIInspName" dimensions="left:0; right:100%-56; top:0; height:48" style="font:Demi_12; color:#6FD05E; halign:left; valign:top; wrap:true; clip:true; eatsmice:false"/>
+									<Text id="CIInspMeta" dimensions="left:0; right:100%-56; top:48; height:16" style="font:UbuntuRegular_10; color:#9FB3C8; halign:left; valign:center; wrap:false; clip:true; eatsmice:false"></Text>
+									<Group dimensions="right:100%; width:48; top:2; height:48">
+										<StillArt id="CIInspIconBorder" dimensions="dock:fill" style="texture:colors; region:white; tint:#3B4F62; alpha:0.9; eatsmice:false"/>
+										<StillArt id="CIInspIconBg" dimensions="left:1; right:100%-1; top:1; bottom:100%-1" style="texture:colors; region:white; tint:#0D131A; alpha:1; eatsmice:false"/>
+										<WebImage id="CIInspWebIcon" dimensions="center-x:50%; center-y:50%; width:40; height:40" style="fixed-bounds:true; valign:center; halign:center; visible:false; eatsmice:false"/>
+										<Icon id="CIInspIcon" dimensions="center-x:50%; center-y:50%; width:40; height:40" style="fixed-bounds:true; valign:center; halign:center; visible:false; eatsmice:false"/>
+									</Group>
+								</Group>
+
+								<!-- Classic Pale-Yellow Description -->
+								<Text id="CIInspDesc" dimensions="left:12; right:100%-12; top:76; height:70" style="font:UbuntuRegular_10; color:#F2E699; halign:left; valign:top; wrap:true; clip:true; eatsmice:false"></Text>
+
+								<!-- Subtle Divider Below Description -->
+								<StillArt id="CIInspDiv1" dimensions="left:12; right:100%-12; top:150; height:1" style="texture:colors; region:white; tint:#5C543A; alpha:0.9; eatsmice:false"/>
+
+								<!-- Clean Stats Block (Quantity shown only when > 1) -->
+								<Text id="CIInspDetails" dimensions="left:12; right:100%-12; top:158; height:150" style="font:UbuntuRegular_10; color:#E8EEF4; halign:left; valign:top; wrap:true; clip:true; eatsmice:false"></Text>
+
+								<!-- Classic Requirements Section (shown only when item has requirements/constraints) -->
+								<Group id="CIInspReqGroup" dimensions="left:12; right:100%-12; bottom:100%-10; height:112" style="visible:false; clipchildren:true">
+									<StillArt dimensions="left:0; right:100%; top:0; height:1" style="texture:colors; region:white; tint:#D8E2EC; alpha:0.9; eatsmice:false"/>
+									<Text id="CIInspReqHeader" dimensions="left:0; right:100%; top:4; height:20" style="font:Demi_12; color:#FFFFFF; halign:left; valign:center; eatsmice:false"/>
+									<StillArt dimensions="left:0; right:100%; top:26; height:1" style="texture:colors; region:white; tint:#D8E2EC; alpha:0.9; eatsmice:false"/>
+									<Text id="CIInspReqText" dimensions="left:0; right:100%; top:32; bottom:100%" style="font:UbuntuRegular_10; color:#D8E2EC; halign:left; valign:top; wrap:true; clip:true; eatsmice:false"></Text>
+								</Group>
+							</Group>
+
+							<!-- Contextual READY CALLDOWN button -->
+							<Group id="CIBtnReadyCalldown" dimensions="left:4; right:100%-4; bottom:100%-48; height:36" style="visible:false">
+								<StillArt dimensions="dock:fill" style="texture:colors; region:white; tint:#265B4A; alpha:0.98; eatsmice:false"/>
+								<StillArt dimensions="left:0; right:100%; top:0; height:1" style="texture:colors; region:white; tint:#5AD4A6; alpha:1; eatsmice:false"/>
+								<StillArt dimensions="left:0; right:100%; bottom:100%; height:1" style="texture:colors; region:white; tint:#5AD4A6; alpha:1; eatsmice:false"/>
+								<Text id="CIStatic_16" dimensions="dock:fill" style="font:Demi_11; color:#E8FFF5; halign:center; valign:center; eatsmice:false"/>
+								<FocusBox dimensions="dock:fill" style="cursor:sys_hand"><Events><OnMouseDown bind="CI_OnReadyCalldownClick"/></Events></FocusBox>
+							</Group>
+
+							<!-- LINK IN CHAT button (left half of the bottom row; posts an item link into the chat input) -->
+							<Group id="CIBtnLinkChat" dimensions="left:4; right:50%-2; bottom:100%-6; height:36" style="visible:false">
+								<StillArt dimensions="dock:fill" style="texture:colors; region:white; tint:#1F3A52; alpha:0.96; eatsmice:false"/>
+								<StillArt dimensions="left:0; right:100%; top:0; height:1" style="texture:colors; region:white; tint:#5C8CB8; alpha:1; eatsmice:false"/>
+								<StillArt dimensions="left:0; right:100%; bottom:100%; height:1" style="texture:colors; region:white; tint:#5C8CB8; alpha:1; eatsmice:false"/>
+								<Text id="CILinkChatLabel" dimensions="dock:fill" style="font:Demi_11; color:#DCEEFF; halign:center; valign:center; eatsmice:false"/>
+								<FocusBox dimensions="dock:fill" style="cursor:sys_hand"><Events><OnMouseDown bind="CI_OnLinkInChat"/></Events></FocusBox>
+							</Group>
+							<!-- DESTROY ITEM / DESTROY SELECTED button -->
+							<Group id="CIBtnDestroy" dimensions="left:50%+2; right:100%-4; bottom:100%-6; height:36" style="visible:false">
+								<StillArt dimensions="dock:fill" style="texture:colors; region:white; tint:#5C2720; alpha:0.96; eatsmice:false"/>
+								<StillArt dimensions="left:0; right:100%; top:0; height:1" style="texture:colors; region:white; tint:#B05447; alpha:1; eatsmice:false"/>
+								<StillArt dimensions="left:0; right:100%; bottom:100%; height:1" style="texture:colors; region:white; tint:#B05447; alpha:1; eatsmice:false"/>
+								<Text id="CIStatic_17" dimensions="dock:fill" style="font:Demi_11; color:#FFE6E2; halign:center; valign:center; eatsmice:false"/>
+								<FocusBox dimensions="dock:fill" style="cursor:sys_hand"><Events><OnMouseDown bind="CI_OnDestroyClick"/></Events></FocusBox>
+							</Group>
+						</Group>
+					</Group>
+					<!-- Footer divider -->
+					<StillArt dimensions="left:18; right:100%-18; bottom:100%-48; height:1" style="texture:colors; region:white; tint:#2B3B4C; alpha:0.9; eatsmice:false"/>
+
+					<!-- Bottom Footer bar -->
+					<Group name="CIFooter" dimensions="left:18; right:100%-18; bottom:100%-10; height:32">
+						<!-- DESTROY SELECTED -->
+						<Group dimensions="left:0; width:138; top:0; height:30">
+							<StillArt dimensions="dock:fill" style="texture:colors; region:white; tint:#1A242E; alpha:0.96; eatsmice:false"/>
+							<StillArt dimensions="left:0; right:100%; top:0; height:1" style="texture:colors; region:white; tint:#4A5F73; alpha:0.9; eatsmice:false"/>
+							<StillArt dimensions="left:0; right:100%; bottom:100%; height:1" style="texture:colors; region:white; tint:#4A5F73; alpha:0.9; eatsmice:false"/>
+							<Text id="CIStatic_18" dimensions="dock:fill" style="font:Demi_9; color:#D8E4F0; halign:center; valign:center; eatsmice:false"/>
+							<FocusBox dimensions="dock:fill" style="cursor:sys_hand"><Events><OnMouseDown bind="CI_OnDestroyClick"/></Events></FocusBox>
+						</Group>
+						<!-- MULTI-SELECT toggle (right beside Destroy Selected; also works with Shift+Click) -->
+						<Group id="CIBtnMultiSelect" dimensions="left:146; width:114; top:0; height:30">
+							<StillArt id="CIMultiBtnBg" dimensions="dock:fill" style="texture:colors; region:white; tint:#1A2B3C; alpha:0.96; eatsmice:false"/>
+							<StillArt id="CIMultiBtnTop" dimensions="left:0; right:100%; top:0; height:1" style="texture:colors; region:white; tint:#567D9E; alpha:0.9; eatsmice:false"/>
+							<StillArt id="CIMultiBtnBot" dimensions="left:0; right:100%; bottom:100%; height:1" style="texture:colors; region:white; tint:#567D9E; alpha:0.9; eatsmice:false"/>
+							<Text id="CIMultiBtnLabel" dimensions="dock:fill" style="font:Demi_9; color:#C4D9EC; halign:center; valign:center; eatsmice:false"/>
+							<FocusBox dimensions="dock:fill" style="cursor:sys_hand"><Events><OnMouseDown bind="CI_OnMultiSelectToggle"/></Events></FocusBox>
+						</Group>
+						<!-- REFRESH -->
+						<Group dimensions="left:268; width:82; top:0; height:30">
+							<StillArt dimensions="dock:fill" style="texture:colors; region:white; tint:#1A242E; alpha:0.96; eatsmice:false"/>
+							<StillArt dimensions="left:0; right:100%; top:0; height:1" style="texture:colors; region:white; tint:#4A5F73; alpha:0.9; eatsmice:false"/>
+							<StillArt dimensions="left:0; right:100%; bottom:100%; height:1" style="texture:colors; region:white; tint:#4A5F73; alpha:0.9; eatsmice:false"/>
+							<Text id="CIStatic_19" dimensions="dock:fill" style="font:Demi_9; color:#D8E4F0; halign:center; valign:center; eatsmice:false"/>
+							<FocusBox dimensions="dock:fill" style="cursor:sys_hand"><Events><OnMouseDown bind="CI_OnRefreshClick"/></Events></FocusBox>
+						</Group>
+						<!-- STOCK WEB UI -->
+						<Group dimensions="left:358; width:112; top:0; height:30">
+							<StillArt dimensions="dock:fill" style="texture:colors; region:white; tint:#1A2E3E; alpha:0.96; eatsmice:false"/>
+							<StillArt dimensions="left:0; right:100%; top:0; height:1" style="texture:colors; region:white; tint:#567D9E; alpha:0.9; eatsmice:false"/>
+							<StillArt dimensions="left:0; right:100%; bottom:100%; height:1" style="texture:colors; region:white; tint:#567D9E; alpha:0.9; eatsmice:false"/>
+							<Text id="CIStatic_20" dimensions="dock:fill" style="font:Demi_9; color:#CFE4F7; halign:center; valign:center; eatsmice:false"/>
+							<FocusBox dimensions="dock:fill" style="cursor:sys_hand"><Events><OnMouseDown bind="CI_OnStockWebClick"/></Events></FocusBox>
+						</Group>
+
+						<!-- Status feedback message (clipped inside its own box between buttons and Currencies) -->
+						<Group dimensions="left:480; right:100%-346; top:0; height:30" style="clip-children:true">
+							<Text id="CIStatusLabel" dimensions="dock:fill" style="font:Demi_9; color:#8FB8DF; halign:left; valign:center; wrap:false; eatsmice:false"></Text>
+						</Group>
+
+						<!-- Currencies popup button (left of Crystite) -->
+						<Group id="CIBtnCurrencies" dimensions="right:100%-240; width:96; top:0; height:30">
+							<StillArt dimensions="dock:fill" style="texture:colors; region:white; tint:#1A2B3C; alpha:0.96; eatsmice:false"/>
+							<StillArt dimensions="left:0; right:100%; top:0; height:1" style="texture:colors; region:white; tint:#567D9E; alpha:0.9; eatsmice:false"/>
+							<StillArt dimensions="left:0; right:100%; bottom:100%; height:1" style="texture:colors; region:white; tint:#567D9E; alpha:0.9; eatsmice:false"/>
+							<Text id="CICurrenciesBtnLabel" dimensions="dock:fill" style="font:Demi_9; color:#E8D39B; halign:center; valign:center; eatsmice:false"/>
+							<FocusBox dimensions="dock:fill" style="cursor:sys_hand"><Events><OnMouseDown bind="CI_OnCurrenciesToggle"/></Events></FocusBox>
+						</Group>						<!-- Crystite balance readout with stock currency icon -->
+						<Text id="CIStatic_21" dimensions="right:100%-156; width:76; top:0; height:30" style="font:Demi_9; color:#8FA6BC; halign:right; valign:center; eatsmice:false"/>
+						<Text id="CICrystiteVal" dimensions="right:100%-28; width:122; top:0; height:30" style="font:Demi_15; color:#FFFFFF; halign:right; valign:center; eatsmice:false"/>
+						<StillArt dimensions="right:100%-2; center-y:50%; width:18; height:18" style="texture:currency; region:crystite_16; eatsmice:false"/>
+					</Group>
+
+					<!-- Popup Dropdowns (on top of grid) -->
+					<Group id="CITypeMenu" dimensions="left:308; top:102; width:188; height:200" style="visible:false">
+						<StillArt dimensions="dock:fill" style="texture:colors; region:black; tint:#0A1016; alpha:0.99; eatsmice:false; shadow:1"/>
+						<StillArt dimensions="left:0; right:100%; top:0; height:1" style="texture:colors; region:white; tint:#6D8AA4; alpha:1; eatsmice:false"/>
+						<StillArt dimensions="left:0; right:100%; bottom:100%; height:1" style="texture:colors; region:white; tint:#6D8AA4; alpha:1; eatsmice:false"/>
+						<StillArt dimensions="left:0; width:1; top:0; bottom:100%" style="texture:colors; region:white; tint:#6D8AA4; alpha:1; eatsmice:false"/>
+						<StillArt dimensions="right:100%; width:1; top:0; bottom:100%" style="texture:colors; region:white; tint:#6D8AA4; alpha:1; eatsmice:false"/>
+					</Group>
+
+					<Group id="CISortMenu" dimensions="left:492; top:102; width:152; height:152" style="visible:false">
+						<StillArt dimensions="dock:fill" style="texture:colors; region:black; tint:#0A1016; alpha:0.99; eatsmice:false; shadow:1"/>
+						<StillArt dimensions="left:0; right:100%; top:0; height:1" style="texture:colors; region:white; tint:#6D8AA4; alpha:1; eatsmice:false"/>
+						<StillArt dimensions="left:0; right:100%; bottom:100%; height:1" style="texture:colors; region:white; tint:#6D8AA4; alpha:1; eatsmice:false"/>
+						<StillArt dimensions="left:0; width:1; top:0; bottom:100%" style="texture:colors; region:white; tint:#6D8AA4; alpha:1; eatsmice:false"/>
+						<StillArt dimensions="right:100%; width:1; top:0; bottom:100%" style="texture:colors; region:white; tint:#6D8AA4; alpha:1; eatsmice:false"/>
+					</Group>
+					<!-- Inline Destroy Confirmation Dialog (keeps Inventory open) -->
+					<Group id="CIDestroyConfirm" dimensions="left:165; top:248; width:430; height:128" style="visible:false">
+						<StillArt dimensions="dock:fill" style="texture:colors; region:black; tint:#0B1118; alpha:0.98; eatsmice:true; shadow:1"/>
+						<StillArt dimensions="left:0; right:100%; top:0; height:2" style="texture:colors; region:white; tint:#D95C5C; alpha:1; eatsmice:false"/>
+						<StillArt dimensions="left:0; right:100%; bottom:100%; height:1" style="texture:colors; region:white; tint:#8A3A3A; alpha:0.95; eatsmice:false"/>
+						<StillArt dimensions="left:0; width:1; top:0; bottom:100%" style="texture:colors; region:white; tint:#8A3A3A; alpha:0.95; eatsmice:false"/>
+						<StillArt dimensions="right:100%; width:1; top:0; bottom:100%" style="texture:colors; region:white; tint:#8A3A3A; alpha:0.95; eatsmice:false"/>
+						<Text id="CIDestroyConfirmTitle" dimensions="left:14; right:100%-14; top:10; height:20" style="font:Demi_11; color:#FF8E8E; halign:left; valign:center; eatsmice:false"/>
+						<Text id="CIDestroyConfirmMsg" dimensions="left:14; right:100%-14; top:34; height:44" style="font:Demi_10; color:#D8E6F2; halign:left; valign:top; wrap:true; eatsmice:false"/>
+						<Group dimensions="right:100%-118; width:96; bottom:100%-12; height:28">
+							<StillArt dimensions="dock:fill" style="texture:colors; region:white; tint:#1C2B3A; alpha:0.96; eatsmice:false"/>
+							<StillArt dimensions="left:0; right:100%; top:0; height:1" style="texture:colors; region:white; tint:#567D9E; alpha:0.9; eatsmice:false"/>
+							<StillArt dimensions="left:0; right:100%; bottom:100%; height:1" style="texture:colors; region:white; tint:#567D9E; alpha:0.9; eatsmice:false"/>
+							<Text id="CIDestroyCancelLabel" dimensions="dock:fill" style="font:Demi_9; color:#CFE4F7; halign:center; valign:center; eatsmice:false"/>
+							<FocusBox dimensions="dock:fill" style="cursor:sys_hand"><Events><OnMouseDown bind="CI_OnDestroyCancel"/></Events></FocusBox>
+						</Group>
+						<Group dimensions="right:100%-14; width:96; bottom:100%-12; height:28">
+							<StillArt dimensions="dock:fill" style="texture:colors; region:white; tint:#4D1C1C; alpha:0.96; eatsmice:false"/>
+							<StillArt dimensions="left:0; right:100%; top:0; height:1" style="texture:colors; region:white; tint:#E05A5A; alpha:0.95; eatsmice:false"/>
+							<StillArt dimensions="left:0; right:100%; bottom:100%; height:1" style="texture:colors; region:white; tint:#E05A5A; alpha:0.95; eatsmice:false"/>
+							<Text id="CIDestroyOkLabel" dimensions="dock:fill" style="font:Demi_9; color:#FFD2D2; halign:center; valign:center; eatsmice:false"/>
+							<FocusBox dimensions="dock:fill" style="cursor:sys_hand"><Events><OnMouseDown bind="CI_OnDestroyConfirmOk"/></Events></FocusBox>
+						</Group>
+					</Group>
+
+					<!-- Small Destroy Error Toast Popup (auto-dismisses, click to dismiss, keeps Inventory open) -->
+					<Group id="CIDestroyPopup" dimensions="left:110; bottom:100%-56; width:560; height:94" style="visible:false">
+						<StillArt dimensions="dock:fill" style="texture:colors; region:black; tint:#1A0B0D; alpha:0.97; eatsmice:true; shadow:1"/>
+						<StillArt dimensions="left:0; width:4; top:0; bottom:100%" style="texture:colors; region:white; tint:#FF5E5E; alpha:1; eatsmice:false"/>
+						<StillArt dimensions="left:0; right:100%; top:0; height:1" style="texture:colors; region:white; tint:#C84646; alpha:0.95; eatsmice:false"/>
+						<StillArt dimensions="left:0; right:100%; bottom:100%; height:1" style="texture:colors; region:white; tint:#C84646; alpha:0.95; eatsmice:false"/>
+						<StillArt dimensions="right:100%; width:1; top:0; bottom:100%" style="texture:colors; region:white; tint:#C84646; alpha:0.95; eatsmice:false"/>
+						<Text id="CIDestroyPopupTitle" dimensions="left:16; right:100%-64; top:8; height:18" style="font:Demi_10; color:#FF8484; halign:left; valign:center; eatsmice:false"/>
+						<Text id="CIDestroyPopupDismiss" dimensions="right:100%-10; width:54; top:8; height:18" style="font:Demi_8; color:#B0888C; halign:right; valign:center; eatsmice:false"/>
+						<Text id="CIDestroyPopupMsg" dimensions="left:16; right:100%-14; top:28; height:58" style="font:Demi_9; color:#F5DADA; halign:left; valign:top; wrap:true; eatsmice:false"/>
+						<FocusBox dimensions="dock:fill" style="cursor:sys_hand"><Events><OnMouseDown bind="CI_HideDestroyPopup"/></Events></FocusBox>
+					</Group>
+					<!-- Currencies click-away backdrop & summary popup (anchored above bottom-right bar) -->
+					<FocusBox id="CICurrBackdrop" dimensions="dock:fill" style="visible:false">
+						<Events>
+							<OnMouseDown bind="CI_HideCurrencies"/>
+							<OnRightMouse bind="CI_HideCurrencies"/>
+						</Events>
+					</FocusBox>
+					<Group id="CICurrencyPopup" dimensions="right:100%-14; bottom:100%-56; width:340; height:140" style="visible:false">
+						<StillArt dimensions="dock:fill" style="texture:colors; region:black; tint:#0A1118; alpha:0.98; eatsmice:true; shadow:1"/>
+						<StillArt dimensions="left:0; right:100%; top:0; height:2" style="texture:colors; region:white; tint:#DFC896; alpha:1; eatsmice:false"/>
+						<StillArt dimensions="left:0; right:100%; bottom:100%; height:1" style="texture:colors; region:white; tint:#567D9E; alpha:0.95; eatsmice:false"/>
+						<StillArt dimensions="left:0; width:1; top:0; bottom:100%" style="texture:colors; region:white; tint:#567D9E; alpha:0.95; eatsmice:false"/>
+						<StillArt dimensions="right:100%; width:1; top:0; bottom:100%" style="texture:colors; region:white; tint:#567D9E; alpha:0.95; eatsmice:false"/>
+						<Text id="CICurrTitle" dimensions="left:12; right:100%-64; top:8; height:20" style="font:Demi_11; color:#E8D39B; halign:left; valign:center; eatsmice:false"/>
+						<Group dimensions="right:100%-10; width:48; top:8; height:20">
+							<Text id="CICurrCloseLabel" dimensions="dock:fill" style="font:Demi_8; color:#9AB4CC; halign:right; valign:center; eatsmice:false"/>
+							<FocusBox dimensions="dock:fill" style="cursor:sys_hand"><Events><OnMouseDown bind="CI_HideCurrencies"/></Events></FocusBox>
+						</Group>
+						<Group id="CICurrRow_1" dimensions="left:12; right:100%-12; top:36; height:24" style="visible:false">
+							<StillArt dimensions="dock:fill" style="texture:colors; region:white; tint:#14202C; alpha:0.8; eatsmice:false"/>
+							<StillArt id="CICurrCryIcon_1" dimensions="left:6; center-y:50%; width:18; height:18" style="texture:currency; region:crystite_16; visible:false; eatsmice:false"/>
+							<WebImage id="CICurrWebIcon_1" dimensions="left:6; center-y:50%; width:18; height:18" style="fixed-bounds:true; valign:center; halign:center; visible:false; eatsmice:false"/>
+							<Icon id="CICurrIcon_1" dimensions="left:6; center-y:50%; width:18; height:18" style="fixed-bounds:true; valign:center; halign:center; visible:false; eatsmice:false"/>
+							<Text id="CICurrName_1" dimensions="left:30; right:100%-96; top:0; bottom:100%" style="font:Demi_9; color:#D8E6F2; halign:left; valign:center; wrap:false; eatsmice:false"/>
+							<Text id="CICurrVal_1" dimensions="right:100%-8; width:88; top:0; bottom:100%" style="font:Demi_10; color:#F2DC9B; halign:right; valign:center; wrap:false; eatsmice:false"/>
+						</Group>
+						<Group id="CICurrRow_2" dimensions="left:12; right:100%-12; top:62; height:24" style="visible:false">
+							<StillArt dimensions="dock:fill" style="texture:colors; region:white; tint:#14202C; alpha:0.8; eatsmice:false"/>
+							<StillArt id="CICurrCryIcon_2" dimensions="left:6; center-y:50%; width:18; height:18" style="texture:currency; region:crystite_16; visible:false; eatsmice:false"/>
+							<WebImage id="CICurrWebIcon_2" dimensions="left:6; center-y:50%; width:18; height:18" style="fixed-bounds:true; valign:center; halign:center; visible:false; eatsmice:false"/>
+							<Icon id="CICurrIcon_2" dimensions="left:6; center-y:50%; width:18; height:18" style="fixed-bounds:true; valign:center; halign:center; visible:false; eatsmice:false"/>
+							<Text id="CICurrName_2" dimensions="left:30; right:100%-96; top:0; bottom:100%" style="font:Demi_9; color:#D8E6F2; halign:left; valign:center; wrap:false; eatsmice:false"/>
+							<Text id="CICurrVal_2" dimensions="right:100%-8; width:88; top:0; bottom:100%" style="font:Demi_10; color:#F2DC9B; halign:right; valign:center; wrap:false; eatsmice:false"/>
+						</Group>
+						<Group id="CICurrRow_3" dimensions="left:12; right:100%-12; top:88; height:24" style="visible:false">
+							<StillArt dimensions="dock:fill" style="texture:colors; region:white; tint:#14202C; alpha:0.8; eatsmice:false"/>
+							<StillArt id="CICurrCryIcon_3" dimensions="left:6; center-y:50%; width:18; height:18" style="texture:currency; region:crystite_16; visible:false; eatsmice:false"/>
+							<WebImage id="CICurrWebIcon_3" dimensions="left:6; center-y:50%; width:18; height:18" style="fixed-bounds:true; valign:center; halign:center; visible:false; eatsmice:false"/>
+							<Icon id="CICurrIcon_3" dimensions="left:6; center-y:50%; width:18; height:18" style="fixed-bounds:true; valign:center; halign:center; visible:false; eatsmice:false"/>
+							<Text id="CICurrName_3" dimensions="left:30; right:100%-96; top:0; bottom:100%" style="font:Demi_9; color:#D8E6F2; halign:left; valign:center; wrap:false; eatsmice:false"/>
+							<Text id="CICurrVal_3" dimensions="right:100%-8; width:88; top:0; bottom:100%" style="font:Demi_10; color:#F2DC9B; halign:right; valign:center; wrap:false; eatsmice:false"/>
+						</Group>
+						<Group id="CICurrRow_4" dimensions="left:12; right:100%-12; top:114; height:24" style="visible:false">
+							<StillArt dimensions="dock:fill" style="texture:colors; region:white; tint:#14202C; alpha:0.8; eatsmice:false"/>
+							<StillArt id="CICurrCryIcon_4" dimensions="left:6; center-y:50%; width:18; height:18" style="texture:currency; region:crystite_16; visible:false; eatsmice:false"/>
+							<WebImage id="CICurrWebIcon_4" dimensions="left:6; center-y:50%; width:18; height:18" style="fixed-bounds:true; valign:center; halign:center; visible:false; eatsmice:false"/>
+							<Icon id="CICurrIcon_4" dimensions="left:6; center-y:50%; width:18; height:18" style="fixed-bounds:true; valign:center; halign:center; visible:false; eatsmice:false"/>
+							<Text id="CICurrName_4" dimensions="left:30; right:100%-96; top:0; bottom:100%" style="font:Demi_9; color:#D8E6F2; halign:left; valign:center; wrap:false; eatsmice:false"/>
+							<Text id="CICurrVal_4" dimensions="right:100%-8; width:88; top:0; bottom:100%" style="font:Demi_10; color:#F2DC9B; halign:right; valign:center; wrap:false; eatsmice:false"/>
+						</Group>
+						<Group id="CICurrRow_5" dimensions="left:12; right:100%-12; top:140; height:24" style="visible:false">
+							<StillArt dimensions="dock:fill" style="texture:colors; region:white; tint:#14202C; alpha:0.8; eatsmice:false"/>
+							<StillArt id="CICurrCryIcon_5" dimensions="left:6; center-y:50%; width:18; height:18" style="texture:currency; region:crystite_16; visible:false; eatsmice:false"/>
+							<WebImage id="CICurrWebIcon_5" dimensions="left:6; center-y:50%; width:18; height:18" style="fixed-bounds:true; valign:center; halign:center; visible:false; eatsmice:false"/>
+							<Icon id="CICurrIcon_5" dimensions="left:6; center-y:50%; width:18; height:18" style="fixed-bounds:true; valign:center; halign:center; visible:false; eatsmice:false"/>
+							<Text id="CICurrName_5" dimensions="left:30; right:100%-96; top:0; bottom:100%" style="font:Demi_9; color:#D8E6F2; halign:left; valign:center; wrap:false; eatsmice:false"/>
+							<Text id="CICurrVal_5" dimensions="right:100%-8; width:88; top:0; bottom:100%" style="font:Demi_10; color:#F2DC9B; halign:right; valign:center; wrap:false; eatsmice:false"/>
+						</Group>
+						<Group id="CICurrRow_6" dimensions="left:12; right:100%-12; top:166; height:24" style="visible:false">
+							<StillArt dimensions="dock:fill" style="texture:colors; region:white; tint:#14202C; alpha:0.8; eatsmice:false"/>
+							<StillArt id="CICurrCryIcon_6" dimensions="left:6; center-y:50%; width:18; height:18" style="texture:currency; region:crystite_16; visible:false; eatsmice:false"/>
+							<WebImage id="CICurrWebIcon_6" dimensions="left:6; center-y:50%; width:18; height:18" style="fixed-bounds:true; valign:center; halign:center; visible:false; eatsmice:false"/>
+							<Icon id="CICurrIcon_6" dimensions="left:6; center-y:50%; width:18; height:18" style="fixed-bounds:true; valign:center; halign:center; visible:false; eatsmice:false"/>
+							<Text id="CICurrName_6" dimensions="left:30; right:100%-96; top:0; bottom:100%" style="font:Demi_9; color:#D8E6F2; halign:left; valign:center; wrap:false; eatsmice:false"/>
+							<Text id="CICurrVal_6" dimensions="right:100%-8; width:88; top:0; bottom:100%" style="font:Demi_10; color:#F2DC9B; halign:right; valign:center; wrap:false; eatsmice:false"/>
+						</Group>
+						<Group id="CICurrRow_7" dimensions="left:12; right:100%-12; top:192; height:24" style="visible:false">
+							<StillArt dimensions="dock:fill" style="texture:colors; region:white; tint:#14202C; alpha:0.8; eatsmice:false"/>
+							<StillArt id="CICurrCryIcon_7" dimensions="left:6; center-y:50%; width:18; height:18" style="texture:currency; region:crystite_16; visible:false; eatsmice:false"/>
+							<WebImage id="CICurrWebIcon_7" dimensions="left:6; center-y:50%; width:18; height:18" style="fixed-bounds:true; valign:center; halign:center; visible:false; eatsmice:false"/>
+							<Icon id="CICurrIcon_7" dimensions="left:6; center-y:50%; width:18; height:18" style="fixed-bounds:true; valign:center; halign:center; visible:false; eatsmice:false"/>
+							<Text id="CICurrName_7" dimensions="left:30; right:100%-96; top:0; bottom:100%" style="font:Demi_9; color:#D8E6F2; halign:left; valign:center; wrap:false; eatsmice:false"/>
+							<Text id="CICurrVal_7" dimensions="right:100%-8; width:88; top:0; bottom:100%" style="font:Demi_10; color:#F2DC9B; halign:right; valign:center; wrap:false; eatsmice:false"/>
+						</Group>
+						<Group id="CICurrRow_8" dimensions="left:12; right:100%-12; top:218; height:24" style="visible:false">
+							<StillArt dimensions="dock:fill" style="texture:colors; region:white; tint:#14202C; alpha:0.8; eatsmice:false"/>
+							<StillArt id="CICurrCryIcon_8" dimensions="left:6; center-y:50%; width:18; height:18" style="texture:currency; region:crystite_16; visible:false; eatsmice:false"/>
+							<WebImage id="CICurrWebIcon_8" dimensions="left:6; center-y:50%; width:18; height:18" style="fixed-bounds:true; valign:center; halign:center; visible:false; eatsmice:false"/>
+							<Icon id="CICurrIcon_8" dimensions="left:6; center-y:50%; width:18; height:18" style="fixed-bounds:true; valign:center; halign:center; visible:false; eatsmice:false"/>
+							<Text id="CICurrName_8" dimensions="left:30; right:100%-96; top:0; bottom:100%" style="font:Demi_9; color:#D8E6F2; halign:left; valign:center; wrap:false; eatsmice:false"/>
+							<Text id="CICurrVal_8" dimensions="right:100%-8; width:88; top:0; bottom:100%" style="font:Demi_10; color:#F2DC9B; halign:right; valign:center; wrap:false; eatsmice:false"/>
+						</Group>
+						<Group id="CICurrRow_9" dimensions="left:12; right:100%-12; top:244; height:24" style="visible:false">
+							<StillArt dimensions="dock:fill" style="texture:colors; region:white; tint:#14202C; alpha:0.8; eatsmice:false"/>
+							<StillArt id="CICurrCryIcon_9" dimensions="left:6; center-y:50%; width:18; height:18" style="texture:currency; region:crystite_16; visible:false; eatsmice:false"/>
+							<WebImage id="CICurrWebIcon_9" dimensions="left:6; center-y:50%; width:18; height:18" style="fixed-bounds:true; valign:center; halign:center; visible:false; eatsmice:false"/>
+							<Icon id="CICurrIcon_9" dimensions="left:6; center-y:50%; width:18; height:18" style="fixed-bounds:true; valign:center; halign:center; visible:false; eatsmice:false"/>
+							<Text id="CICurrName_9" dimensions="left:30; right:100%-96; top:0; bottom:100%" style="font:Demi_9; color:#D8E6F2; halign:left; valign:center; wrap:false; eatsmice:false"/>
+							<Text id="CICurrVal_9" dimensions="right:100%-8; width:88; top:0; bottom:100%" style="font:Demi_10; color:#F2DC9B; halign:right; valign:center; wrap:false; eatsmice:false"/>
+						</Group>
+						<Group id="CICurrRow_10" dimensions="left:12; right:100%-12; top:270; height:24" style="visible:false">
+							<StillArt dimensions="dock:fill" style="texture:colors; region:white; tint:#14202C; alpha:0.8; eatsmice:false"/>
+							<StillArt id="CICurrCryIcon_10" dimensions="left:6; center-y:50%; width:18; height:18" style="texture:currency; region:crystite_16; visible:false; eatsmice:false"/>
+							<WebImage id="CICurrWebIcon_10" dimensions="left:6; center-y:50%; width:18; height:18" style="fixed-bounds:true; valign:center; halign:center; visible:false; eatsmice:false"/>
+							<Icon id="CICurrIcon_10" dimensions="left:6; center-y:50%; width:18; height:18" style="fixed-bounds:true; valign:center; halign:center; visible:false; eatsmice:false"/>
+							<Text id="CICurrName_10" dimensions="left:30; right:100%-96; top:0; bottom:100%" style="font:Demi_9; color:#D8E6F2; halign:left; valign:center; wrap:false; eatsmice:false"/>
+							<Text id="CICurrVal_10" dimensions="right:100%-8; width:88; top:0; bottom:100%" style="font:Demi_10; color:#F2DC9B; halign:right; valign:center; wrap:false; eatsmice:false"/>
+						</Group>
+					</Group>
+					<!-- Right-click context menu click-away backdrop & popup -->
+					<FocusBox id="CICtxBackdrop" dimensions="dock:fill" style="visible:false">
+						<Events>
+							<OnMouseDown bind="CI_HideCtxMenu"/>
+							<OnRightMouse bind="CI_HideCtxMenu"/>
+						</Events>
+					</FocusBox>
+					<Group id="CICtxMenu" dimensions="left:200; top:200; width:176; height:64" style="visible:false">
+						<StillArt dimensions="dock:fill" style="texture:colors; region:black; tint:#0A1118; alpha:0.98; eatsmice:true; shadow:1"/>
+						<StillArt dimensions="left:0; right:100%; top:0; height:1" style="texture:colors; region:white; tint:#6D8AA4; alpha:1; eatsmice:false"/>
+						<StillArt dimensions="left:0; right:100%; bottom:100%; height:1" style="texture:colors; region:white; tint:#6D8AA4; alpha:1; eatsmice:false"/>
+						<StillArt dimensions="left:0; width:1; top:0; bottom:100%" style="texture:colors; region:white; tint:#6D8AA4; alpha:1; eatsmice:false"/>
+						<StillArt dimensions="right:100%; width:1; top:0; bottom:100%" style="texture:colors; region:white; tint:#6D8AA4; alpha:1; eatsmice:false"/>
+						<Group id="CICtxRowEquip" dimensions="left:4; right:100%-4; top:4; height:26" style="visible:false">
+							<StillArt dimensions="dock:fill" style="texture:colors; region:white; tint:#1A2D3E; alpha:0.92; eatsmice:false"/>
+							<Text id="CICtxEquipLabel" dimensions="left:10; right:100%-8; top:0; bottom:100%" style="font:Demi_9; color:#E8D39B; halign:left; valign:center; eatsmice:false"/>
+							<FocusBox dimensions="dock:fill" style="cursor:sys_hand"><Events><OnMouseDown bind="CI_OnCtxEquip"/></Events></FocusBox>
+						</Group>
+						<!-- Favorite / Unfavorite (label set by CoreInventory.lua) -->
+						<Group id="CICtxRowFav" dimensions="left:4; right:100%-4; top:4; height:26">
+							<StillArt dimensions="dock:fill" style="texture:colors; region:white; tint:#2E2A18; alpha:0.92; eatsmice:false"/>
+							<StillArt dimensions="left:8; center-y:50%; width:12; height:12" style="texture:MapMarkers; region:misc; tint:#FFD84D; eatsmice:false"/>
+							<Text id="CICtxFavLabel" dimensions="left:26; right:100%-8; top:0; bottom:100%" style="font:Demi_9; color:#FFD84D; halign:left; valign:center; eatsmice:false"/>
+							<FocusBox dimensions="dock:fill" style="cursor:sys_hand"><Events><OnMouseDown bind="CI_OnCtxFavorite"/></Events></FocusBox>
+						</Group>
+						<Group id="CICtxRowLink" dimensions="left:4; right:100%-4; top:4; height:26">
+							<StillArt dimensions="dock:fill" style="texture:colors; region:white; tint:#1A2D3E; alpha:0.92; eatsmice:false"/>
+							<Text id="CICtxLinkLabel" dimensions="left:10; right:100%-8; top:0; bottom:100%" style="font:Demi_9; color:#BFE0FF; halign:left; valign:center; eatsmice:false"/>
+							<FocusBox dimensions="dock:fill" style="cursor:sys_hand"><Events><OnMouseDown bind="CI_OnCtxLink"/></Events></FocusBox>
+						</Group>
+						<Group id="CICtxRowDestroy" dimensions="left:4; right:100%-4; top:4; height:26">
+							<StillArt dimensions="dock:fill" style="texture:colors; region:white; tint:#36181B; alpha:0.92; eatsmice:false"/>
+							<Text id="CICtxDestroyLabel" dimensions="left:10; right:100%-8; top:0; bottom:100%" style="font:Demi_9; color:#FFB3B3; halign:left; valign:center; eatsmice:false"/>
+							<FocusBox dimensions="dock:fill" style="cursor:sys_hand"><Events><OnMouseDown bind="CI_OnCtxDestroy"/></Events></FocusBox>
+						</Group>
+					</Group>
+				</Group>
+			</Children>
+			<OnOpen bind="CI_OnOpen"/>
+			<OnClose bind="CI_OnClose"/>
+			<OnEscape bind="CI_OnEscape"/>
+		</PanelFrame>
+	</Frames>
+
+</Component>

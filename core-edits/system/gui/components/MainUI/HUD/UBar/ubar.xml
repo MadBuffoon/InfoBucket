@@ -1,0 +1,145 @@
+
+<?xml version="1.0" encoding="utf-8"?>
+<Component xmlns="http://www.red5studios.com/"
+xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xsd">
+	<Info
+		title="U-Bar"
+		author="John Su / Brian Blose"
+		description="Displays player's main bar"
+		url="http://www.red5studios.com/"
+		uiVersion="1000"
+	/>
+
+	<Events>
+		<Event name="ON_COMPONENT_LOAD"			bind="OnComponentLoad" />
+		<Event name="ON_PLAYER_READY"			bind="OnPlayerReady" />
+		<Event name="ON_HEALTH_CHANGED"			bind="OnVitalsChanged" />
+		<Event name="ON_TOOK_HIT"		 		bind="OnTookHit" />
+		<Event name="MY_HUD_SHOW"				bind="OnHudShow"/>
+		<Event name="MY_VEHICLE_MODE_SHOW"		bind="OnVehicleModeShow"/>
+		<Event name="MY_ABPREVIEW"				bind="OnABPreviewFoot"/>
+		<Event name="ON_SPECTATOR_MODE"			bind="OnSpectatorMode" />
+		<Event name="ON_SPECTATE_PLAYER"		bind="OnSpectatePlayer" />
+	</Events>
+
+	<Textures>
+		<Texture name="framing" src="components/MainUI/HUD/UBar/textures/framing.dds" premultiplied="true">
+			<Region name="health_icon" top="26" bottom="82" left="46" right="102" />
+			<Region name="weapon_icon" top="84" bottom="140" left="46" right="102" />
+			<Region name="wing" top="0" bottom="24" left="46" right="136" />
+			<Region name="wing_mh" top="0" bottom="24" left="136" right="46" />
+			<Region name="tab" top="0" bottom="152" left="0" right="44" />
+			<Region name="tab_mh" top="0" bottom="152" left="44" right="0" />
+		</Texture>
+
+		<Texture name="HUD" src="components/MainUI/HUD/UBar/textures/HUD.dds" premultiplied="true">
+			<Region name="anchor" top="0" bottom="128" left="0" right="96" />
+			<Region name="anchor_mh" top="0" bottom="128" left="96" right="0" />
+			<Region name="gradient_diag" top="130" bottom="192" left="98" right="160" />
+			<Region name="gradient_diag_mh" top="130" bottom="192" left="160" right="98" />
+			<Region name="plus" top="130" bottom="192" left="0" right="62" />
+			<Region name="warning" top="0" bottom="62" left="98" right="160" />
+		</Texture>
+		<!--
+		<RenderTarget name="XP_Bar" height="32" width="256">
+			<Region name="whole" top="1" bottom="32" left="0" right="256"/>
+			<Region name="top" top="1" bottom="4" left="0" right="256"/>
+			<Region name="mid" top="1" bottom="8" left="12" right="244"/>
+			<Region name="halfA" top="1" bottom="8" left="0" right="128"/>
+			<Region name="halfB" top="1" bottom="8" left="128" right="256"/>
+		</RenderTarget>
+		-->
+	</Textures>
+
+	<Styles>
+		<StyleSheet name="Framing" parent="ElectricHUD">
+			eatsmice:false;
+		</StyleSheet>
+		<StyleSheet name="#StillArt" parent="#StillArt">
+			eatsmice:false;
+		</StyleSheet>
+		<StyleSheet name="#Mask" parent="#Mask">
+			eatsmice:false;
+		</StyleSheet>
+	</Styles>
+
+	<BluePrints>
+		
+	</BluePrints>
+
+	<Frames>
+		<PanelFrame name="Main" dimensions="center-x:50%; bottom:100%-10; width:600; height:70" permanent="true" nofocus="true">
+			<Children>
+				<Group name="left" dimensions="right:50%-120; height:100%; left:0">
+					<Group name="framing" dimensions="dock:fill" style="alpha:0.6">
+						<StillArt dimensions="bottom:100%; height:12%; width:45t; right:100%;" class="Framing" style="texture:framing; region:wing_mh"/>
+						<StillArt dimensions="right:100%-45t; left:0%; top:88%; height:2%" class="Framing" style="texture:gradients; region:white_right;"/>
+						<StillArt dimensions="top:6%; height:77%; width:22t; right:100%;" class="Framing" style="texture:framing; region:tab_mh"/>
+						<StillArt dimensions="right:100%-22t; left:0%; bottom:83%; height:60%" class="Framing" style="texture:gradients; region:white_right; alpha:0.5"/>
+					</Group>
+					<Group id="VitalsGroup" dimensions="right:100%-22t; bottom:83%; height:60%; left:0%;">
+						<StillArt id="HP_Icon" dimensions="right:100%; bottom:100%; height:50%; aspect:1.0" style="texture:framing; region:health_icon; tint:#000000"/>
+						<Text id="HP_PCT" dimensions="right:100%; top:5%; height:50%; aspect:1.0" style="font:Demi_11; alpha:0.7; valign:center; halign:center; clip:false; wrap:false; color:#FFFFFF; visible:false" key="{%}"/>
+						<Group id="HP_Counters" dimensions="right:100%-50t; width:110; height:35; center-y:50%;">
+							<!--
+							<Text id="HP_AltCounter" dimensions="dock:fill" style="font:Narrow_34B; alpha:1.0; valign:top; halign:right; clip:true; wrap:false; padding:0; color:#FF0000" key="{100}"/>
+							-->
+							<Text id="HP_Counter" dimensions="dock:fill" style="font:Narrow_34B; alpha:1.0; valign:bottom; halign:right; clip:true; wrap:false; padding:0; color:#FFFFFF" key="{100}"/>
+						</Group>
+						<Group dimensions="center-x:100%-50t; bottom:100%; width:100%; height:100%">
+							<Mask id="arcTop" maskdims="top:0; bottom:20%; left:0%; right:100%" dimensions="center-y:45%; height:80%; aspect:0.75; right:50%" class="ElectricHUD" style="texture:HUD; region:anchor; alpha:0.6; visible:false"/>
+							<Mask id="arcBottom" maskdims="top:20%; bottom:100%; left:0%; right:100%" dimensions="center-y:45%; height:80%; aspect:0.75; right:50%" class="ElectricHUD" style="texture:HUD; region:anchor; alpha:0.6; visible:false"/>
+							<!-- Notifications -->
+							<Group id="status_branch" dimensions="bottom:50%; right:50%; width:120; height:30" style="alpha:0">
+								<Group name="branch" dimensions="dock:fill" style="alpha:0.6">
+									<Mask name="diag" maskdims="height:100%; left:1; right:100%" dimensions="right:100%-1; bottom:100%; height:100%; width:50" class="ElectricHUD" style="texture:HUD; region:gradient_diag"/>
+								</Group>
+								<Group dimensions="left:0%; right:100%-50; bottom:-2; height:20" >
+									<Text id="buffStatus" dimensions="dock:fill" style="font:Narrow_10B; alpha:0.6; halign:right; valign:bottom; clip:true; wrap:false; padding:0" key="HEALING">
+										<StillArt name="line" dimensions="top:100%+2; left:0; right:100%; height:2" class="ElectricHUD" style="texture:colors; region:white; alpha:0.6"/>
+									</Text>
+								</Group>
+							</Group>
+							<Group id="buff_branch" dimensions="bottom:50%; right:50%; width:42; height:45">
+								<Group name="branch"	dimensions="dock:fill" style="alpha:0.6">
+									<Mask name="diag" maskdims="width:100%; top:1; bottom:100%" dimensions="left:0%; bottom:100%-1; width:100%; height:40" class="ElectricHUD" style="texture:HUD; region:gradient_diag"/>
+									<StillArt name="line" dimensions="top:2; left:0; bottom:100%-40; width:2" class="ElectricHUD" style="texture:colors; region:white"/>
+								</Group>
+								<Group id="buffGroup" dimensions="right:-9; width:100; height:200; bottom:0">
+									<StillArt id="buffIcon" dimensions="left:100%+2; height:14; bottom:100%; aspect:1.0" class="ElectricHUD" style="texture:HUD; region:plus; tint:40FF80"/>
+									<Text id="buffCombo" dimensions="right:100%; height:20; width:100%; bottom:100%" style="font:Narrow_15B; color:#40FF80; halign:right; valign:bottom; padding:0;" key="{000}"/>
+									<Text id="buffers" dimensions="right:100%; height:20; width:200; bottom:100%-18" style="font:Narrow_13B; color:#40FF80; halign:right; valign:bottom; alpha:0.6; padding:0;" key="{???}"/>
+								</Group>
+							</Group>
+						</Group>
+					</Group>
+				</Group>
+				
+				<Group name="right" dimensions="left:50%+120; height:100%; right:100%">
+					<Group name="framing" dimensions="dock:fill" style="alpha:0.6">
+						<StillArt dimensions="bottom:100%; height:12%; width:45t; left:0%;" class="Framing" style="texture:framing; region:wing"/>
+						<StillArt dimensions="left:45t; right:100%; top:88%; height:2%" class="Framing" style="texture:gradients; region:white_left;"/>
+						<StillArt dimensions="top:6%; height:77%; width:22t; left:0%;" class="Framing" style="texture:framing; region:tab"/>
+						<StillArt dimensions="left:22t; right:100%; bottom:83%; height:60%" class="Framing" style="texture:gradients; region:white_left; alpha:.5"/>
+					</Group>
+					<Group id="WeaponsGroup" dimensions="left:22t; bottom:83%; height:60%; right:100%;">
+						<StillArt id="Weapon_Icon" dimensions="left:0%; bottom:100%; height:50%; aspect:1.0" style="texture:framing; region:weapon_icon; tint:#000000"/>
+					</Group>
+				</Group>
+
+				<Group name="center" dimensions="center-x:50%; width:240; height:100%;">
+					<Group id="AbilitiesGroup" dimensions="dock:fill"/>
+				</Group>
+				
+			</Children>
+			<OnMessage bind="OnMessage"/>
+		</PanelFrame>
+		<!-- Action Bar Preview: status hint, only visible while a preview is on -->
+		<HUDFrame name="ABPreviewStatusFrame" dimensions="center-x:50%; top:4%; width:1000; height:26" visible="false">
+			<Children>
+				<Text id="ABPreviewStatus" dimensions="dock:fill" style="font:Demi_12; halign:center; valign:center; color:#FFFFFF; bgcolor:#000000; clip:false; wrap:false"/>
+			</Children>
+		</HUDFrame>
+	</Frames>
+</Component>
