@@ -69,6 +69,7 @@ local CI_TABS = {
 	{ id = "equipment",  label = "EQUIPMENT",  sub = "GEAR" },
 	{ id = "materials",  label = "MATERIALS",  sub = "RESOURCES" },
 	{ id = "calldowns",  label = "CALLDOWNS",  sub = "TECH" },
+	{ id = "cy",         label = "CY",         sub = "RAW & REF" },   -- FA-163 CY materials matrix
 };
 
 local CI_SORT_MODES = {
@@ -634,6 +635,7 @@ function CI_RebuildItems()
 		end
 	end
 	CI.tabCounts = counts;
+	CI_CyBuildData();   -- FA-163: also sets counts.cy
 
 	-- Rebuild subtypes for active tab
 	local subMap = {};
@@ -876,6 +878,17 @@ function CI_ApplyFilters()
 		end
 	end
 	CI.groupedRows = gRows;
+
+	-- FA-163: on the CY tab the normal filtered list is not shown, so only
+	-- check that the selected item still exists.
+	if CI.tab == "cy" then
+		CI_CyKeepSelection();
+		CI.totalRows = 0;
+		if CI.initialized then
+			CI_Render();
+		end
+		return;
+	end
 
 	-- Keep selection valid
 	local stillFound = false;
@@ -1475,6 +1488,8 @@ local function CI_RenderTabs()
 			local active = (CI.tab == def.id);
 			tw.bg:SetParam("tint", active and CI_COLOR.TAB_ACT_BG or CI_COLOR.TAB_IDLE_BG);
 			tw.border:SetParam("tint", active and CI_COLOR.TAB_ACT_BORDER or CI_COLOR.TAB_IDLE_BORDER);
+			-- FA-168 Draft B: chamfered tab outline follows the same active / idle colors.
+			if tw.frame then tw.frame:SetParam("tint", active and CI_COLOR.TAB_ACT_BORDER or CI_COLOR.TAB_IDLE_BORDER); end
 			tw.title:SetTextColor(active and CI_COLOR.TAB_ACT_TEXT or CI_COLOR.TAB_IDLE_TEXT);
 			tw.sub:SetTextColor(active and CI_COLOR.TAB_ACT_SUB or CI_COLOR.TAB_IDLE_SUB);
 			local cnt = CI.tabCounts[def.id] or 0;
@@ -1704,6 +1719,13 @@ function CI_Render()
 	CI_RenderTabs();
 	CI_RenderToolbar();
 	CI_RenderInspector();
+	CI_CyApplyTabMode();
+	if CI.tab == "cy" then
+		CI_CyRenderScrollbar();
+		CI_CyRenderMatrix();
+		CI_CyRenderPanel();
+		return;
+	end
 	CI_RenderScrollbar();
 
 	CI.w.gridNames:Show(CI.view == "names");
@@ -1912,6 +1934,7 @@ function CI_OnComponentLoad()
 		w.tabs[def.id] = {
 			bg     = Component.GetWidget("CITabBg_" .. def.id),
 			border = Component.GetWidget("CITabBorder_" .. def.id),
+			frame  = Component.GetWidget("CITabFrame_" .. def.id),
 			title  = Component.GetWidget("CITabTitle_" .. def.id),
 			sub    = Component.GetWidget("CITabSub_" .. def.id),
 			count  = Component.GetWidget("CITabCount_" .. def.id),
@@ -2134,6 +2157,8 @@ function CI_OnComponentLoad()
 			func = function() CI_RefreshData(true); end,
 		});
 	end
+
+	CI_CyInitWidgets();   -- FA-163
 
 	CI_LoadFavorites();
 	CI.initialized = true;
@@ -2487,6 +2512,15 @@ function CI_OnCardRightClick(cardWidget)
 				CI.selectedKey = cardWidget.itemKey;
 				CI.selectedItem = CI.filteredItems[i];
 				break;
+			end
+		end
+		if CI.tab == "cy" then
+			for i = 1, #CI.allItems do
+				if CI.allItems[i].key == cardWidget.itemKey then
+					CI.selectedKey = cardWidget.itemKey;
+					CI.selectedItem = CI.allItems[i];
+					break;
+				end
 			end
 		end
 	end
@@ -3196,6 +3230,15 @@ function CI_OnCardClick(card, args, fromRightClick)
 				break;
 			end
 		end
+		if CI.tab == "cy" then
+			-- FA-163: pop-up rows are not in the normal filtered list.
+			for i = 1, #CI.allItems do
+				if CI.allItems[i].key == CI.selectedKey then
+					CI.selectedItem = CI.allItems[i];
+					break;
+				end
+			end
+		end
 		CI_UpdateMultiUi();
 		CI_Render();
 
@@ -3241,6 +3284,13 @@ function CI_OnTabCalldowns()  CI_SelectTab("calldowns"); end
 function CI_SelectTab(tabId)
 	CI_CloseDropdowns();
 	if CI.tab == tabId then return; end
+	if tabId == "cy" or CI.tab == "cy" then CI.cyScroll = 0; end
+	if tabId == "cy" then
+		-- Entering the CY tab starts with the prompt in the right panel.
+		CI.cySelKey = nil;
+		CI.cySelSide = nil;
+		CI.cyPanScroll = 0;
+	end
 	CI.tab = tabId;
 	CI.subtype = "all";
 	CI.scrollRow = 0;
@@ -3344,6 +3394,16 @@ end
 function CI_OnMouseScroll(args)
 	local amt = (args and tonumber(args.amount)) or 0;
 	if amt == 0 then return; end
+	if CI.tab == "cy" then
+		-- FA-163: pixel scrolling of the CY matrix
+		local m = CI_CyMaxScroll();
+		local nxt = math.max(0, math.min(m, (CI.cyScroll or 0) + amt * CI_CY_L.STEP));
+		if nxt ~= CI.cyScroll then
+			CI.cyScroll = nxt;
+			CI_Render();
+		end
+		return;
+	end
 	local maxScroll = math.max(0, CI.totalRows - CI.visibleRows);
 	local nextRow = math.max(0, math.min(maxScroll, CI.scrollRow + amt));
 	if nextRow ~= CI.scrollRow then
@@ -3354,6 +3414,17 @@ end
 
 function CI_OnScrollSlider()
 	if CI.suppressSlider or not CI.w.scroll then return; end
+	if CI.tab == "cy" then
+		local m = CI_CyMaxScroll();
+		if m <= 0 then return; end
+		local pct = CI.w.scroll:GetPercent() or 0;
+		local nxt = math.max(0, math.min(m, math.floor(pct * m + 0.5)));
+		if nxt ~= CI.cyScroll then
+			CI.cyScroll = nxt;
+			CI_Render();
+		end
+		return;
+	end
 	local maxScroll = math.max(0, CI.totalRows - CI.visibleRows);
 	if maxScroll <= 0 then return; end
 	local pct = CI.w.scroll:GetPercent() or 0;
@@ -3362,4 +3433,755 @@ function CI_OnScrollSlider()
 		CI.scrollRow = nextRow;
 		CI_Render();
 	end
+end
+
+-- ----------------------------------------------------------------------------
+-- FA-163: CY MATERIALS TAB (5th left tab, below CALLDOWNS)
+--   Fixed matrix of the 16 CY resources, grouped MINERAL (Metal / Composite),
+--   GAS (Reactive / Inert) and ORGANIC (Biomaterials / Enzymes). Each resource
+--   card shows the top 3 CY stacks for REFINED (left) and RAW (right) plus a
+--   total. Clicking a half opens a full-list pop-up over the center grid;
+--   clicking a stack in the pop-up shows it in the right-hand inspector.
+-- ----------------------------------------------------------------------------
+CI_CY_GROUPS = {
+	{ cat = "MINERAL", subs = {
+		{ sub = "Metal", res = {
+			{ key = "aluminum", name = "Aluminum", stat = "Malleability" },
+			{ key = "copper",   name = "Copper",   stat = "Conductivity" },
+			{ key = "iron",     name = "Iron",     stat = "Toughness" },
+		} },
+		{ sub = "Composite", res = {
+			{ key = "carbon",   name = "Carbon",   stat = "Toughness" },
+			{ key = "ceramics", name = "Ceramics", stat = "Thermal Resistance" },
+			{ key = "silicate", name = "Silicate", stat = "Density" },
+		} },
+	} },
+	{ cat = "GAS", subs = {
+		{ sub = "Reactive", res = {
+			{ key = "methine", name = "Methine", stat = "Volatility" },
+			{ key = "octine",  name = "Octine",  stat = "Potential Energy" },
+		} },
+		{ sub = "Inert", res = {
+			{ key = "nitrine", name = "Nitrine", stat = "Compressibility" },
+			{ key = "radine",  name = "Radine",  stat = "Thermal Resistance" },
+		} },
+	} },
+	{ cat = "ORGANIC", subs = {
+		{ sub = "Biomaterials", res = {
+			{ key = "biopolymer",   name = "Biopolymer",   stat = "Toughness" },
+			{ key = "petrochemical", name = "Petrochemical", stat = "Potential Energy" },
+			{ key = "xenografts",   name = "Xenografts",   stat = "Thermal Resistance" },
+		} },
+		{ sub = "Enzymes", res = {
+			{ key = "anabolics", name = "Anabolics", stat = "Potential Energy" },
+			{ key = "regenics",  name = "Regenics",  stat = "Resilience" },
+			{ key = "toxins",    name = "Toxins",    stat = "Potency" },
+		} },
+	} },
+};
+
+-- Layout (pixels). Grid area is 726 wide; content height 526.
+CI_CY_L = {
+	CARD_W = 240, CARD_H = 132,
+	GAP_X = 3, GAP_Y = 8,
+	LEFT = 0,            -- 3 cards (726 wide) fill the 726 grid
+	STRIP_W = 726,
+	CAT_H = 24, SUB_H = 18,
+	VIEW_H = 526,
+	STEP = 44,           -- mouse-wheel step on the matrix
+	PAN_ROWS = 16, PAN_ROW_H = 24, PAN_ROW_W = 270,
+};
+
+-- Resource lookup: key -> { def, cat, sub }
+CI_CY_RES = {};
+CI_CY_NAME_TO_KEY = {};
+for _, g in ipairs(CI_CY_GROUPS) do
+	for _, sb in ipairs(g.subs) do
+		for _, d in ipairs(sb.res) do
+			CI_CY_RES[d.key] = { def = d, cat = g.cat, sub = sb.sub };
+			CI_CY_NAME_TO_KEY[d.key] = d.key;
+		end
+	end
+end
+-- Minor singular / plural variants
+CI_CY_NAME_TO_KEY["ceramic"] = "ceramics";
+CI_CY_NAME_TO_KEY["silicates"] = "silicate";
+CI_CY_NAME_TO_KEY["xenograft"] = "xenografts";
+CI_CY_NAME_TO_KEY["anabolic"] = "anabolics";
+CI_CY_NAME_TO_KEY["regenic"] = "regenics";
+CI_CY_NAME_TO_KEY["toxin"] = "toxins";
+CI_CY_NAME_TO_KEY["petrochemicals"] = "petrochemical";
+CI_CY_NAME_TO_KEY["biopolymers"] = "biopolymer";
+
+-- Work out which resource an item is, and whether it is raw.
+-- Returns key, isRaw (or nil if the item is not one of the 16 CY resources).
+function CI_CyClassifyName(name)
+	local s = CI_Lower(name);
+	s = string.gsub(s, "%^%w+", "");
+	-- Drop a trailing CY tag such as "[756]" or "(756)".
+	s = string.gsub(s, "%s*%[%d+%]%s*$", "");
+	s = string.gsub(s, "%s*%(%d+%)%s*$", "");
+	s = CI_Trim(s);
+	local isRaw = CI_NameHasRawWord(s);
+	if isRaw then
+		-- Remove the whole word "raw" wherever it is.
+		s = " " .. s .. " ";
+		s = string.gsub(s, "([^%a])raw([^%a])", "%1%2");
+		s = CI_Trim(s);
+	end
+	s = string.gsub(s, "%s+", " ");
+	local key = CI_CY_NAME_TO_KEY[s];
+	if key == nil then return nil, isRaw; end
+	return key, isRaw;
+end
+
+function CI_CyCompareStacks(a, b)
+	local aq = tonumber(a.quality) or 0;
+	local bq = tonumber(b.quality) or 0;
+	if aq ~= bq then return aq > bq; end
+	local an = tonumber(a.quantity) or 0;
+	local bn = tonumber(b.quantity) or 0;
+	if an ~= bn then return an > bn; end
+	return (a.slotOrder or 0) < (b.slotOrder or 0);
+end
+
+-- Build per-resource refined/raw lists from all items. Also sets the CY tab count.
+function CI_CyBuildData()
+	local data = {};
+	for k in pairs(CI_CY_RES) do
+		data[k] = {
+			refined = {}, raw = {},
+			refinedTotal = 0, rawTotal = 0,
+		};
+	end
+	local count = 0;
+	for i = 1, #CI.allItems do
+		local it = CI.allItems[i];
+		if (tonumber(it.quality) or 0) > 0 then
+			local key, isRaw = CI_CyClassifyName(it.name);
+			if key ~= nil then
+				local d = data[key];
+				local qty = tonumber(it.quantity) or 0;
+				if isRaw then
+					d.raw[#d.raw + 1] = it;
+					d.rawTotal = d.rawTotal + qty;
+				else
+					d.refined[#d.refined + 1] = it;
+					d.refinedTotal = d.refinedTotal + qty;
+				end
+				count = count + 1;
+			end
+		end
+	end
+	for k, d in pairs(data) do
+		table.sort(d.refined, CI_CyCompareStacks);
+		table.sort(d.raw, CI_CyCompareStacks);
+	end
+	CI.cyData = data;
+	if type(CI.tabCounts) ~= "table" then CI.tabCounts = {}; end
+	CI.tabCounts.cy = count;
+end
+
+-- Does a resource card match the current search text?
+function CI_CyMatchesSearch(key)
+	local q = CI_Lower(CI_Trim(CI.search));
+	if q == "" then return true; end
+	local info = CI_CY_RES[key];
+	if not info then return false; end
+	local blob = CI_Lower(info.def.name .. " raw " .. info.def.name .. " " .. info.def.stat .. " " .. info.sub .. " " .. info.cat);
+	return string.find(blob, q, 1, true) ~= nil;
+end
+
+-- Lay out category strips, subcategory strips and cards once (fixed positions).
+-- Record the category / subcategory / card structure (widgets are created once;
+-- their positions are recomputed by CI_CyArrangeLayout, which also handles search).
+function CI_CyBuildLayout()
+	local layout = { cats = {}, subs = {}, cards = {}, height = 0 };
+	for _, g in ipairs(CI_CY_GROUPS) do
+		layout.cats[#layout.cats + 1] = { label = g.cat, y = 0, show = true };
+		local ci = #layout.cats;
+		for _, sb in ipairs(g.subs) do
+			layout.subs[#layout.subs + 1] = { label = string.upper(sb.sub), cat = ci, y = 0, show = true };
+			local si = #layout.subs;
+			for _, rd in ipairs(sb.res) do
+				layout.cards[#layout.cards + 1] = { key = rd.key, sub = si, x = 0, y = 0, show = true };
+			end
+		end
+	end
+	CI.cyLayout = layout;
+	CI_CyArrangeLayout();
+end
+
+-- Place strips and cards top to bottom, skipping anything the search hides.
+-- Matching cards are packed left to right within their subcategory row.
+function CI_CyArrangeLayout()
+	local L = CI_CY_L;
+	local lay = CI.cyLayout;
+	if not lay then return; end
+	local y = 4;
+	local shownCats = 0;
+	for ci = 1, #lay.cats do
+		local catHas = false;
+		for si = 1, #lay.subs do
+			if lay.subs[si].cat == ci then
+				for k = 1, #lay.cards do
+					if lay.cards[k].sub == si and CI_CyMatchesSearch(lay.cards[k].key) then catHas = true; end
+				end
+			end
+		end
+		lay.cats[ci].show = catHas;
+		if catHas then
+			if shownCats > 0 then y = y + 6; end
+			shownCats = shownCats + 1;
+			lay.cats[ci].y = y;
+			y = y + L.CAT_H + 4;
+		end
+		for si = 1, #lay.subs do
+			if lay.subs[si].cat == ci then
+				local col = 0;
+				for k = 1, #lay.cards do
+					local c = lay.cards[k];
+					if c.sub == si then
+						c.show = CI_CyMatchesSearch(c.key);
+						if c.show then
+							c.x = L.LEFT + col * (L.CARD_W + L.GAP_X);
+							c.y = y;
+							col = col + 1;
+						end
+					end
+				end
+				lay.subs[si].show = (col > 0);
+				if col > 0 then
+					-- y is the subcategory strip position; cards go below it
+					lay.subs[si].y = y;
+					y = y + L.SUB_H + 4;
+					for k = 1, #lay.cards do
+						if lay.cards[k].sub == si and lay.cards[k].show then
+							lay.cards[k].y = y;
+						end
+					end
+					y = y + L.CARD_H + L.GAP_Y;
+				end
+			end
+		end
+	end
+	lay.height = y + 2;
+end
+
+function CI_CyMaxScroll()
+	if not CI.cyLayout then return 0; end
+	return math.max(0, CI.cyLayout.height - CI_CY_L.VIEW_H);
+end
+
+function CI_CyClampScroll()
+	local m = CI_CyMaxScroll();
+	CI.cyScroll = tonumber(CI.cyScroll) or 0;
+	if CI.cyScroll > m then CI.cyScroll = m; end
+	if CI.cyScroll < 0 then CI.cyScroll = 0; end
+end
+
+-- Show / hide the CY matrix and the normal grids; hide toolbar controls that
+-- do not apply to the fixed matrix (Search stays and filters the cards).
+function CI_CyApplyTabMode()
+	local w = CI.w;
+	local cy = (CI.tab == "cy");
+	if w.gridCy then w.gridCy:Show(cy); end
+	if cy then
+		if w.gridNames then w.gridNames:Show(false); end
+		if w.gridIcons then w.gridIcons:Show(false); end
+		if w.gridList then w.gridList:Show(false); end
+		if w.emptyLabel then w.emptyLabel:Show(false); end
+		-- CY tab: hide the single-item inspector and all three action buttons.
+		if w.inspCard then w.inspCard:Show(false); end
+		if w.btnReadyCalldown then w.btnReadyCalldown:Show(false); end
+		if w.btnLinkChat then w.btnLinkChat:Show(false); end
+		if w.btnDestroy then w.btnDestroy:Show(false); end
+	else
+		-- Other tabs: bring the normal inspector card back (buttons are set by CI_RenderInspector).
+		if w.inspCard then w.inspCard:Show(true); end
+	end
+	if w.cyPanel then w.cyPanel:Show(cy); end
+	CI_CyUpdateActiveHalf();
+	if w.tbType then w.tbType:Show(not cy); end
+	if w.tbSort then w.tbSort:Show(not cy); end
+	if w.tbSortDir then w.tbSortDir:Show(not cy); end
+	if w.tbDots then w.tbDots:Show(not cy); end
+	if w.tbViews then w.tbViews:Show(not cy); end
+	if cy then
+		CI.typeMenuOpen = false;
+		CI.sortMenuOpen = false;
+		if w.typeMenu then w.typeMenu:Show(false); end
+		if w.sortMenu then w.sortMenu:Show(false); end
+	end
+end
+
+function CI_CyFillHalf(card, side, list, total)
+	local rows;
+	if side == "raw" then
+		rows = { card.raw1, card.raw2, card.raw3 };
+	else
+		rows = { card.ref1, card.ref2, card.ref3 };
+	end
+	for r = 1, 3 do
+		local t = rows[r];
+		local it = list[r];
+		if t then
+			if it then
+				t:SetText("Q" .. tostring(math.floor(tonumber(it.quality) or 0)) .. " - " .. CI_FormatNumber(it.quantity));
+				t:SetTextColor(it.rarityColor or "#D8E0E8");
+			elseif #list == 0 and r == 1 then
+				t:SetText("None");
+				t:SetTextColor("#5F7386");
+			else
+				t:SetText("-");
+				t:SetTextColor("#3E5060");
+			end
+		end
+	end
+	local totW = (side == "raw") and card.totRaw or card.totRef;
+	if totW then
+		totW:SetText("Total: " .. CI_FormatNumber(total or 0));
+	end
+end
+
+-- Icon source for a resource: highest-CY refined stack, else highest-CY raw stack.
+function CI_CyIconItem(key)
+	local d = CI.cyData and CI.cyData[key];
+	if not d then return nil; end
+	if d.refined[1] then return d.refined[1]; end
+	return d.raw[1];
+end
+
+-- FA-168 Draft B: category accent colors (MINERAL blue, GAS amber, ORGANIC green).
+CI_CY_CAT_COLOR = {
+	MINERAL = "#5EB8E6",
+	GAS     = "#E4AE56",
+	ORGANIC = "#69C586",
+};
+CI_CY_PAN_NEUTRAL = "#5B758E";
+
+function CI_CyCatColor(cat)
+	return CI_CY_CAT_COLOR[cat or ""] or CI_CY_PAN_NEUTRAL;
+end
+
+-- Tint one CY category header strip (left bar, bottom hairline, wash, wedge, label).
+function CI_CyTintCatStrip(strip, label)
+	if not strip then return; end
+	local col = CI_CyCatColor(label);
+	local accent = strip:GetChild("accent");
+	if accent then accent:SetParam("tint", col); end
+	local line = strip:GetChild("accentLine");
+	if line then line:SetParam("tint", col); end
+	local wash = strip:GetChild("wash");
+	if wash then wash:SetParam("tint", col); end
+	local wedge = strip:GetChild("wedge");
+	if wedge then wedge:SetParam("tint", col); end
+	local t = strip:GetChild("label");
+	if t then t:SetTextColor(col); end
+end
+
+-- Tint one CY resource card's chamfered accents to its category color.
+function CI_CyTintCard(cw)
+	if not cw or not cw.accent then return; end
+	local info = CI_CY_RES[cw.key or ""];
+	cw.accent:SetParam("tint", CI_CyCatColor(info and info.cat));
+end
+
+-- Right CY panel border: selected resource's category color, neutral before any click.
+function CI_CyPanelAccentColor()
+	local info = CI.cySelKey and CI_CY_RES[CI.cySelKey] or nil;
+	if not info then return CI_CY_PAN_NEUTRAL; end
+	return CI_CyCatColor(info.cat);
+end
+
+function CI_CyRenderMatrix()
+	local w = CI.w;
+	if not w.cyContent or not CI.cyLayout then return; end
+	if not CI.cyData then CI_CyBuildData(); end
+	-- Re-pack when the search text changes, and jump back to the top.
+	local q = CI_Lower(CI_Trim(CI.search));
+	if CI.cyLayoutSearch ~= q then
+		CI.cyLayoutSearch = q;
+		CI.cyScroll = 0;
+	end
+	CI_CyArrangeLayout();
+	CI_CyClampScroll();
+	local lay = CI.cyLayout;
+	local L = CI_CY_L;
+	w.cyContent:SetDims("left:0; width:726; top:" .. tostring(-math.floor(CI.cyScroll)) .. "; height:" .. tostring(lay.height));
+
+	local shown = 0;
+	for i = 1, #lay.cards do
+		local c = lay.cards[i];
+		local cw = w.cyCards[i];
+		if cw then
+			local vis = CI_CyMatchesSearch(c.key);
+			cw.root:Show(vis);
+			if vis then
+				shown = shown + 1;
+				local d = CI.cyData[c.key];
+				CI_CyFillHalf(cw, "refined", d.refined, d.refinedTotal);
+				CI_CyFillHalf(cw, "raw", d.raw, d.rawTotal);
+				CI_SetSlotIcon(cw.iconSlot, CI_CyIconItem(c.key));
+				CI_CyTintCard(cw);
+			end
+		end
+	end
+	-- Position cards (packed) and place the name beside the material icon.
+	for i = 1, #lay.cards do
+		local c = lay.cards[i];
+		local cw = w.cyCards[i];
+		if cw and c.show then
+			cw.root:SetDims("left:" .. tostring(c.x) .. "; top:" .. tostring(c.y) .. "; width:" .. tostring(L.CARD_W) .. "; height:" .. tostring(L.CARD_H));
+			local iconItem = CI_CyIconItem(c.key);
+			local hasIcon = iconItem ~= nil and (((iconItem.webIcon or "") ~= "") or iconItem.webIconId ~= nil);
+			if cw.title then
+				if hasIcon then
+					cw.title:SetDims("left:38; width:100; top:2; height:28");
+				else
+					cw.title:SetDims("left:8; width:110; top:2; height:28");
+				end
+			end
+		end
+	end
+	for i = 1, #w.cyCats do
+		w.cyCats[i]:Show(lay.cats[i].show);
+		w.cyCats[i]:SetDims("left:" .. tostring(L.LEFT) .. "; top:" .. tostring(lay.cats[i].y) .. "; width:" .. tostring(L.STRIP_W) .. "; height:" .. tostring(L.CAT_H));
+	end
+	for i = 1, #w.cySubs do
+		w.cySubs[i]:Show(lay.subs[i].show);
+		w.cySubs[i]:SetDims("left:" .. tostring(L.LEFT) .. "; top:" .. tostring(lay.subs[i].y) .. "; width:" .. tostring(L.STRIP_W) .. "; height:" .. tostring(L.SUB_H));
+	end
+	if w.cyEmpty then
+		w.cyEmpty:Show(shown == 0);
+		if shown == 0 then
+			w.cyEmpty:SetText("No CY resources match your search.");
+		end
+	end
+	if w.countLabel then
+		w.countLabel:SetText(tostring(CI.tabCounts.cy or 0) .. " CY stacks  |  " .. CI.sourceLabel);
+	end
+end
+
+function CI_CyRenderScrollbar()
+	local sl = CI.w.scroll;
+	if not sl then return; end
+	local m = CI_CyMaxScroll();
+	if m <= 0 then
+		sl:SetParam("thumbsize", 1.0);
+		CI.suppressSlider = true;
+		sl:SetPercent(0);
+		CI.suppressSlider = false;
+	else
+		local h = CI.cyLayout.height;
+		local thumb = math.max(0.08, math.min(0.95, CI_CY_L.VIEW_H / h));
+		sl:SetParam("thumbsize", thumb);
+		CI.suppressSlider = true;
+		sl:SetPercent(CI.cyScroll / m);
+		CI.suppressSlider = false;
+	end
+end
+
+-- Keep the inspector selection valid on the CY tab without jumping to some
+-- unrelated first item of the normal filtered list.
+function CI_CyKeepSelection()
+	if CI.selectedKey then
+		for i = 1, #CI.allItems do
+			if CI.allItems[i].key == CI.selectedKey then
+				CI.selectedItem = CI.allItems[i];
+				return;
+			end
+		end
+	end
+	CI.selectedKey = nil;
+	CI.selectedItem = nil;
+end
+
+-- ------------------------------------------------ right-hand CY panel ----
+-- FA-163 (updated): clicking a card half shows that resource's REFINED or RAW
+-- stacks in a custom right-hand panel instead of a floating pop-up. The panel
+-- is view-only: no EQUIP CALLDOWN / LINK IN CHAT / DESTROY ITEM buttons.
+
+-- The list for the currently selected resource + side.
+function CI_CyPanelList()
+	if not CI.cyData then CI_CyBuildData(); end
+	local d = CI.cyData[CI.cySelKey or ""];
+	if not d then return {}, 0; end
+	if CI.cySelSide == "raw" then return d.raw, d.rawTotal; end
+	return d.refined, d.refinedTotal;
+end
+
+-- Highlight the clicked card half on the grid.
+function CI_CyUpdateActiveHalf()
+	if not CI.w.cyCards then return; end
+	for i = 1, #CI.w.cyCards do
+		local cw = CI.w.cyCards[i];
+		local active = (CI.tab == "cy") and (cw.key == CI.cySelKey);
+		if cw.actRef then cw.actRef:Show(active and CI.cySelSide == "refined"); end
+		if cw.actRaw then cw.actRaw:Show(active and CI.cySelSide == "raw"); end
+	end
+end
+
+function CI_CyRenderPanel()
+	local w = CI.w;
+	if not w.cyPanel then return; end
+	if CI.tab ~= "cy" then
+		w.cyPanel:Show(false);
+		return;
+	end
+	local info = CI.cySelKey and CI_CY_RES[CI.cySelKey] or nil;
+	local hasSel = (info ~= nil);
+	local side = (CI.cySelSide == "raw") and "raw" or "refined";
+	if w.cyPanAccent then w.cyPanAccent:SetParam("tint", CI_CyPanelAccentColor()); end
+
+	-- Header / summary / columns only after a half has been clicked.
+	if w.cyPanTitle then w.cyPanTitle:Show(hasSel); end
+	if w.cyPanSub then w.cyPanSub:Show(hasSel); end
+	if w.cyPanSummary then w.cyPanSummary:Show(hasSel); end
+	if w.cyPanColCy then w.cyPanColCy:Show(hasSel); end
+	if w.cyPanColName then w.cyPanColName:Show(hasSel); end
+	if w.cyPanColQty then w.cyPanColQty:Show(hasSel); end
+	if not hasSel then CI_SetSlotIcon(w.cyPanIconSlot, nil); end
+	if w.cyPanPrompt then
+		w.cyPanPrompt:Show(not hasSel);
+		if not hasSel then
+			w.cyPanPrompt:SetText("Click Refined or Raw on any resource card to see all stacks.");
+		end
+	end
+
+	local list, total = {}, 0;
+	if hasSel then
+		list, total = CI_CyPanelList();
+		if w.cyPanTitle then w.cyPanTitle:SetText(info.def.name .. " - " .. string.upper(side)); end
+		CI_SetSlotIcon(w.cyPanIconSlot, CI_CyIconItem(CI.cySelKey));
+		if w.cyPanSub then w.cyPanSub:SetText(info.cat .. " / " .. info.sub .. " / " .. info.def.stat); end
+		if w.cyPanSummary then
+			local word = (#list == 1) and " stack" or " stacks";
+			w.cyPanSummary:SetText("Grand Total: " .. CI_FormatNumber(total) .. "  |  " .. tostring(#list) .. word);
+		end
+	end
+
+	local vis = CI_CY_L.PAN_ROWS;
+	local maxScroll = math.max(0, #list - vis);
+	CI.cyPanScroll = tonumber(CI.cyPanScroll) or 0;
+	if CI.cyPanScroll > maxScroll then CI.cyPanScroll = maxScroll; end
+	if CI.cyPanScroll < 0 then CI.cyPanScroll = 0; end
+
+	for i = 1, vis do
+		local rw = w.cyPanRows and w.cyPanRows[i];
+		local it = list[CI.cyPanScroll + i];
+		if rw then
+			if it then
+				rw.root:Show(true);
+				rw.bg:SetParam("tint", (i % 2 == 0) and CI_COLOR.ROW_EVEN_BG or CI_COLOR.ROW_ODD_BG);
+				rw.rarityBar:SetParam("tint", it.rarityColor);
+				rw.cy:SetText("Q" .. tostring(math.floor(tonumber(it.quality) or 0)));
+				rw.cy:SetTextColor(it.rarityColor);
+				rw.name:SetText(it.name);
+				rw.name:SetTextColor(it.rarityColor);
+				rw.qty:SetText(CI_FormatNumber(it.quantity));
+				CI_ShowFavStar(rw.favStar, it);
+			else
+				rw.root:Show(false);
+			end
+		end
+	end
+	if w.cyPanEmpty then
+		w.cyPanEmpty:Show(hasSel and #list == 0);
+		if hasSel and #list == 0 then
+			w.cyPanEmpty:SetText("No " .. ((side == "raw") and "Raw " or "Refined ") .. info.def.name .. " stacks.");
+		end
+	end
+	if w.cyPanScroll then
+		w.cyPanScroll:Show(hasSel and maxScroll > 0);
+		CI.cyPanSuppressSlider = true;
+		if maxScroll <= 0 then
+			w.cyPanScroll:SetParam("thumbsize", 1.0);
+			w.cyPanScroll:SetPercent(0);
+		else
+			w.cyPanScroll:SetParam("thumbsize", math.max(0.08, math.min(0.95, vis / #list)));
+			w.cyPanScroll:SetPercent(CI.cyPanScroll / maxScroll);
+		end
+		CI.cyPanSuppressSlider = false;
+	end
+	w.cyPanel:Show(true);
+end
+
+-- Clicking a card half selects that resource + side for the right panel.
+function CI_CySelectHalf(key, side)
+	if CI_CY_RES[key] == nil then return; end
+	CI_CloseDropdowns();
+	CI.cySelKey = key;
+	CI.cySelSide = (side == "raw") and "raw" or "refined";
+	CI.cyPanScroll = 0;
+	CI_Render();
+end
+
+-- Read "<key>|<side>" from the FocusBox tag (never key tables by widget).
+function CI_CyTagParts(args)
+	if not args or not args.widget or args.widget.GetTag == nil then return nil, nil; end
+	local tag = tostring(args.widget:GetTag() or "");
+	local key, side = string.match(tag, "^([%a]+)|(%a+)$");
+	return key, side;
+end
+
+function CI_CyOnHalfClick(args)
+	local key, side = CI_CyTagParts(args);
+	if key then CI_CySelectHalf(key, side); end
+end
+
+function CI_CyHover(args, on)
+	local key, side = CI_CyTagParts(args);
+	if not key or not CI.w.cyCards then return; end
+	for i = 1, #CI.w.cyCards do
+		local cw = CI.w.cyCards[i];
+		if cw.key == key then
+			local h = (side == "raw") and cw.hoverRaw or cw.hoverRef;
+			if h then h:Show(on); end
+			return;
+		end
+	end
+end
+
+function CI_CyOnHalfEnter(args) CI_CyHover(args, true); end
+function CI_CyOnHalfLeave(args) CI_CyHover(args, false); end
+
+-- Wheel over the right panel scrolls only the right list.
+function CI_CyOnPanelScroll(args)
+	if CI.tab ~= "cy" or not CI.cySelKey then return; end
+	local amt = (args and tonumber(args.amount)) or 0;
+	if amt == 0 then return; end
+	local list = CI_CyPanelList();
+	local maxScroll = math.max(0, #list - CI_CY_L.PAN_ROWS);
+	local nxt = math.max(0, math.min(maxScroll, (CI.cyPanScroll or 0) + amt));
+	if nxt ~= CI.cyPanScroll then
+		CI.cyPanScroll = nxt;
+		CI_CyRenderPanel();
+	end
+end
+
+function CI_CyOnPanelSlider()
+	if CI.cyPanSuppressSlider or not CI.w.cyPanScroll or CI.tab ~= "cy" or not CI.cySelKey then return; end
+	local list = CI_CyPanelList();
+	local maxScroll = math.max(0, #list - CI_CY_L.PAN_ROWS);
+	if maxScroll <= 0 then return; end
+	local pct = CI.w.cyPanScroll:GetPercent() or 0;
+	local nxt = math.max(0, math.min(maxScroll, math.floor(pct * maxScroll + 0.5)));
+	if nxt ~= CI.cyPanScroll then
+		CI.cyPanScroll = nxt;
+		CI_CyRenderPanel();
+	end
+end
+
+function CI_OnTabCy() CI_SelectTab("cy"); end
+
+-- Create the CY matrix widgets and bind the pop-up widgets (called once at load).
+function CI_CyInitWidgets()
+	local w = CI.w;
+	w.gridCy     = Component.GetWidget("CIGridCy");
+	w.cyContent  = Component.GetWidget("CICyContent");
+	w.cyEmpty    = Component.GetWidget("CICyEmptyLabel");
+	w.tbType     = Component.GetWidget("CITbType");
+	w.tbSort     = Component.GetWidget("CITbSort");
+	w.tbSortDir  = Component.GetWidget("CITbSortDir");
+	w.tbDots     = Component.GetWidget("CITbDots");
+	w.tbViews    = Component.GetWidget("CITbViews");
+	w.cyCards = {};
+	w.cyCats = {};
+	w.cySubs = {};
+	if not w.cyContent then return; end
+
+	CI_CyBuildLayout();
+	local lay = CI.cyLayout;
+	local L = CI_CY_L;
+	for i = 1, #lay.cats do
+		local s = Component.CreateWidget("CI_CyCatStrip", w.cyContent);
+		s:SetDims("left:" .. tostring(L.LEFT) .. "; top:" .. tostring(lay.cats[i].y) .. "; width:" .. tostring(L.STRIP_W) .. "; height:" .. tostring(L.CAT_H));
+		local t = s:GetChild("label");
+		if t then t:SetText(lay.cats[i].label); end
+		CI_CyTintCatStrip(s, lay.cats[i].label);
+		w.cyCats[i] = s;
+	end
+	for i = 1, #lay.subs do
+		local s = Component.CreateWidget("CI_CySubStrip", w.cyContent);
+		s:SetDims("left:" .. tostring(L.LEFT) .. "; top:" .. tostring(lay.subs[i].y) .. "; width:" .. tostring(L.STRIP_W) .. "; height:" .. tostring(L.SUB_H));
+		local t = s:GetChild("label");
+		if t then t:SetText(lay.subs[i].label); end
+		w.cySubs[i] = s;
+	end
+	for i = 1, #lay.cards do
+		local c = lay.cards[i];
+		local def = CI_CY_RES[c.key].def;
+		local card = Component.CreateWidget("CI_CyCard", w.cyContent);
+		card:SetDims("left:" .. tostring(c.x) .. "; top:" .. tostring(c.y) .. "; width:" .. tostring(L.CARD_W) .. "; height:" .. tostring(L.CARD_H));
+		local cw = { root = card, key = c.key };
+		local names = { "bg", "border", "title", "stat", "lblRef", "lblRaw", "ref1", "ref2", "ref3", "raw1", "raw2", "raw3", "totRef", "totRaw", "hoverRef", "hoverRaw", "actRef", "actRaw" };
+		cw.iconSlot = { webIcon = card:GetChild("webIcon"), icon = card:GetChild("icon") };
+		cw.accent = card:GetChild("accent");
+		CI_CyTintCard(cw);
+		for n = 1, #names do cw[names[n]] = card:GetChild(names[n]); end
+		if cw.title then cw.title:SetText(def.name); end
+		if cw.stat then cw.stat:SetText(def.stat); end
+		if cw.lblRef then cw.lblRef:SetText("REFINED"); end
+		if cw.lblRaw then cw.lblRaw:SetText("RAW"); end
+		local fr = card:GetChild("focusRef");
+		local fw = card:GetChild("focusRaw");
+		if fr then fr:SetTag(c.key .. "|refined"); end
+		if fw then fw:SetTag(c.key .. "|raw"); end
+		w.cyCards[i] = cw;
+	end
+
+	-- Right-hand CY panel (replaces the old floating pop-up)
+	w.cyPanel      = Component.GetWidget("CICyPanel");
+	w.cyPanList    = Component.GetWidget("CICyPanList");
+	w.cyPanTitle   = Component.GetWidget("CICyPanTitle");
+	w.cyPanSub     = Component.GetWidget("CICyPanSub");
+	w.cyPanSummary = Component.GetWidget("CICyPanSummary");
+	w.cyPanColCy   = Component.GetWidget("CICyPanColCy");
+	w.cyPanColName = Component.GetWidget("CICyPanColName");
+	w.cyPanColQty  = Component.GetWidget("CICyPanColQty");
+	w.cyPanEmpty   = Component.GetWidget("CICyPanEmpty");
+	w.cyPanPrompt  = Component.GetWidget("CICyPanPrompt");
+	w.cyPanScroll  = Component.GetWidget("CICyPanScroll");
+	w.cyPanAccent  = Component.GetWidget("CICyPanAccent");
+	w.cyPanIconSlot = {
+		webIcon = Component.GetWidget("CICyPanWebIcon"),
+		icon    = Component.GetWidget("CICyPanIcon"),
+	};
+	local statics = {
+		{ "CICyPanColCy", "CY" },
+		{ "CICyPanColName", "NAME" },
+		{ "CICyPanColQty", "QTY" },
+		{ "CITabTitle_cy", "CY" },
+		{ "CITabSub_cy", "RAW & REF" },
+		{ "CITabCount_cy", "0" },
+	};
+	for i = 1, #statics do
+		local sw = Component.GetWidget(statics[i][1]);
+		if sw ~= nil and sw.SetText ~= nil then sw:SetText(statics[i][2]); end
+	end
+	w.cyPanRows = {};
+	if w.cyPanList then
+		for i = 1, L.PAN_ROWS do
+			local rw = Component.CreateWidget("CI_CyListRow", w.cyPanList);
+			rw:SetDims("left:0; top:" .. tostring((i - 1) * L.PAN_ROW_H) .. "; width:" .. tostring(L.PAN_ROW_W) .. "; height:" .. tostring(L.PAN_ROW_H - 1));
+			w.cyPanRows[i] = {
+				root = rw,
+				bg = rw:GetChild("bg"),
+				rarityBar = rw:GetChild("rarityBar"),
+				favStar = rw:GetChild("favStar"),
+				cy = rw:GetChild("cy"),
+				name = rw:GetChild("name"),
+				qty = rw:GetChild("qty"),
+			};
+			rw:Show(false);
+		end
+	end
+	-- Firefall only clips with the "clip-children" style or SetClipChildren;
+	-- make sure the scroll areas clip even if the XML style is ignored.
+	if w.gridCy and w.gridCy.SetClipChildren ~= nil then w.gridCy:SetClipChildren(true); end
+	if w.cyPanel and w.cyPanel.SetClipChildren ~= nil then w.cyPanel:SetClipChildren(true); end
+	if w.cyPanList and w.cyPanList.SetClipChildren ~= nil then w.cyPanList:SetClipChildren(true); end
+	if w.cyPanel then w.cyPanel:Show(false); end
+	if w.gridCy then w.gridCy:Show(false); end
 end

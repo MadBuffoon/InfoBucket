@@ -49,6 +49,35 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 		<Event name="ON_TERMINAL_AUTHORIZED"			bind="OnTerminalAuth"/>
 	</Events>
 
+	<!-- FA-168: Draft B angled sci-fi border textures (Textures/ folder next to this file) -->
+	<Textures>
+		<Texture name="CIDbWinFill" src="components/MainUI/Web/Mainframe/Textures/ci_db_win_fill.png" premultiplied="false"/>
+		<Texture name="CIDbWinFrame" src="components/MainUI/Web/Mainframe/Textures/ci_db_win_frame.png" premultiplied="false"/>
+		<Texture name="CIDbTabFill" src="components/MainUI/Web/Mainframe/Textures/ci_db_tab_fill.png" premultiplied="false"/>
+		<Texture name="CIDbTabFrame" src="components/MainUI/Web/Mainframe/Textures/ci_db_tab_frame.png" premultiplied="false"/>
+		<Texture name="CIDbB138Fill" src="components/MainUI/Web/Mainframe/Textures/ci_db_b138_fill.png" premultiplied="false"/>
+		<Texture name="CIDbB138Frame" src="components/MainUI/Web/Mainframe/Textures/ci_db_b138_frame.png" premultiplied="false"/>
+		<Texture name="CIDbB114Fill" src="components/MainUI/Web/Mainframe/Textures/ci_db_b114_fill.png" premultiplied="false"/>
+		<Texture name="CIDbB114Frame" src="components/MainUI/Web/Mainframe/Textures/ci_db_b114_frame.png" premultiplied="false"/>
+		<Texture name="CIDbB82Fill" src="components/MainUI/Web/Mainframe/Textures/ci_db_b82_fill.png" premultiplied="false"/>
+		<Texture name="CIDbB82Frame" src="components/MainUI/Web/Mainframe/Textures/ci_db_b82_frame.png" premultiplied="false"/>
+		<Texture name="CIDbB112Fill" src="components/MainUI/Web/Mainframe/Textures/ci_db_b112_fill.png" premultiplied="false"/>
+		<Texture name="CIDbB112Frame" src="components/MainUI/Web/Mainframe/Textures/ci_db_b112_frame.png" premultiplied="false"/>
+		<Texture name="CIDbB96Fill" src="components/MainUI/Web/Mainframe/Textures/ci_db_b96_fill.png" premultiplied="false"/>
+		<Texture name="CIDbB96Frame" src="components/MainUI/Web/Mainframe/Textures/ci_db_b96_frame.png" premultiplied="false"/>
+		<Texture name="CIDbSearchFill" src="components/MainUI/Web/Mainframe/Textures/ci_db_search_fill.png" premultiplied="false"/>
+		<Texture name="CIDbSearchFrame" src="components/MainUI/Web/Mainframe/Textures/ci_db_search_frame.png" premultiplied="false"/>
+		<Texture name="CIDbCloseFill" src="components/MainUI/Web/Mainframe/Textures/ci_db_close_fill.png" premultiplied="false"/>
+		<Texture name="CIDbCloseFrame" src="components/MainUI/Web/Mainframe/Textures/ci_db_close_frame.png" premultiplied="false"/>
+		<Texture name="CIDbCardFill" src="components/MainUI/Web/Mainframe/Textures/ci_db_card_fill.png" premultiplied="false"/>
+		<Texture name="CIDbCardEdge" src="components/MainUI/Web/Mainframe/Textures/ci_db_card_edge.png" premultiplied="false"/>
+		<Texture name="CIDbCardAccent" src="components/MainUI/Web/Mainframe/Textures/ci_db_card_accent.png" premultiplied="false"/>
+		<Texture name="CIDbPanFill" src="components/MainUI/Web/Mainframe/Textures/ci_db_pan_fill.png" premultiplied="false"/>
+		<Texture name="CIDbPanInner" src="components/MainUI/Web/Mainframe/Textures/ci_db_pan_inner.png" premultiplied="false"/>
+		<Texture name="CIDbPanAccent" src="components/MainUI/Web/Mainframe/Textures/ci_db_pan_accent.png" premultiplied="false"/>
+		<Texture name="CIDbCatWedge" src="components/MainUI/Web/Mainframe/Textures/ci_db_cat_wedge.png" premultiplied="false"/>
+	</Textures>
+
 	<BluePrints>
 		<!-- Pooled NAMES card (176x124) -->
 		<BluePrint name="CI_NameCard" instantiable="true">
@@ -135,6 +164,109 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 				<Text name="label" dimensions="left:8; right:100%-6; top:0; bottom:100%" style="font:Demi_10; color:#DCE6F0; halign:left; valign:center; eatsmice:false"></Text>
 				<FocusBox name="focus" dimensions="dock:fill" style="cursor:sys_hand"><Events><OnScroll bind="CI_OnMouseScroll"/></Events></FocusBox>
 		</BluePrint>
+		<!-- FA-163: CY Materials tab - fixed resource card (232x132) -->
+		<BluePrint name="CI_CyCard" instantiable="true">
+			<!-- FA-168 Draft B: 6px chamfered card fill (header band baked in, follows the top chamfer) -->
+			<StillArt name="bg" dimensions="dock:fill" style="texture:CIDbCardFill; eatsmice:false"/>
+			<!-- Header band (baked into the chamfered fill above) -->
+			<StillArt dimensions="left:1; right:100%-1; top:2; height:28" style="texture:colors; region:white; tint:#1B2A38; alpha:0; eatsmice:false"/>
+			<StillArt dimensions="left:1; right:100%-1; top:30; height:1" style="texture:colors; region:white; tint:#2B3B4C; alpha:0.9; eatsmice:false"/>
+			<!-- Hover highlights for each half (shown by CoreInventory.lua) -->
+			<StillArt name="hoverRef" dimensions="left:1; width:118; top:31; bottom:100%-1" style="texture:colors; region:white; tint:#FFFFFF; alpha:0.06; visible:false; eatsmice:false"/>
+			<StillArt name="hoverRaw" dimensions="left:121; right:100%-1; top:31; bottom:100%-1" style="texture:colors; region:white; tint:#FFFFFF; alpha:0.06; visible:false; eatsmice:false"/>
+			<!-- Active half highlight (the half currently shown in the right CY panel) -->
+			<Group name="actRef" dimensions="left:1; width:119; top:31; bottom:100%-1" style="visible:false; eatsmice:false">
+				<StillArt dimensions="dock:fill" style="texture:colors; region:white; tint:#DFC896; alpha:0.16; eatsmice:false"/>
+				<StillArt dimensions="left:0; right:100%; top:0; height:2" style="texture:colors; region:white; tint:#DFC896; alpha:1; eatsmice:false"/>
+				<StillArt dimensions="left:0; right:100%; bottom:100%; height:2" style="texture:colors; region:white; tint:#DFC896; alpha:1; eatsmice:false"/>
+				<StillArt dimensions="left:0; width:2; top:0; bottom:100%" style="texture:colors; region:white; tint:#DFC896; alpha:1; eatsmice:false"/>
+				<StillArt dimensions="right:100%; width:2; top:0; bottom:100%" style="texture:colors; region:white; tint:#DFC896; alpha:1; eatsmice:false"/>
+			</Group>
+			<Group name="actRaw" dimensions="left:121; right:100%-1; top:31; bottom:100%-1" style="visible:false; eatsmice:false">
+				<StillArt dimensions="dock:fill" style="texture:colors; region:white; tint:#DFC896; alpha:0.16; eatsmice:false"/>
+				<StillArt dimensions="left:0; right:100%; top:0; height:2" style="texture:colors; region:white; tint:#DFC896; alpha:1; eatsmice:false"/>
+				<StillArt dimensions="left:0; right:100%; bottom:100%; height:2" style="texture:colors; region:white; tint:#DFC896; alpha:1; eatsmice:false"/>
+				<StillArt dimensions="left:0; width:2; top:0; bottom:100%" style="texture:colors; region:white; tint:#DFC896; alpha:1; eatsmice:false"/>
+				<StillArt dimensions="right:100%; width:2; top:0; bottom:100%" style="texture:colors; region:white; tint:#DFC896; alpha:1; eatsmice:false"/>
+			</Group>
+			<!-- FA-168 Draft B: chamfered slate edge + category-colored accents (tinted by CoreInventory.lua) -->
+			<StillArt name="border" dimensions="dock:fill" style="texture:CIDbCardEdge; eatsmice:false"/>
+			<StillArt name="accent" dimensions="dock:fill" style="texture:CIDbCardAccent; tint:#5EB8E6; eatsmice:false"/>
+			<!-- Shared header: resource name (left) + stat (right) -->
+			<!-- Small material icon (moved/hidden by CoreInventory.lua) -->
+			<WebImage name="webIcon" dimensions="left:4; top:2; width:28; height:28" style="fixed-bounds:true; valign:center; halign:center; visible:false; eatsmice:false"/>
+			<Icon name="icon" dimensions="left:4; top:2; width:28; height:28" style="fixed-bounds:true; valign:center; halign:center; visible:false; eatsmice:false"/>
+			<Text name="title" dimensions="left:38; width:100; top:2; height:28" style="font:Demi_10; color:#FFFFFF; halign:left; valign:center; wrap:false; clip:true; eatsmice:false"/>
+			<Text name="stat" dimensions="right:100%-10; width:116; top:2; height:28" style="font:Demi_8; color:#E5A07A; halign:right; valign:center; wrap:false; clip:true; eatsmice:false"/>
+			<!-- Vertical divider between REFINED and RAW -->
+			<StillArt dimensions="left:120; width:1; top:31; bottom:100%-1" style="texture:colors; region:white; tint:#405264; alpha:0.85; eatsmice:false"/>
+			<!-- REFINED half -->
+			<Text name="lblRef" dimensions="left:4; width:114; top:33; height:15" style="font:Demi_8; color:#DFC896; halign:center; valign:center; eatsmice:false"/>
+			<Text name="ref1" dimensions="left:4; width:114; top:50; height:15" style="font:Demi_9; color:#D8E0E8; halign:center; valign:center; wrap:false; clip:true; eatsmice:false"/>
+			<Text name="ref2" dimensions="left:4; width:114; top:66; height:15" style="font:Demi_9; color:#D8E0E8; halign:center; valign:center; wrap:false; clip:true; eatsmice:false"/>
+			<Text name="ref3" dimensions="left:4; width:114; top:82; height:15" style="font:Demi_9; color:#D8E0E8; halign:center; valign:center; wrap:false; clip:true; eatsmice:false"/>
+			<StillArt dimensions="left:8; width:106; top:101; height:1" style="texture:colors; region:white; tint:#2B3B4C; alpha:0.9; eatsmice:false"/>
+			<Text name="totRef" dimensions="left:4; width:114; top:105; height:16" style="font:Demi_9; color:#B7C8D8; halign:center; valign:center; wrap:false; clip:true; eatsmice:false"/>
+			<!-- RAW half -->
+			<Text name="lblRaw" dimensions="left:122; width:114; top:33; height:15" style="font:Demi_8; color:#DFC896; halign:center; valign:center; eatsmice:false"/>
+			<Text name="raw1" dimensions="left:122; width:114; top:50; height:15" style="font:Demi_9; color:#D8E0E8; halign:center; valign:center; wrap:false; clip:true; eatsmice:false"/>
+			<Text name="raw2" dimensions="left:122; width:114; top:66; height:15" style="font:Demi_9; color:#D8E0E8; halign:center; valign:center; wrap:false; clip:true; eatsmice:false"/>
+			<Text name="raw3" dimensions="left:122; width:114; top:82; height:15" style="font:Demi_9; color:#D8E0E8; halign:center; valign:center; wrap:false; clip:true; eatsmice:false"/>
+			<StillArt dimensions="left:126; width:106; top:101; height:1" style="texture:colors; region:white; tint:#2B3B4C; alpha:0.9; eatsmice:false"/>
+			<Text name="totRaw" dimensions="left:122; width:114; top:105; height:16" style="font:Demi_9; color:#B7C8D8; halign:center; valign:center; wrap:false; clip:true; eatsmice:false"/>
+			<!-- Clickable halves (tags set by CoreInventory.lua) -->
+			<FocusBox name="focusRef" dimensions="left:1; width:119; top:31; bottom:100%-1" style="cursor:sys_hand">
+				<Events>
+					<OnMouseDown bind="CI_CyOnHalfClick"/>
+					<OnMouseEnter bind="CI_CyOnHalfEnter"/>
+					<OnMouseLeave bind="CI_CyOnHalfLeave"/>
+					<OnScroll bind="CI_OnMouseScroll"/>
+				</Events>
+			</FocusBox>
+			<FocusBox name="focusRaw" dimensions="left:121; right:100%-1; top:31; bottom:100%-1" style="cursor:sys_hand">
+				<Events>
+					<OnMouseDown bind="CI_CyOnHalfClick"/>
+					<OnMouseEnter bind="CI_CyOnHalfEnter"/>
+					<OnMouseLeave bind="CI_CyOnHalfLeave"/>
+					<OnScroll bind="CI_OnMouseScroll"/>
+				</Events>
+			</FocusBox>
+		</BluePrint>
+
+		<!-- FA-163: CY category strip (720x24) and subcategory strip (720x18) -->
+		<BluePrint name="CI_CyCatStrip" instantiable="true">
+			<StillArt dimensions="dock:fill" style="texture:colors; region:white; tint:#1B2A38; alpha:0.98; eatsmice:false"/>
+			<!-- FA-168 Draft B: category color wash from the left -->
+			<StillArt name="wash" dimensions="dock:fill" style="texture:gradients; region:white_left; tint:#5EB8E6; alpha:0.2; eatsmice:false"/>
+			<StillArt name="accent" dimensions="left:0; width:4; top:0; bottom:100%" style="texture:colors; region:white; tint:#5EB8E6; alpha:1; eatsmice:false"/>
+			<StillArt name="accentLine" dimensions="left:0; right:100%; bottom:100%; height:1" style="texture:colors; region:white; tint:#5EB8E6; alpha:0.55; eatsmice:false"/>
+			<!-- FA-168 Draft B: angled top-right corner wedge -->
+			<StillArt name="wedge" dimensions="right:100%; width:10; top:0; height:10" style="texture:CIDbCatWedge; tint:#5EB8E6; eatsmice:false"/>
+			<Text name="label" dimensions="left:14; right:100%-12; top:0; bottom:100%" style="font:Demi_11; color:#DFC896; halign:left; valign:center; eatsmice:false"/>
+			<FocusBox dimensions="dock:fill"><Events><OnScroll bind="CI_OnMouseScroll"/></Events></FocusBox>
+		</BluePrint>
+
+		<BluePrint name="CI_CySubStrip" instantiable="true">
+			<StillArt dimensions="left:0; right:100%; bottom:100%; height:1" style="texture:colors; region:white; tint:#2B3B4C; alpha:0.9; eatsmice:false"/>
+			<Text name="label" dimensions="left:14; right:100%-12; top:0; bottom:100%" style="font:Demi_9; color:#9AB0C4; halign:left; valign:center; eatsmice:false"/>
+			<FocusBox dimensions="dock:fill"><Events><OnScroll bind="CI_OnMouseScroll"/></Events></FocusBox>
+		</BluePrint>
+
+		<!-- FA-163: CY right-panel stack row (270x24), view only -->
+		<BluePrint name="CI_CyListRow" instantiable="true">
+			<StillArt name="bg" dimensions="dock:fill" style="texture:colors; region:white; tint:#141E28; alpha:0.95; eatsmice:false"/>
+			<StillArt name="border" dimensions="left:0; right:100%; bottom:100%; height:1" style="texture:colors; region:white; tint:#243240; alpha:0.9; eatsmice:false"/>
+			<StillArt name="rarityBar" dimensions="left:0; width:3; top:0; bottom:100%" style="texture:colors; region:white; tint:#D8E0E8; alpha:1; eatsmice:false"/>
+			<StillArt name="favStar" dimensions="left:6; center-y:50%; width:11; height:11" style="texture:MapMarkers; region:misc; tint:#FFD84D; visible:false; eatsmice:false"/>
+			<Text name="cy" dimensions="left:18; width:54; top:0; bottom:100%" style="font:Demi_10; color:#D8E0E8; halign:left; valign:center; wrap:false; eatsmice:false"/>
+			<Text name="name" dimensions="left:74; width:116; top:0; bottom:100%" style="font:Demi_9; color:#EEF3F7; halign:left; valign:center; wrap:false; clip:true; eatsmice:false"/>
+			<Text name="qty" dimensions="right:100%-6; width:72; top:0; bottom:100%" style="font:Demi_10; color:#FFFFFF; halign:right; valign:center; wrap:false; eatsmice:false"/>
+			<FocusBox name="focus" dimensions="dock:fill">
+				<Events>
+					<OnScroll bind="CI_CyOnPanelScroll"/>
+				</Events>
+			</FocusBox>
+		</BluePrint>
 	</BluePrints>
 
 	<Frames>
@@ -155,14 +287,16 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 		<!-- Native Core Inventory UI Replacement (v2b approved layout) -->
 		<PanelFrame name="CoreInventory" dimensions="center-x:50%; center-y:50%; width:1200; height:690" visible="false" depth="-15">
 			<Children>
-				<!-- Left hanging category tabs (4 tabs) -->
+				<!-- Left hanging category tabs (5 tabs) -->
 				<Group name="CILeftTabs" dimensions="left:0; width:96; top:42; height:490">
 					<!-- Tab 1: ALL -->
 					<Group dimensions="left:4; width:92; top:0; height:72">
-						<StillArt id="CITabBg_all" dimensions="dock:fill" style="texture:colors; region:white; tint:#DFC896; alpha:0.96; eatsmice:false"/>
-						<StillArt id="CITabBorder_all" dimensions="left:0; width:3; top:0; bottom:100%" style="texture:colors; region:white; tint:#FFF2CC; alpha:1; eatsmice:false"/>
-						<StillArt dimensions="left:0; right:100%; top:0; height:1" style="texture:colors; region:white; tint:#C9D4DE; alpha:0.7; eatsmice:false"/>
-						<StillArt dimensions="left:0; right:100%; bottom:100%; height:1" style="texture:colors; region:white; tint:#C9D4DE; alpha:0.7; eatsmice:false"/>
+						<StillArt id="CITabBg_all" dimensions="dock:fill" style="texture:CIDbTabFill; tint:#DFC896; eatsmice:false"/>
+						<!-- FA-168 Draft B: 4px chamfered tab outline (tinted by CI_RenderTabs) + inset left accent -->
+						<StillArt id="CITabFrame_all" dimensions="dock:fill" style="texture:CIDbTabFrame; tint:#FFF2CC; eatsmice:false"/>
+						<StillArt id="CITabBorder_all" dimensions="left:1; width:2; top:7; bottom:100%-7" style="texture:colors; region:white; tint:#FFF2CC; alpha:1; eatsmice:false"/>
+						<StillArt dimensions="left:0; right:100%; top:0; height:1" style="texture:colors; region:white; tint:#C9D4DE; alpha:0; eatsmice:false"/>
+						<StillArt dimensions="left:0; right:100%; bottom:100%; height:1" style="texture:colors; region:white; tint:#C9D4DE; alpha:0; eatsmice:false"/>
 						<Text id="CITabTitle_all" dimensions="left:4; right:100%-4; top:14; height:18" style="font:Demi_12; color:#141C24; halign:center; valign:center; eatsmice:false"/>
 						<Text id="CITabSub_all" dimensions="left:4; right:100%-4; top:32; height:14" style="font:Demi_8; color:#3B3424; halign:center; valign:center; eatsmice:false"/>
 						<Text id="CITabCount_all" dimensions="left:4; right:100%-4; top:48; height:16" style="font:Demi_10; color:#2E2616; halign:center; valign:center; eatsmice:false"/>
@@ -170,10 +304,12 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 					</Group>
 					<!-- Tab 2: EQUIPMENT -->
 					<Group dimensions="left:4; width:92; top:78; height:72">
-						<StillArt id="CITabBg_equipment" dimensions="dock:fill" style="texture:colors; region:white; tint:#32506A; alpha:0.94; eatsmice:false"/>
-						<StillArt id="CITabBorder_equipment" dimensions="left:0; width:3; top:0; bottom:100%" style="texture:colors; region:white; tint:#62829E; alpha:1; eatsmice:false"/>
-						<StillArt dimensions="left:0; right:100%; top:0; height:1" style="texture:colors; region:white; tint:#6F8CA6; alpha:0.6; eatsmice:false"/>
-						<StillArt dimensions="left:0; right:100%; bottom:100%; height:1" style="texture:colors; region:white; tint:#263A4D; alpha:0.9; eatsmice:false"/>
+						<StillArt id="CITabBg_equipment" dimensions="dock:fill" style="texture:CIDbTabFill; tint:#32506A; eatsmice:false"/>
+						<!-- FA-168 Draft B: 4px chamfered tab outline (tinted by CI_RenderTabs) + inset left accent -->
+						<StillArt id="CITabFrame_equipment" dimensions="dock:fill" style="texture:CIDbTabFrame; tint:#62829E; eatsmice:false"/>
+						<StillArt id="CITabBorder_equipment" dimensions="left:1; width:2; top:7; bottom:100%-7" style="texture:colors; region:white; tint:#62829E; alpha:1; eatsmice:false"/>
+						<StillArt dimensions="left:0; right:100%; top:0; height:1" style="texture:colors; region:white; tint:#6F8CA6; alpha:0; eatsmice:false"/>
+						<StillArt dimensions="left:0; right:100%; bottom:100%; height:1" style="texture:colors; region:white; tint:#263A4D; alpha:0; eatsmice:false"/>
 						<Text id="CITabTitle_equipment" dimensions="left:2; right:100%-2; top:14; height:18" style="font:Demi_10; color:#DCE6F0; halign:center; valign:center; eatsmice:false"/>
 						<Text id="CITabSub_equipment" dimensions="left:4; right:100%-4; top:32; height:14" style="font:Demi_8; color:#98B2C8; halign:center; valign:center; eatsmice:false"/>
 						<Text id="CITabCount_equipment" dimensions="left:4; right:100%-4; top:48; height:16" style="font:Demi_10; color:#BBD0E4; halign:center; valign:center; eatsmice:false"/>
@@ -181,10 +317,12 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 					</Group>
 					<!-- Tab 3: MATERIALS -->
 					<Group dimensions="left:4; width:92; top:156; height:72">
-						<StillArt id="CITabBg_materials" dimensions="dock:fill" style="texture:colors; region:white; tint:#32506A; alpha:0.94; eatsmice:false"/>
-						<StillArt id="CITabBorder_materials" dimensions="left:0; width:3; top:0; bottom:100%" style="texture:colors; region:white; tint:#62829E; alpha:1; eatsmice:false"/>
-						<StillArt dimensions="left:0; right:100%; top:0; height:1" style="texture:colors; region:white; tint:#6F8CA6; alpha:0.6; eatsmice:false"/>
-						<StillArt dimensions="left:0; right:100%; bottom:100%; height:1" style="texture:colors; region:white; tint:#263A4D; alpha:0.9; eatsmice:false"/>
+						<StillArt id="CITabBg_materials" dimensions="dock:fill" style="texture:CIDbTabFill; tint:#32506A; eatsmice:false"/>
+						<!-- FA-168 Draft B: 4px chamfered tab outline (tinted by CI_RenderTabs) + inset left accent -->
+						<StillArt id="CITabFrame_materials" dimensions="dock:fill" style="texture:CIDbTabFrame; tint:#62829E; eatsmice:false"/>
+						<StillArt id="CITabBorder_materials" dimensions="left:1; width:2; top:7; bottom:100%-7" style="texture:colors; region:white; tint:#62829E; alpha:1; eatsmice:false"/>
+						<StillArt dimensions="left:0; right:100%; top:0; height:1" style="texture:colors; region:white; tint:#6F8CA6; alpha:0; eatsmice:false"/>
+						<StillArt dimensions="left:0; right:100%; bottom:100%; height:1" style="texture:colors; region:white; tint:#263A4D; alpha:0; eatsmice:false"/>
 						<Text id="CITabTitle_materials" dimensions="left:2; right:100%-2; top:14; height:18" style="font:Demi_10; color:#DCE6F0; halign:center; valign:center; eatsmice:false"/>
 						<Text id="CITabSub_materials" dimensions="left:4; right:100%-4; top:32; height:14" style="font:Demi_8; color:#98B2C8; halign:center; valign:center; eatsmice:false"/>
 						<Text id="CITabCount_materials" dimensions="left:4; right:100%-4; top:48; height:16" style="font:Demi_10; color:#BBD0E4; halign:center; valign:center; eatsmice:false"/>
@@ -192,29 +330,40 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 					</Group>
 					<!-- Tab 4: CALLDOWNS -->
 					<Group dimensions="left:4; width:92; top:234; height:72">
-						<StillArt id="CITabBg_calldowns" dimensions="dock:fill" style="texture:colors; region:white; tint:#32506A; alpha:0.94; eatsmice:false"/>
-						<StillArt id="CITabBorder_calldowns" dimensions="left:0; width:3; top:0; bottom:100%" style="texture:colors; region:white; tint:#62829E; alpha:1; eatsmice:false"/>
-						<StillArt dimensions="left:0; right:100%; top:0; height:1" style="texture:colors; region:white; tint:#6F8CA6; alpha:0.6; eatsmice:false"/>
-						<StillArt dimensions="left:0; right:100%; bottom:100%; height:1" style="texture:colors; region:white; tint:#263A4D; alpha:0.9; eatsmice:false"/>
+						<StillArt id="CITabBg_calldowns" dimensions="dock:fill" style="texture:CIDbTabFill; tint:#32506A; eatsmice:false"/>
+						<!-- FA-168 Draft B: 4px chamfered tab outline (tinted by CI_RenderTabs) + inset left accent -->
+						<StillArt id="CITabFrame_calldowns" dimensions="dock:fill" style="texture:CIDbTabFrame; tint:#62829E; eatsmice:false"/>
+						<StillArt id="CITabBorder_calldowns" dimensions="left:1; width:2; top:7; bottom:100%-7" style="texture:colors; region:white; tint:#62829E; alpha:1; eatsmice:false"/>
+						<StillArt dimensions="left:0; right:100%; top:0; height:1" style="texture:colors; region:white; tint:#6F8CA6; alpha:0; eatsmice:false"/>
+						<StillArt dimensions="left:0; right:100%; bottom:100%; height:1" style="texture:colors; region:white; tint:#263A4D; alpha:0; eatsmice:false"/>
 						<Text id="CITabTitle_calldowns" dimensions="left:2; right:100%-2; top:14; height:18" style="font:Demi_10; color:#DCE6F0; halign:center; valign:center; eatsmice:false"/>
 						<Text id="CITabSub_calldowns" dimensions="left:4; right:100%-4; top:32; height:14" style="font:Demi_8; color:#98B2C8; halign:center; valign:center; eatsmice:false"/>
 						<Text id="CITabCount_calldowns" dimensions="left:4; right:100%-4; top:48; height:16" style="font:Demi_10; color:#BBD0E4; halign:center; valign:center; eatsmice:false"/>
 						<FocusBox dimensions="dock:fill" style="cursor:sys_hand"><Events><OnMouseDown bind="CI_OnTabCalldowns"/></Events></FocusBox>
+					</Group>
+					<!-- Tab 5: CY (CY materials matrix, FA-163) -->
+					<Group dimensions="left:4; width:92; top:312; height:72">
+						<StillArt id="CITabBg_cy" dimensions="dock:fill" style="texture:CIDbTabFill; tint:#32506A; eatsmice:false"/>
+						<!-- FA-168 Draft B: 4px chamfered tab outline (tinted by CI_RenderTabs) + inset left accent -->
+						<StillArt id="CITabFrame_cy" dimensions="dock:fill" style="texture:CIDbTabFrame; tint:#62829E; eatsmice:false"/>
+						<StillArt id="CITabBorder_cy" dimensions="left:1; width:2; top:7; bottom:100%-7" style="texture:colors; region:white; tint:#62829E; alpha:1; eatsmice:false"/>
+						<StillArt dimensions="left:0; right:100%; top:0; height:1" style="texture:colors; region:white; tint:#6F8CA6; alpha:0; eatsmice:false"/>
+						<StillArt dimensions="left:0; right:100%; bottom:100%; height:1" style="texture:colors; region:white; tint:#263A4D; alpha:0; eatsmice:false"/>
+						<Text id="CITabTitle_cy" dimensions="left:2; right:100%-2; top:14; height:18" style="font:Demi_10; color:#DCE6F0; halign:center; valign:center; eatsmice:false"/>
+						<Text id="CITabSub_cy" dimensions="left:4; right:100%-4; top:32; height:14" style="font:Demi_8; color:#98B2C8; halign:center; valign:center; eatsmice:false"/>
+						<Text id="CITabCount_cy" dimensions="left:4; right:100%-4; top:48; height:16" style="font:Demi_10; color:#BBD0E4; halign:center; valign:center; eatsmice:false"/>
+						<FocusBox dimensions="dock:fill" style="cursor:sys_hand"><Events><OnMouseDown bind="CI_OnTabCy"/></Events></FocusBox>
 					</Group>
 				</Group>
 
 				<!-- Main dark slate window (1104x690) -->
 				<Group name="CIMainWindow" dimensions="left:96; right:100%; top:0; bottom:100%">
 					<!-- Outer crisp silver frame -->
-					<StillArt dimensions="dock:fill" style="texture:colors; region:black; tint:#0E141B; alpha:0.96; eatsmice:false; shadow:1"/>
-					<StillArt dimensions="left:0; right:100%; top:0; height:36" style="texture:gradients; region:white_down; tint:#4A6B8A; alpha:0.14; eatsmice:false"/>
-					<StillArt dimensions="left:0; right:100%; top:0; height:2" style="texture:colors; region:white; tint:#C9D4DE; alpha:0.95; eatsmice:false"/>
-					<StillArt dimensions="left:0; right:100%; bottom:100%; height:2" style="texture:colors; region:white; tint:#C9D4DE; alpha:0.95; eatsmice:false"/>
-					<StillArt dimensions="left:0; width:2; top:0; bottom:100%" style="texture:colors; region:white; tint:#C9D4DE; alpha:0.95; eatsmice:false"/>
-					<StillArt dimensions="right:100%; width:2; top:0; bottom:100%" style="texture:colors; region:white; tint:#C9D4DE; alpha:0.95; eatsmice:false"/>
+					<!-- FA-168 Draft B: 10px chamfered window fill (corners truly transparent) with the top sheen baked in -->
+					<StillArt dimensions="dock:fill" style="texture:CIDbWinFill; eatsmice:false"/>
 					<!-- Inner subtle slate frame line -->
-					<StillArt dimensions="left:8; right:100%-8; top:8; height:1" style="texture:colors; region:white; tint:#2F4254; alpha:0.8; eatsmice:false"/>
-					<StillArt dimensions="left:8; right:100%-8; bottom:100%-8; height:1" style="texture:colors; region:white; tint:#2F4254; alpha:0.8; eatsmice:false"/>
+					<!-- FA-168 Draft B: chamfered steel frame, inner line, corner brackets and cream-gold corner ticks -->
+					<StillArt dimensions="dock:fill" style="texture:CIDbWinFrame; eatsmice:false"/>
 
 					<!-- Header bar (draggable; resets to screen center on every open) -->
 					<FocusBox id="CIHeaderDrag" dimensions="left:10; right:100%-52; top:8; height:52" style="cursor:sys_sizeall">
@@ -227,9 +376,8 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 					<Text id="CICountLabel" dimensions="left:216; width:634; top:20; height:24" style="font:Demi_10; color:#8FA6BC; halign:left; valign:center; eatsmice:false"/>
 					<!-- Close button (X) -->
 					<Group dimensions="right:100%-16; width:28; top:18; height:28">
-						<StillArt dimensions="dock:fill" style="texture:colors; region:white; tint:#1B2734; alpha:0.95; eatsmice:false"/>
-						<StillArt dimensions="left:0; right:100%; top:0; height:1" style="texture:colors; region:white; tint:#586F85; alpha:0.9; eatsmice:false"/>
-						<StillArt dimensions="left:0; right:100%; bottom:100%; height:1" style="texture:colors; region:white; tint:#586F85; alpha:0.9; eatsmice:false"/>
+						<StillArt dimensions="dock:fill" style="texture:CIDbCloseFill; tint:#1B2734; eatsmice:false"/>
+						<StillArt dimensions="dock:fill" style="texture:CIDbCloseFrame; tint:#586F85; eatsmice:false"/>
 						<Text id="CIStatic_4" dimensions="dock:fill" style="font:Demi_13; color:#E8EEF4; halign:center; valign:center; eatsmice:false"/>
 						<FocusBox dimensions="dock:fill" style="cursor:sys_hand"><Events><OnMouseDown bind="CI_OnCloseClick"/></Events></FocusBox>
 					</Group>
@@ -241,11 +389,8 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 					<Group name="CIToolbar" dimensions="left:18; right:100%-18; top:66; height:32">
 						<!-- Search box -->
 						<Group dimensions="left:0; width:280; top:0; height:30">
-							<StillArt dimensions="dock:fill" style="texture:colors; region:white; tint:#0A1016; alpha:0.98; eatsmice:false"/>
-							<StillArt dimensions="left:0; right:100%; top:0; height:1" style="texture:colors; region:white; tint:#3E5468; alpha:0.95; eatsmice:false"/>
-							<StillArt dimensions="left:0; right:100%; bottom:100%; height:1" style="texture:colors; region:white; tint:#3E5468; alpha:0.95; eatsmice:false"/>
-							<StillArt dimensions="left:0; width:1; top:0; bottom:100%" style="texture:colors; region:white; tint:#3E5468; alpha:0.95; eatsmice:false"/>
-							<StillArt dimensions="right:100%; width:1; top:0; bottom:100%" style="texture:colors; region:white; tint:#3E5468; alpha:0.95; eatsmice:false"/>
+							<StillArt dimensions="dock:fill" style="texture:CIDbSearchFill; tint:#0A1016; eatsmice:false"/>
+							<StillArt dimensions="dock:fill" style="texture:CIDbSearchFrame; tint:#3E5468; eatsmice:false"/>
 							<!-- Magnifier indicator -->
 							<Text id="CIStatic_5" dimensions="left:6; width:16; top:0; bottom:100%" style="font:Demi_10; color:#7F96AC; halign:center; valign:center; eatsmice:false"/>
 							<Text id="CISearchPlaceholder" dimensions="left:24; right:100%-26; top:0; bottom:100%" style="font:Demi_10; color:#698096; halign:left; valign:center; eatsmice:false"/>
@@ -263,7 +408,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 						</Group>
 
 						<!-- TYPE subtype filter button -->
-						<Group dimensions="left:290; width:174; top:0; height:30">
+						<Group id="CITbType" dimensions="left:290; width:174; top:0; height:30">
 							<StillArt dimensions="dock:fill" style="texture:colors; region:white; tint:#16222E; alpha:0.96; eatsmice:false"/>
 							<StillArt dimensions="left:0; right:100%; top:0; height:1" style="texture:colors; region:white; tint:#486077; alpha:0.9; eatsmice:false"/>
 							<StillArt dimensions="left:0; right:100%; bottom:100%; height:1" style="texture:colors; region:white; tint:#486077; alpha:0.9; eatsmice:false"/>
@@ -274,7 +419,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 						</Group>
 
 						<!-- SORT selector button -->
-						<Group dimensions="left:474; width:142; top:0; height:30">
+						<Group id="CITbSort" dimensions="left:474; width:142; top:0; height:30">
 							<StillArt dimensions="dock:fill" style="texture:colors; region:white; tint:#16222E; alpha:0.96; eatsmice:false"/>
 							<StillArt dimensions="left:0; right:100%; top:0; height:1" style="texture:colors; region:white; tint:#486077; alpha:0.9; eatsmice:false"/>
 							<StillArt dimensions="left:0; right:100%; bottom:100%; height:1" style="texture:colors; region:white; tint:#486077; alpha:0.9; eatsmice:false"/>
@@ -285,7 +430,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 						</Group>
 
 						<!-- Sort direction toggle -->
-						<Group dimensions="left:620; width:38; top:0; height:30">
+						<Group id="CITbSortDir" dimensions="left:620; width:38; top:0; height:30">
 							<StillArt dimensions="dock:fill" style="texture:colors; region:white; tint:#16222E; alpha:0.96; eatsmice:false"/>
 							<StillArt dimensions="left:0; right:100%; top:0; height:1" style="texture:colors; region:white; tint:#486077; alpha:0.9; eatsmice:false"/>
 							<StillArt dimensions="left:0; right:100%; bottom:100%; height:1" style="texture:colors; region:white; tint:#486077; alpha:0.9; eatsmice:false"/>
@@ -294,7 +439,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 						</Group>
 
 						<!-- Rarity color filter dots -->
-						<Group dimensions="left:668; width:160; top:0; height:30">
+						<Group id="CITbDots" dimensions="left:668; width:160; top:0; height:30">
 							<StillArt dimensions="dock:fill" style="texture:colors; region:white; tint:#0E161E; alpha:0.95; eatsmice:false"/>
 							<StillArt dimensions="left:0; right:100%; top:0; height:1" style="texture:colors; region:white; tint:#3E5468; alpha:0.9; eatsmice:false"/>
 							<StillArt dimensions="left:0; right:100%; bottom:100%; height:1" style="texture:colors; region:white; tint:#3E5468; alpha:0.9; eatsmice:false"/>
@@ -338,7 +483,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 						</Group>
 
 						<!-- 4 View Mode toggles (LIST / ICONS / NAMES / GROUPED) -->
-						<Group dimensions="right:100%; width:228; top:0; height:30">
+						<Group id="CITbViews" dimensions="right:100%; width:228; top:0; height:30">
 							<StillArt dimensions="left:0; right:100%; top:0; height:1" style="texture:colors; region:white; tint:#486077; alpha:0.9; eatsmice:false"/>
 							<StillArt dimensions="left:0; right:100%; bottom:100%; height:1" style="texture:colors; region:white; tint:#486077; alpha:0.9; eatsmice:false"/>
 							<Group dimensions="left:0; width:57; top:1; bottom:100%-1">
@@ -375,6 +520,14 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 							<Group id="CIGridNames" dimensions="left:0; width:726; top:0; bottom:100%" style="clipchildren:true"/>
 							<Group id="CIGridIcons" dimensions="left:0; width:726; top:0; bottom:100%" style="clipchildren:true; visible:false"/>
 							<Group id="CIGridList" dimensions="left:0; width:726; top:0; bottom:100%" style="clipchildren:true; visible:false"/>
+							<!-- FA-163: CY Materials matrix (scrollable, clipped) -->
+							<Group id="CIGridCy" dimensions="left:0; width:726; top:0; bottom:100%" style="clip-children:true; visible:false">
+								<FocusBox dimensions="dock:fill">
+									<Events><OnScroll bind="CI_OnMouseScroll"/></Events>
+								</FocusBox>
+								<Group id="CICyContent" dimensions="left:0; width:726; top:0; height:2000"/>
+								<Text id="CICyEmptyLabel" dimensions="left:24; width:678; center-y:50%; height:48" style="font:Demi_13; color:#7F96AC; halign:center; valign:center; wrap:true; visible:false; eatsmice:false"/>
+							</Group>
 							<Text id="CIEmptyLabel" dimensions="left:24; width:678; center-y:50%; height:48" style="font:Demi_13; color:#7F96AC; halign:center; valign:center; wrap:true; visible:false; eatsmice:false"></Text>
 							<!-- Vertical scrollbar -->
 							<Slider id="CIScroll" dimensions="right:100%; width:16; top:0; bottom:100%" class="#Slider" style="thumbsize:1; alpha:1; horizontal:false;">
@@ -453,6 +606,46 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 								<Text id="CIStatic_17" dimensions="dock:fill" style="font:Demi_11; color:#FFE6E2; halign:center; valign:center; eatsmice:false"/>
 								<FocusBox dimensions="dock:fill" style="cursor:sys_hand"><Events><OnMouseDown bind="CI_OnDestroyClick"/></Events></FocusBox>
 							</Group>
+							<!-- FA-163: CY tab right-hand stack list (full height of the right column; view only) -->
+							<Group id="CICyPanel" dimensions="left:4; right:100%-4; top:4; bottom:100%-4" style="visible:false; clip-children:true">
+								<!-- FA-168 Draft B: 8px chamfered panel fill (header band baked in) + inner slate line -->
+								<StillArt dimensions="dock:fill" style="texture:CIDbPanFill; eatsmice:false"/>
+								<StillArt dimensions="dock:fill" style="texture:CIDbPanInner; eatsmice:false"/>
+								<!-- Wheel capture over the panel (scrolls only this list) -->
+								<FocusBox dimensions="dock:fill">
+									<Events><OnScroll bind="CI_CyOnPanelScroll"/></Events>
+								</FocusBox>
+								<!-- Header band -->
+								<StillArt dimensions="left:2; right:100%-2; top:2; height:64" style="texture:colors; region:white; tint:#1B2A38; alpha:0; eatsmice:false"/>
+								<StillArt dimensions="left:2; right:100%-2; top:66; height:1" style="texture:colors; region:white; tint:#2B3B4C; alpha:0.9; eatsmice:false"/>
+								<WebImage id="CICyPanWebIcon" dimensions="left:8; top:6; width:40; height:40" style="fixed-bounds:true; valign:center; halign:center; visible:false; eatsmice:false"/>
+				<Icon id="CICyPanIcon" dimensions="left:8; top:6; width:40; height:40" style="fixed-bounds:true; valign:center; halign:center; visible:false; eatsmice:false"/>
+				<Text id="CICyPanTitle" dimensions="left:56; right:100%-10; top:14; height:24" style="font:Demi_12; color:#FFFFFF; halign:left; valign:center; wrap:false; clip:true; eatsmice:false"/>
+								<Text id="CICyPanSub" dimensions="left:10; right:100%-10; top:48; height:16" style="font:Demi_8; color:#E5A07A; halign:left; valign:center; wrap:false; clip:true; eatsmice:false"/>
+								<!-- Summary -->
+								<Text id="CICyPanSummary" dimensions="left:12; right:100%-12; top:72; height:20" style="font:Demi_10; color:#DFC896; halign:left; valign:center; wrap:false; clip:true; eatsmice:false"/>
+								<!-- Column captions -->
+								<Text id="CICyPanColCy" dimensions="left:24; width:54; top:96; height:14" style="font:Demi_8; color:#7F96AC; halign:left; valign:center; eatsmice:false"/>
+								<Text id="CICyPanColName" dimensions="left:80; width:120; top:96; height:14" style="font:Demi_8; color:#7F96AC; halign:left; valign:center; eatsmice:false"/>
+								<Text id="CICyPanColQty" dimensions="right:100%-26; width:68; top:96; height:14" style="font:Demi_8; color:#7F96AC; halign:right; valign:center; eatsmice:false"/>
+								<StillArt dimensions="left:8; right:100%-8; top:112; height:1" style="texture:colors; region:white; tint:#2B3B4C; alpha:0.9; eatsmice:false"/>
+								<!-- Scrollable list: 16 rows x 24px = 384px -->
+								<Group id="CICyPanList" dimensions="left:6; width:270; top:116; height:384" style="clip-children:true">
+									<FocusBox dimensions="dock:fill">
+										<Events><OnScroll bind="CI_CyOnPanelScroll"/></Events>
+									</FocusBox>
+									<Text id="CICyPanEmpty" dimensions="left:8; width:254; center-y:40%; height:48" style="font:Demi_11; color:#7F96AC; halign:center; valign:center; wrap:true; visible:false; eatsmice:false"/>
+								</Group>
+								<Slider id="CICyPanScroll" dimensions="right:100%-4; width:12; top:116; height:384" class="#Slider" style="thumbsize:1; alpha:1; horizontal:false;">
+									<Events>
+										<OnStateChanged bind="CI_CyOnPanelSlider"/>
+									</Events>
+								</Slider>
+								<!-- Default prompt (before any card half is clicked) -->
+								<Text id="CICyPanPrompt" dimensions="left:16; right:100%-16; center-y:45%; height:72" style="font:Demi_11; color:#7F96AC; halign:center; valign:center; wrap:true; visible:false; eatsmice:false"/>
+								<!-- FA-168 Draft B: chamfered border, top accent and corner brackets; tinted by CoreInventory.lua to the selected resource category -->
+								<StillArt id="CICyPanAccent" dimensions="dock:fill" style="texture:CIDbPanAccent; tint:#5B758E; eatsmice:false"/>
+							</Group>
 						</Group>
 					</Group>
 					<!-- Footer divider -->
@@ -462,33 +655,29 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 					<Group name="CIFooter" dimensions="left:18; right:100%-18; bottom:100%-10; height:32">
 						<!-- DESTROY SELECTED -->
 						<Group dimensions="left:0; width:138; top:0; height:30">
-							<StillArt dimensions="dock:fill" style="texture:colors; region:white; tint:#1A242E; alpha:0.96; eatsmice:false"/>
-							<StillArt dimensions="left:0; right:100%; top:0; height:1" style="texture:colors; region:white; tint:#4A5F73; alpha:0.9; eatsmice:false"/>
-							<StillArt dimensions="left:0; right:100%; bottom:100%; height:1" style="texture:colors; region:white; tint:#4A5F73; alpha:0.9; eatsmice:false"/>
+							<StillArt dimensions="dock:fill" style="texture:CIDbB138Fill; tint:#1A242E; eatsmice:false"/>
+							<StillArt dimensions="dock:fill" style="texture:CIDbB138Frame; tint:#4A5F73; eatsmice:false"/>
 							<Text id="CIStatic_18" dimensions="dock:fill" style="font:Demi_9; color:#D8E4F0; halign:center; valign:center; eatsmice:false"/>
 							<FocusBox dimensions="dock:fill" style="cursor:sys_hand"><Events><OnMouseDown bind="CI_OnDestroyClick"/></Events></FocusBox>
 						</Group>
 						<!-- MULTI-SELECT toggle (right beside Destroy Selected; also works with Shift+Click) -->
 						<Group id="CIBtnMultiSelect" dimensions="left:146; width:114; top:0; height:30">
-							<StillArt id="CIMultiBtnBg" dimensions="dock:fill" style="texture:colors; region:white; tint:#1A2B3C; alpha:0.96; eatsmice:false"/>
-							<StillArt id="CIMultiBtnTop" dimensions="left:0; right:100%; top:0; height:1" style="texture:colors; region:white; tint:#567D9E; alpha:0.9; eatsmice:false"/>
-							<StillArt id="CIMultiBtnBot" dimensions="left:0; right:100%; bottom:100%; height:1" style="texture:colors; region:white; tint:#567D9E; alpha:0.9; eatsmice:false"/>
+							<StillArt id="CIMultiBtnBg" dimensions="dock:fill" style="texture:CIDbB114Fill; tint:#1A2B3C; eatsmice:false"/>
+							<StillArt id="CIMultiBtnTop" dimensions="dock:fill" style="texture:CIDbB114Frame; tint:#567D9E; eatsmice:false"/>
 							<Text id="CIMultiBtnLabel" dimensions="dock:fill" style="font:Demi_9; color:#C4D9EC; halign:center; valign:center; eatsmice:false"/>
 							<FocusBox dimensions="dock:fill" style="cursor:sys_hand"><Events><OnMouseDown bind="CI_OnMultiSelectToggle"/></Events></FocusBox>
 						</Group>
 						<!-- REFRESH -->
 						<Group dimensions="left:268; width:82; top:0; height:30">
-							<StillArt dimensions="dock:fill" style="texture:colors; region:white; tint:#1A242E; alpha:0.96; eatsmice:false"/>
-							<StillArt dimensions="left:0; right:100%; top:0; height:1" style="texture:colors; region:white; tint:#4A5F73; alpha:0.9; eatsmice:false"/>
-							<StillArt dimensions="left:0; right:100%; bottom:100%; height:1" style="texture:colors; region:white; tint:#4A5F73; alpha:0.9; eatsmice:false"/>
+							<StillArt dimensions="dock:fill" style="texture:CIDbB82Fill; tint:#1A242E; eatsmice:false"/>
+							<StillArt dimensions="dock:fill" style="texture:CIDbB82Frame; tint:#4A5F73; eatsmice:false"/>
 							<Text id="CIStatic_19" dimensions="dock:fill" style="font:Demi_9; color:#D8E4F0; halign:center; valign:center; eatsmice:false"/>
 							<FocusBox dimensions="dock:fill" style="cursor:sys_hand"><Events><OnMouseDown bind="CI_OnRefreshClick"/></Events></FocusBox>
 						</Group>
 						<!-- STOCK WEB UI -->
 						<Group dimensions="left:358; width:112; top:0; height:30">
-							<StillArt dimensions="dock:fill" style="texture:colors; region:white; tint:#1A2E3E; alpha:0.96; eatsmice:false"/>
-							<StillArt dimensions="left:0; right:100%; top:0; height:1" style="texture:colors; region:white; tint:#567D9E; alpha:0.9; eatsmice:false"/>
-							<StillArt dimensions="left:0; right:100%; bottom:100%; height:1" style="texture:colors; region:white; tint:#567D9E; alpha:0.9; eatsmice:false"/>
+							<StillArt dimensions="dock:fill" style="texture:CIDbB112Fill; tint:#1A2E3E; eatsmice:false"/>
+							<StillArt dimensions="dock:fill" style="texture:CIDbB112Frame; tint:#567D9E; eatsmice:false"/>
 							<Text id="CIStatic_20" dimensions="dock:fill" style="font:Demi_9; color:#CFE4F7; halign:center; valign:center; eatsmice:false"/>
 							<FocusBox dimensions="dock:fill" style="cursor:sys_hand"><Events><OnMouseDown bind="CI_OnStockWebClick"/></Events></FocusBox>
 						</Group>
@@ -500,9 +689,8 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 
 						<!-- Currencies popup button (left of Crystite) -->
 						<Group id="CIBtnCurrencies" dimensions="right:100%-240; width:96; top:0; height:30">
-							<StillArt dimensions="dock:fill" style="texture:colors; region:white; tint:#1A2B3C; alpha:0.96; eatsmice:false"/>
-							<StillArt dimensions="left:0; right:100%; top:0; height:1" style="texture:colors; region:white; tint:#567D9E; alpha:0.9; eatsmice:false"/>
-							<StillArt dimensions="left:0; right:100%; bottom:100%; height:1" style="texture:colors; region:white; tint:#567D9E; alpha:0.9; eatsmice:false"/>
+							<StillArt dimensions="dock:fill" style="texture:CIDbB96Fill; tint:#1A2B3C; eatsmice:false"/>
+							<StillArt dimensions="dock:fill" style="texture:CIDbB96Frame; tint:#B8A26E; eatsmice:false"/>
 							<Text id="CICurrenciesBtnLabel" dimensions="dock:fill" style="font:Demi_9; color:#E8D39B; halign:center; valign:center; eatsmice:false"/>
 							<FocusBox dimensions="dock:fill" style="cursor:sys_hand"><Events><OnMouseDown bind="CI_OnCurrenciesToggle"/></Events></FocusBox>
 						</Group>						<!-- Crystite balance readout with stock currency icon -->
