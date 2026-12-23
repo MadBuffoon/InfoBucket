@@ -1,5 +1,5 @@
 -- ##########################################################################
--- InfoBucket Chat (Stage 1: foundation and stock chat takeover)
+-- InfoBucket Chat (standalone addon, runs next to the base game chat R5Chat)
 --
 -- This module lives inside the Infobucket folder and is loaded by
 -- InfoBucket.lua with  require "./InfoBucketChat".
@@ -103,7 +103,14 @@ local IBCHAT_CONNECTED = { say = true, yell = true, whisper = true, reply = true
 local IBCHAT_Enabled   = true    -- "Show chat" in General -> Show / Hide Sections
 local IBCHAT_Loaded    = false   -- true after ON_COMPONENT_LOAD
 local IBCHAT_HudShown  = true    -- false while the HUD is hidden (loading screen, menus)
-local IBCHAT_Fostered  = false   -- true while the Lobby / Garage / etc. borrowed the stock chat
+local IBCHAT_Fostered  = false   -- true while the Lobby / Garage / New You / Crafting screen borrowed the chat
+-- A PanelFrame only gets the Esc key while it is "interactable". While a screen
+-- borrowed our chat and we are not typing, keep our frame NOT interactable,
+-- even though that screen shows the mouse. Otherwise our frame can take Esc
+-- and the screen cannot close with Esc.
+function IBCHAT_FosterBlocksEsc()
+	return IBCHAT_Fostered and not IBCHAT_Typing
+end
 local IBCHAT_UpdateWedges        -- defined near the bottom; earlier functions must see it
 local IBCHAT_OptTime = true       -- Chat settings (Stage 3b), set near the bottom
 local IBCHAT_OptUnread = false
@@ -121,33 +128,24 @@ local IBCHAT_WhisperIdx = 1
 
 local IBCHAT_SlashComs = {}      -- slash commands registered by other addons (MY_SLASH_HANDLER)
 
-local IBCHAT_FocusTimer = nil    -- moves focus to our input after the stock chat opened
-local IBCHAT_GuardTimer = nil
 local IBCHAT_RelayoutTimer = nil   -- lays the messages out again after a new one has wrapped
-local IBCHAT_GuardLeft  = 0
-local IBCHAT_GuardTicks = 0
-local IBCHAT_GuardArmed = false     -- focus guard only runs while typing and not closed
-local IBCHAT_GuardKeepTimer = nil   -- keeps the guard going while typing
 local IBCHAT_ParkAfterTyping = false -- stock chat came back while typing
 local IBCHAT_MessagesWaiting = false -- messages arrived while typing
 local IBCHAT_CopyOpen = false
 local IBCHAT_WaitingRecords = {}     -- those messages, for unread marks later
-local IBCHAT_ClosedAt = nil         -- time when typing ended (Enter / Esc)
-local IBCHAT_ClosedSerial = -1      -- opening number that was closed by Esc / submit
+local IBCHAT_ClosedSerial = -1      -- opening number that was closed
 local IBCHAT_PendingText = nil   -- text to put in our input when it opens
 local IBCHAT_ShowStock = false   -- compare mode: base game chat window shown (declared here so earlier functions see it)
 local IBCHAT_OpenSerial = 0      -- counts how often the input was opened
 local IBCHAT_SubmitArmed = true  -- false right after opening, until the opening key is released
 local IBCHAT_SettingText = false -- true while we change the input text ourselves
 
--- TEMPORARY Stage 1 diagnostics: writes "[IBChat] ..." lines to console.log.
--- Remove before Stage 2 / release.
-
 -- Stage 2 functions (defined at the end of this file)
 local IBCHAT_MainView, IBCHAT_Floats, IBCHAT_ViewLayout, IBCHAT_ViewScrollBy, IBCHAT_LayoutAllViews
 local IBCHAT_RouteRecord, IBCHAT_TabsInit, IBCHAT_RefreshFloats
 local IBCHAT_AllViews, IBCHAT_ViewRebuild, IBCHAT_UpdateTabBar
 local IBCHAT_ParkStockChat
+local IBCHAT_UpdateClickOutside   -- click-outside catcher, defined later
 local IBCHAT_CloseRename          -- rename popup (Stage 2), defined later
 local IBCHAT_RenameIsOpen         -- returns true while the rename popup is open
 -- true while one of our own popup text boxes (Rename Tab / Copy Name) is open
@@ -164,42 +162,12 @@ local IBCHAT_ClosePlayerMenu   -- Stage 3a, defined at the end
 -- (e.g. the Rename Tab box), not whether Alt or the base game chat did.
 local IBCHAT_GlobalCursor = false
 
-local IBCHAT_DEBUG = false
-
--- ---------- temporary debug log (OFF by default, /ibchat debug turns it on/off) ----------
-IBCHAT_DBG_ON = false
-function IBCHAT_DbgTime()
-	if System ~= nil and System.GetClientTime ~= nil then return tostring(tonumber(System.GetClientTime())) end
-	return "?"
-end
-function IBCHAT_DbgFocus()
-	if IBCHAT_INPUT == nil then return "nil" end
-	if IBCHAT_INPUT.HasFocus == nil then return "noHasFocus" end
-	return tostring(IBCHAT_INPUT:HasFocus())
-end
-function IBCHAT_DbgLen()
-	if IBCHAT_INPUT == nil or IBCHAT_INPUT.GetText == nil then return -1 end
-	local t = IBCHAT_INPUT:GetText()
-	if type(t) ~= "string" then return -1 end
-	return string.len(t)
-end
-function IBCHAT_DBG(msg)
-	if not IBCHAT_DBG_ON then return end
-	log("[IBChatDBG] " .. tostring(msg) .. " | typing=" .. tostring(IBCHAT_Typing)
-		.. " mode=" .. tostring(Component.GetInputMode()) .. " hasFocus=" .. IBCHAT_DbgFocus()
-		.. " t=" .. IBCHAT_DbgTime())
-end
-function IBCHAT_DbgArgs(args)
-	if type(args) ~= "table" then return tostring(args) end
-	local parts = {}
-	for k, v in pairs(args) do table.insert(parts, tostring(k) .. "=" .. tostring(v)) end
-	table.sort(parts)
-	return "{" .. table.concat(parts, ", ") .. "}"
-end
-local function IBCHAT_Log(msg)
-	if IBCHAT_DEBUG then
-		log("[IBChat] " .. tostring(msg) .. " mode=" .. tostring(Component.GetInputMode()))
-	end
+-- Sets whether our chat frame can take keys (Esc). Menus and popups count too.
+function IBCHAT_UpdateInteractable()
+	if IBCHAT_FRAME == nil or IBCHAT_FRAME.SetInteractable == nil then return end
+	local interact = IBCHAT_Typing or IBCHAT_GlobalCursor or (IBCHAT_MenuKeepsCursor ~= nil and IBCHAT_MenuKeepsCursor())
+	if IBCHAT_FosterBlocksEsc() then interact = false end
+	IBCHAT_FRAME:SetInteractable(interact and true or false)
 end
 
 -- ------------------------------------------
@@ -209,18 +177,13 @@ local function IBCHAT_IsOn(v)
 	return v == true or v == "true" or v == 1
 end
 
-local function IBCHAT_Lookup(key, ...)
-	local ok = Component.LookupText(key, ...)
-	if ok == nil or ok == "" or ok == key then return nil end
-	return ok
-end
-
 local function IBCHAT_Trim(s)
 	return (string.gsub(s or "", "^%s*(.-)%s*$", "%1"))
 end
 
 -- Should our chat window be on screen right now?
 local function IBCHAT_ShouldShow()
+	if IBCHAT_Fostered and IBCHAT_FosterOurs then return IBCHAT_Enabled end   -- borrowed by Lobby / Garage etc.: shown there
 	return IBCHAT_Enabled and IBCHAT_HudShown and not IBCHAT_Fostered
 end
 
@@ -416,7 +379,6 @@ function IBCHAT_ScrollDbg(where, args, view)
 	if type(args) == "table" and args.widget ~= nil and args.widget.GetTag ~= nil then tag = tostring(args.widget:GetTag()) end
 	local which = "main"
 	for i = 1, 4 do if IBCHAT_Floats[i] == view then which = "undocked " .. i end end
-	IBCHAT_DBG("scroll " .. where .. " amount=" .. amt .. " tag=" .. tag .. " -> " .. which)
 end
 
 -- Click-to-focus scrolling: clicking an undocked window makes the mouse
@@ -430,7 +392,6 @@ function IBCHAT_SetScrollWindow(view, why)
 	IBCHAT_ActiveScroll = view
 	local which = "main"
 	for i = 1, 4 do if IBCHAT_Floats[i] ~= nil and IBCHAT_Floats[i] == view then which = "undocked " .. i end end
-	IBCHAT_DBG("scroll window = " .. which .. " (" .. tostring(why) .. ")")
 end
 
 function IBCHAT_ScrollTarget(fallback)
@@ -459,7 +420,6 @@ end
 -- normally held back, so allow this layout like a mouse-wheel scroll.
 function IBCHAT_JumpToBottom(view)
 	if view == nil then return end
-	IBCHAT_DBG("v Latest clicked, scroll was " .. tostring(view.scroll))
 	view.scroll = 0
 	if IBCHAT_FadeWake ~= nil then IBCHAT_FadeWake(view) end
 	local was = IBCHAT_ScrollLayout
@@ -521,14 +481,12 @@ function IBChat_OnFloatClick(args)
 end
 
 function IBChat_OnLineClick(args)
-	IBCHAT_DBG("line click")
 	if IBCHAT_LOC ~= nil then
 		local L = IBCHAT_LOC.LineOf(args)
 		local h = L ~= nil and IBCHAT_LOC.HitAt(L) or nil
 		-- the line's own click box may sit on top of the coord box: if this line
 		-- has exactly one coordinate, a click on the line goes there too
 		if h == nil and L ~= nil and L.locHits ~= nil and #L.locHits == 1 then h = L.locHits[1] end
-		IBCHAT_DBG("line click coords=" .. tostring(L ~= nil and L.locHits ~= nil and #L.locHits or 0) .. " hit=" .. tostring(h ~= nil))
 		if h ~= nil and h.x ~= nil then IBCHAT_LOC.Go(h.x, h.y) end
 	end
 	local view = nil
@@ -596,11 +554,11 @@ end
 local IBCHAT_ReclaimSerial = 0
 local function IBCHAT_ReclaimTextInput(serial, label)
 	if serial ~= IBCHAT_ReclaimSerial or not IBCHAT_Typing then return end
-	if IBCHAT_DbgLen() > 0 then return end   -- player already typed: do not touch the box
+	local typed = IBCHAT_INPUT ~= nil and IBCHAT_INPUT.GetText ~= nil and IBCHAT_INPUT:GetText() or ""
+	if type(typed) == "string" and string.len(typed) > 0 then return end   -- player already typed: do not touch the box
 	Component.SetTextInput(IBCHAT_INPUT)
 	local had = IBCHAT_INPUT.HasFocus ~= nil and IBCHAT_INPUT:HasFocus()
 	if not had then IBCHAT_INPUT:SetFocus() end
-	IBCHAT_DBG("reclaim text input " .. label .. " hadFocus=" .. tostring(had))
 end
 function IBCHAT_ScheduleReclaim()
 	IBCHAT_ReclaimSerial = IBCHAT_ReclaimSerial + 1
@@ -609,44 +567,7 @@ function IBCHAT_ScheduleReclaim()
 	callback(function() IBCHAT_ReclaimTextInput(serial, "0.25s") end, nil, 0.25)
 end
 
--- Give our input the keyboard again, but ONLY if it lost it.
--- Never touch an input that already has focus: calling SetFocus / SetTextInput
--- again resets the text box and stops the player from typing.
-local function IBCHAT_RefocusIfLost()
-	if not IBCHAT_Typing then return end
-	-- "cursor" means a text box is being typed in. Anything else means the
-	-- keyboard was taken away from our input.
-	local mode = Component.GetInputMode()
-	if mode ~= "cursor" then
-		IBCHAT_TakeFocus()
-	end
-end
-
--- After we take the focus from the stock chat, the stock input loses focus.
--- Its OnLostFocus calls LeaveChatMode, which does SetTextInput(nil) and
--- SetInputMode(nil) and so turns our typing off too. We check a few times
--- during the first second and give the keyboard back only if it was taken.
--- The typed text is never reset.
-local function IBCHAT_GuardFocus()
-	IBCHAT_GuardTicks = IBCHAT_GuardTicks + 1
-	if not IBCHAT_Typing or not IBCHAT_GuardArmed then return end
-	IBCHAT_RefocusIfLost()
-	if IBCHAT_GuardTicks < 10 then
-		IBCHAT_GuardTimer:Schedule(0.1)
-	end
-end
-
--- Every 0.5 s while typing: if the keyboard was taken away, take it back.
--- (The first second is handled by IBCHAT_GuardFocus.)
-local function IBCHAT_GuardKeep()
-	if not IBCHAT_Typing or not IBCHAT_GuardArmed then return end
-	IBCHAT_RefocusIfLost()
-	IBCHAT_GuardKeepTimer:Schedule(0.5)
-end
-
 -- The game tells us when the input mode changes (ON_INPUT_MODE_CHANGED).
--- If the stock chat switched it back to game mode while we are typing,
--- take the keyboard back right away (only if our input lost it).
 -- Messages that arrived while the base game chat input was open are drawn
 -- once the keyboard goes back to the game.
 local function IBCHAT_ShowWaitingMessages()
@@ -664,22 +585,15 @@ IBCHAT_LeftCursorWhileTyping = false
 function IBChat_OnInputModeChanged(args)
 	if IBCHAT_Typing and type(args) == "table" and args.mode ~= nil and args.mode ~= "cursor" then
 		IBCHAT_LeftCursorWhileTyping = true
-		IBCHAT_DBG("input mode left cursor while typing: " .. tostring(args.mode))
 	end
-	IBCHAT_DBG("ON_INPUT_MODE_CHANGED args.mode=" .. tostring(type(args) == "table" and args.mode or nil))
 	-- global cursor state (same test Ares35Comfort uses: anything but "game")
 	if type(args) == "table" and args.mode ~= nil then
 		IBCHAT_GlobalCursor = (args.mode ~= "game")
 	end
-	IBCHAT_Log("input mode changed to " .. tostring(type(args) == "table" and args.mode) .. " typing=" .. tostring(IBCHAT_Typing))
 	local m = type(args) == "table" and args.mode or Component.GetInputMode()
 	if m ~= "cursor" then IBCHAT_ShowWaitingMessages() end
 	if IBCHAT_DragOnModeChanged ~= nil then IBCHAT_DragOnModeChanged() end
-	if not IBCHAT_Typing or not IBCHAT_GuardArmed then return end
-	local mode = type(args) == "table" and args.mode or nil
-	if mode ~= "cursor" then
-		IBCHAT_GuardTimer:Schedule(0.01)
-	end
+	IBCHAT_UpdateInteractable()
 end
 
 local function IBCHAT_Now()
@@ -692,10 +606,10 @@ local function IBCHAT_Now()
 end
 
 local function IBCHAT_OpenNow()
-	IBCHAT_Log("open input, text=" .. tostring(IBCHAT_PendingText))
 	if not IBCHAT_ShouldShow() then return end
 	if IBCHAT_Typing then return end   -- already open: never reset the typed text
 	IBCHAT_Typing = true
+	if IBCHAT_UpdateClickOutside ~= nil then IBCHAT_UpdateClickOutside() end
 	if IBCHAT_FadeWakeAll ~= nil then IBCHAT_FadeWakeAll() end
 	-- Ignore a submit that comes from the same Enter press that opened chat.
 	IBCHAT_OpenSerial = IBCHAT_OpenSerial + 1
@@ -705,7 +619,9 @@ local function IBCHAT_OpenNow()
 		if serial == IBCHAT_OpenSerial then IBCHAT_SubmitArmed = true end
 	end, nil, 0.3)
 	IBCHAT_INPUTGROUP:Show(true)
+	if IBCHAT_Fostered and IBCHAT_UpdateFosterChrome ~= nil then IBCHAT_UpdateFosterChrome() end
 	IBCHAT_INPUT:Show(true)   -- text box only exists on screen while typing
+	IBCHAT_UpdateInteractable()
 	IBCHAT_HistIdx = 0
 	IBCHAT_UpdateChannelTag()
 	IBCHAT_SetInputText(IBCHAT_PendingText or "")
@@ -717,38 +633,26 @@ local function IBCHAT_OpenNow()
 	IBCHAT_TakeFocus()
 	IBCHAT_LeftCursorWhileTyping = false
 	IBCHAT_ScheduleReclaim()
-	IBCHAT_DBG("EnterTyping (open input) showStock=" .. tostring(IBCHAT_ShowStock) .. " textLen=" .. tostring(IBCHAT_DbgLen()))
 	if IBCHAT_MainView ~= nil then IBCHAT_MainView.scroll = 0 end
 	IBCHAT_Layout()
-	-- No repeating focus guard any more: the stock chat is parked off screen
-	-- with inputLock, so it no longer takes the keyboard. Calling SetFocus /
-	-- SetTextInput again while the player types interrupts typing.
-	IBCHAT_GuardArmed = false
 end
 
--- Stop typing. One Esc press must be enough, so FIRST switch off typing
--- and cancel every timer that could give the keyboard back to our input
--- (the focus guard and the delayed open after Enter). Only then give the
--- keyboard back to the game, so ON_INPUT_MODE_CHANGED cannot pull focus back.
--- fromEscape = true only when the player pressed Esc.
--- A stray escape event while our input is closed (for example the stock chat
--- closing itself just after Enter) must NOT cancel a chat that is opening.
-function IBChat_CloseInput(fromEscape, reason)
+-- Stop typing. FIRST switch off typing, then give the keyboard back to the
+-- game. Esc is not handled by the chat any more (Esc opens the game menu);
+-- typing is closed with Enter, by clicking outside the chat, or by clicking
+-- a waypoint link.
+-- cancelPending = true also cancels a chat that is about to open (used by
+-- waypoint clicks). Otherwise a call while the input is closed does nothing.
+function IBChat_CloseInput(cancelPending, reason)
 	if IBCHAT_SetScrollWindow ~= nil then IBCHAT_SetScrollWindow(nil, "typing closed") end
-	IBCHAT_Log("close input, typing=" .. tostring(IBCHAT_Typing))
 	local wasTyping = IBCHAT_Typing
-	IBCHAT_DBG("ExitTyping called reason=" .. tostring(reason or (fromEscape and "escape-or-lostfocus" or "normal")) .. " fromEscape=" .. tostring(fromEscape) .. " wasTyping=" .. tostring(wasTyping))
-	if not wasTyping and not fromEscape then return end
+	if not wasTyping and not cancelPending then return end
 	IBCHAT_Typing = false
-	IBCHAT_GuardArmed = false
 	IBCHAT_PendingText = nil
 	IBCHAT_OpenSerial = IBCHAT_OpenSerial + 1   -- cancels the "ignore submit" callback too
 	if wasTyping then IBCHAT_ClosedSerial = IBCHAT_OpenSerial - 1 end
-	if IBCHAT_GuardTimer ~= nil then IBCHAT_GuardTimer:Cancel() end
-	if IBCHAT_GuardKeepTimer ~= nil then IBCHAT_GuardKeepTimer:Cancel() end
-	if IBCHAT_FocusTimer ~= nil then IBCHAT_FocusTimer:Cancel() end
+	if IBCHAT_UpdateClickOutside ~= nil then IBCHAT_UpdateClickOutside() end   -- hides the click-outside catcher
 	if not wasTyping then return end   -- only cancelled a pending open
-	IBCHAT_ClosedAt = IBCHAT_Now()
 	if IBCHAT_ParkAfterTyping then
 		IBCHAT_ParkAfterTyping = false
 		IBCHAT_ParkStockChat()
@@ -763,11 +667,13 @@ function IBChat_CloseInput(fromEscape, reason)
 	if IBCHAT_INPUT.HasFocus == nil or IBCHAT_INPUT:HasFocus() then IBCHAT_INPUT:ReleaseFocus() end
 	Component.SetTextInput(nil)
 	IBCHAT_INPUT:Show(false)   -- hide again so it cannot take focus by itself
+	IBCHAT_UpdateInteractable()
 	if IBCHAT_LayoutPending then
 		IBCHAT_LayoutPending = false
 		IBCHAT_Layout()
 	end
 	if IBCHAT_UpdateWedges ~= nil then IBCHAT_UpdateWedges() end   -- corners held back while typing
+	if IBCHAT_Fostered and IBCHAT_UpdateFosterChrome ~= nil then IBCHAT_UpdateFosterChrome() end
 	if IBCHAT_TabBarPending then
 		IBCHAT_TabBarPending = false
 		IBCHAT_UpdateTabBar()
@@ -785,7 +691,6 @@ end
 -- args = {command = true} for "/", {reply = true}, {text = "..."} or {}
 function IBChat_OnBeginChat(args)
 	if IBCHAT_SetScrollWindow ~= nil then IBCHAT_SetScrollWindow(nil, "typing started") end
-	IBCHAT_DBG("BEGIN_CHAT args=" .. IBCHAT_DbgArgs(args) .. " showStock=" .. tostring(IBCHAT_ShowStock))
 	-- Enter / "/" / reply ("r"). While the base game chat window is shown
 	-- (Stock: on) the base game chat opens its own input, so we stay closed and
 	-- never show two input boxes. With Stock: off the base game chat is parked
@@ -826,14 +731,8 @@ IBCHAT_OpenWhisperTo = function (name)
 	IBCHAT_TakeFocus()
 end
 
-function IBChat_OnInputEscape()
-	IBCHAT_DBG("OnEscape source=input")
-	IBChat_CloseInput(true, "Esc on text box")
-end
-
 -- Clicking the input bar opens chat
 function IBChat_OnInputBarClick()
-	IBCHAT_Log("input bar click")
 	if not IBCHAT_ShouldShow() then return end
 	if IBCHAT_Typing then
 		IBCHAT_TakeFocus()
@@ -863,8 +762,6 @@ end
 -- Typing: channel commands like "/z " switch the channel
 -- ------------------------------------------
 function IBChat_OnTextChange(args)
-	IBCHAT_DBG("OnTextChange textLen=" .. tostring(IBCHAT_DbgLen()) .. " settingText=" .. tostring(IBCHAT_SettingText))
-	IBCHAT_Log("text change: " .. tostring(IBCHAT_INPUT:GetText()))
 	if IBCHAT_SettingText or not IBCHAT_Typing then return end
 	local text = IBCHAT_INPUT:GetText()
 	if string.len(text) < 3 or string.sub(text, 1, 1) ~= "/" then return end
@@ -927,28 +824,6 @@ function IBChat_OnDownArrow()
 	end
 end
 
-function IBChat_OnEscape()
-	IBCHAT_DBG("OnEscape source=frame")
-	IBCHAT_Log("escape")
-	-- If the player menu or the copy-name box is open, Esc closes it.
-	if IBCHAT_ClosePlayerMenu ~= nil and IBCHAT_ClosePlayerMenu(true) then return end
-	-- If our rename popup is open, Esc cancels it.
-	if IBCHAT_RenameIsOpen ~= nil and IBCHAT_RenameIsOpen() then
-		IBCHAT_CloseRename()
-		return
-	end
-	if IBCHAT_Typing then
-		IBChat_CloseInput(true, "Esc on frame")
-		return
-	end
-	-- The base game chat frame is hidden while it sits in our input strip, so
-	-- Esc may arrive here instead. Dropping text input makes the base game
-	-- input lose focus, and its OnLostFocus closes chat the normal way.
-	if Component.GetInputMode() == "cursor" then
-		Component.SetTextInput(nil)
-	end
-end
-
 -- Click on the input bar while the text box is hidden: open our input.
 function IBChat_OnInputBarClick()
 	if IBCHAT_Typing or not IBCHAT_ShouldShow() then return end
@@ -967,18 +842,9 @@ local function IBCHAT_ReleaseAfterStockToggle()
 	Component.SetInputMode(nil)
 end
 
--- Called shortly after the input lost focus. Only if chat mode is still open
--- and the text box really has no focus, take the keyboard back.
-function IBCHAT_RefocusAfterLost()
-	if not IBCHAT_Typing then return end
-	if IBCHAT_INPUT.HasFocus ~= nil and IBCHAT_INPUT:HasFocus() then return end
-	IBCHAT_Log("re-focus input after lost focus")
-	IBCHAT_TakeFocus()
-end
-
 -- Auto-refocus: the game sometimes takes the keyboard away from our text box
 -- while typing (focus lost, input mode stays "cursor"). Give it back, unless
--- typing was closed on purpose (Esc / Enter / menu), a popup is open, or the
+-- typing was closed on purpose (Enter / click outside), a popup is open, or the
 -- game switched the input mode away from cursor.
 -- The typed text is not touched: SetFocus is only called when the box has no focus.
 function IBCHAT_CanAutoRefocus()
@@ -995,16 +861,13 @@ function IBCHAT_HasInputFocus()
 end
 
 function IBCHAT_CheckFocusAfterLost(serial)
-	IBCHAT_DBG("lost-focus timer 0.05s fired serial=" .. tostring(serial) .. "/" .. tostring(IBCHAT_LostFocusSerial))
 	if serial ~= nil and serial ~= IBCHAT_LostFocusSerial then return end
-	if not IBCHAT_Typing then return end   -- Esc / Enter / menu already closed it
+	if not IBCHAT_Typing then return end   -- Enter / click outside already closed it
 	if IBCHAT_HasInputFocus() then return end
 	local ok, why = IBCHAT_CanAutoRefocus()
 	if not ok then
-		IBCHAT_DBG("auto-refocus skipped: " .. why)
 		return
 	end
-	IBCHAT_DBG("auto-refocus: giving the keyboard back, textLen=" .. tostring(IBCHAT_DbgLen()))
 	IBCHAT_TakeFocus()
 	-- fallback: try once more a little later if it still has no focus
 	callback(function()
@@ -1012,35 +875,31 @@ function IBCHAT_CheckFocusAfterLost(serial)
 		if not IBCHAT_Typing or IBCHAT_HasInputFocus() then return end
 		local ok2, why2 = IBCHAT_CanAutoRefocus()
 		if not ok2 then
-			IBCHAT_DBG("auto-refocus fallback skipped: " .. why2)
 			return
 		end
-		IBCHAT_DBG("auto-refocus fallback 0.15s, textLen=" .. tostring(IBCHAT_DbgLen()))
 		IBCHAT_TakeFocus()
 	end, nil, 0.15)
 end
 IBCHAT_LostFocusSerial = 0
 
 function IBChat_OnGotFocus()
-	IBCHAT_DBG("OnGotFocus textLen=" .. tostring(IBCHAT_DbgLen()))
-	IBCHAT_Log("input got focus, typing=" .. tostring(IBCHAT_Typing))
 	-- The text box is hidden while idle. If it still gets focus then, it was
 	-- not the player: give the focus and the mouse back.
 	if not IBCHAT_Typing and IBCHAT_INPUT.IsShown ~= nil and not IBCHAT_INPUT:IsShown() then
-		IBCHAT_Log("got focus while hidden, ignored")
 		IBCHAT_INPUT:ReleaseFocus()
 		return
 	end
-	-- After Esc the game can give our input focus again for a moment.
+	-- Right after typing closed the game can give our input focus again for a moment.
 	-- Do not start typing again for that same opening.
 	if not IBCHAT_Typing and IBCHAT_ClosedSerial >= 0 and IBCHAT_ClosedSerial + 1 == IBCHAT_OpenSerial then
-		IBCHAT_Log("got focus right after close, ignored")
 		if IBCHAT_INPUT.HasFocus == nil or IBCHAT_INPUT:HasFocus() then IBCHAT_INPUT:ReleaseFocus() end
 		return
 	end
 	-- clicked straight into our input box
 	if not IBCHAT_Typing and IBCHAT_ShouldShow() then
 		IBCHAT_Typing = true
+		if IBCHAT_UpdateClickOutside ~= nil then IBCHAT_UpdateClickOutside() end
+		IBCHAT_UpdateInteractable()
 	if IBCHAT_FadeWakeAll ~= nil then IBCHAT_FadeWakeAll() end
 		IBCHAT_SubmitArmed = true
 		IBCHAT_HistIdx = 0
@@ -1050,14 +909,11 @@ function IBChat_OnGotFocus()
 end
 
 function IBChat_OnLostFocus()
-	IBCHAT_DBG("OnLostFocus textLen=" .. tostring(IBCHAT_DbgLen()))
-	IBCHAT_Log("input lost focus, typing=" .. tostring(IBCHAT_Typing))
 	if IBCHAT_Typing then
-		-- one quiet line, only when the input lost focus while typing
-		log("[IBChat] input lost focus while typing, input mode=" .. tostring(Component.GetInputMode()))
-		-- Give the keyboard back shortly after (see IBCHAT_CheckFocusAfterLost).
-		-- Esc closes typing through our OnEscape handlers, which switch typing
-		-- off first, so the check sees typing=false and does not refocus.
+		-- Give the keyboard back shortly after (auto-refocus) if the text box
+		-- still has no keyboard then and typing is still open in cursor mode.
+		-- This covers the game taking focus away by itself, so chat never
+		-- drops focus at random while typing.
 		IBCHAT_LostFocusSerial = IBCHAT_LostFocusSerial + 1
 		callback(IBCHAT_CheckFocusAfterLost, IBCHAT_LostFocusSerial, 0.05)
 	end
@@ -1133,8 +989,48 @@ function IBCHAT_LOC.Text()
 	return string.format("(%d, %d)", math.floor(p.x + 0.5), math.floor(p.y + 0.5))
 end
 
+-- Nearest SIN tower or watchtower name using the same world-object API as stock ow_OutpostState.
+function IBCHAT_LOC.NearestTowerName(p)
+	if type(p) ~= "table" or type(p.x) ~= "number" or type(p.y) ~= "number" then return nil end
+	if Game == nil or Game.GetWorldObjectList == nil or Game.GetWorldObjectInfo == nil then return nil end
+	local list = Game.GetWorldObjectList()
+	if type(list) ~= "table" then return nil end
+	local bestName, bestD2 = nil, nil
+	for i = 1, #list do
+		local info = Game.GetWorldObjectInfo(list[i])
+		if type(info) == "table" and info.type == "outpost"
+			and (info.outpost_type == "SIN_TOWER" or info.outpost_type == "WATCHTOWER")
+			and type(info.name) == "string" and info.name ~= ""
+			and type(info.position) == "table"
+			and type(info.position.x) == "number" and type(info.position.y) == "number" then
+			local dx = info.position.x - p.x
+			local dy = info.position.y - p.y
+			local d2 = dx * dx + dy * dy
+			if bestD2 == nil or d2 < bestD2 then
+				bestD2 = d2
+				bestName = info.name
+			end
+		end
+	end
+	return bestName
+end
+
+-- "(-620, -664) near Copacabana" (falls back to "(-620, -664)" if no tower is found in this zone)
+function IBCHAT_LOC.TextNear()
+	local p = nil
+	if Player ~= nil and Player.GetPosition ~= nil then p = Player.GetPosition() end
+	if type(p) ~= "table" or type(p.x) ~= "number" or type(p.y) ~= "number" then return nil end
+	local coords = string.format("(%d, %d)", math.floor(p.x + 0.5), math.floor(p.y + 0.5))
+	local name = IBCHAT_LOC.NearestTowerName(p)
+	if name ~= nil and name ~= "" then
+		return coords .. " near " .. name
+	end
+	return coords
+end
+
 -- "/loc" or "/LOC thumper here" -> "(-620, -664)" / "(-620, -664) thumper here"
--- ";loc" anywhere (any case, more than once) -> coordinates
+-- "/locn" -> "(-620, -664) near <nearest SIN/watchtower>"
+-- ";loc" / ";locn" anywhere (any case, more than once) -> coordinates / coordinates near tower
 -- Settings (Options > InfoBucket > Chat). Blank turns that one off.
 IBCHAT_LOC.slash = "/loc"
 IBCHAT_LOC.tag = ";loc"
@@ -1153,12 +1049,36 @@ function IBCHAT_LOC.FindPlain(text, needle, init)
 	return string.find(string.lower(text), string.lower(needle), init, true)
 end
 
--- "/loc" or "/LOC thumper here" -> "(-620, -664)" / "(-620, -664) thumper here"
--- ";loc" anywhere (any case, more than once) -> coordinates
+-- Replace every plain case-insensitive occurrence of `needle` with `replacement`.
+function IBCHAT_LOC.ReplaceTag(text, needle, replacement)
+	if needle == "" or replacement == nil then return text end
+	if IBCHAT_LOC.FindPlain(text, needle, 1) == nil then return text end
+	local out, pos = {}, 1
+	while true do
+		local s, e = IBCHAT_LOC.FindPlain(text, needle, pos)
+		if s == nil then break end
+		table.insert(out, string.sub(text, pos, s - 1))
+		table.insert(out, replacement)
+		pos = e + 1
+	end
+	table.insert(out, string.sub(text, pos))
+	return table.concat(out)
+end
+
+-- "/loc" / "/locn" at start of message, and ";loc" / ";locn" anywhere in message.
 function IBCHAT_LOC.Expand(text)
 	if type(text) ~= "string" then return text end
 	local slash = IBCHAT_LOC.slash or ""
 	if slash ~= "" and string.sub(text, 1, 1) == "/" then
+		local slashN = slash .. "n"
+		local nN = string.len(slashN)
+		local headN = string.sub(text, 1, nN)
+		local restN = string.sub(text, nN + 1)
+		if string.lower(headN) == string.lower(slashN) and (restN == "" or string.match(restN, "^%s")) then
+			local locN = IBCHAT_LOC.TextNear()
+			if locN == nil then return text end
+			return locN .. restN
+		end
 		local n = string.len(slash)
 		local head = string.sub(text, 1, n)
 		local rest = string.sub(text, n + 1)
@@ -1170,19 +1090,14 @@ function IBCHAT_LOC.Expand(text)
 	end
 	local tag = IBCHAT_LOC.tag or ""
 	if tag == "" then return text end
-	if IBCHAT_LOC.FindPlain(text, tag, 1) == nil then return text end
-	local loc = IBCHAT_LOC.Text()
-	if loc == nil then return text end
-	local out, pos = {}, 1
-	while true do
-		local s, e = IBCHAT_LOC.FindPlain(text, tag, pos)
-		if s == nil then break end
-		table.insert(out, string.sub(text, pos, s - 1))
-		table.insert(out, loc)
-		pos = e + 1
+	local tagN = tag .. "n"
+	if IBCHAT_LOC.FindPlain(text, tagN, 1) ~= nil then
+		text = IBCHAT_LOC.ReplaceTag(text, tagN, IBCHAT_LOC.TextNear())
 	end
-	table.insert(out, string.sub(text, pos))
-	return table.concat(out)
+	if IBCHAT_LOC.FindPlain(text, tag, 1) ~= nil then
+		text = IBCHAT_LOC.ReplaceTag(text, tag, IBCHAT_LOC.Text())
+	end
+	return text
 end
 
 -- All "(x, y)" in a line: { {s=, e=, x=, y=}, ... } (s/e are byte positions, 1-based)
@@ -1327,7 +1242,6 @@ end
 
 -- Set the personal waypoint at (x, y) and draw the nav trail there.
 function IBCHAT_LOC.Go(x, y)
-	IBCHAT_DBG("waypoint go " .. tostring(x) .. ", " .. tostring(y) .. " SetWayPoint=" .. tostring(Game ~= nil and Game.SetWayPoint ~= nil))
 	local z = 0
 	local p = Player ~= nil and Player.GetPosition ~= nil and Player.GetPosition() or nil
 	if type(p) == "table" and type(p.z) == "number" then z = p.z end
@@ -1347,7 +1261,6 @@ function IBCHAT_LOC.Go(x, y)
 end
 
 function IBChat_OnLocClick(args)
-	IBCHAT_DBG("coord box click")
 	local b = type(args) == "table" and args.widget ~= nil and IBCHAT_LOC.boxes[args.widget] or nil
 	if b == nil and type(args) == "table" and args.widget ~= nil and args.widget.GetParent ~= nil then
 		local p = args.widget:GetParent()
@@ -1365,7 +1278,6 @@ function IBChat_OnLocClick(args)
 			w = w:GetParent()
 		end
 	end
-	IBCHAT_DBG("coord box click mapped=" .. tostring(x ~= nil) .. " args=" .. IBCHAT_DbgArgs(args) .. " tag=" .. tostring(type(args) == "table" and args.widget ~= nil and args.widget.GetTag ~= nil and args.widget:GetTag()))
 	if x ~= nil and y ~= nil then IBCHAT_LOC.Go(x, y) end
 end
 
@@ -1426,12 +1338,9 @@ function IBCHAT_LOC.LineOf(args)
 end
 
 function IBChat_OnSubmit(args)
-	IBCHAT_DBG("OnSubmit textLen=" .. tostring(IBCHAT_DbgLen()) .. " armed=" .. tostring(IBCHAT_SubmitArmed))
-	IBCHAT_Log("submit: " .. tostring(IBCHAT_INPUT:GetText()) .. " armed=" .. tostring(IBCHAT_SubmitArmed))
 	if not IBCHAT_Typing then return end   -- a submit while chat is closed: ignore
 	if not IBCHAT_SubmitArmed then
 		-- this is the Enter key that opened the chat, not a real send
-		IBCHAT_Log("ignored submit right after opening")
 		-- keep the keyboard on our input
 		IBCHAT_TakeFocus()
 		return
@@ -1517,7 +1426,6 @@ end
 -- ------------------------------------------
 function IBChat_OnChatMessage(args)
 	if type(args) ~= "table" then return end
-	if IBCHAT_Typing then IBCHAT_DBG("ON_CHAT_MESSAGE while typing channel=" .. tostring(args.channel)) end
 	-- no channel (nil or "") means a whisper, same as the Steam chat code
 	local channel = args.channel
 	if channel == nil or channel == "" then channel = "whisper" end
@@ -1633,7 +1541,6 @@ end
 function IBChat_OnChatScroll(args)
 	if not IBCHAT_ShouldShow() or type(args) ~= "table" then return end
 	if IBCHAT_MainView == nil then return end
-	IBCHAT_DBG("scroll chat-scroll event amount=" .. tostring(args.amount) .. " op=" .. tostring(args.op))
 	local target = IBCHAT_ScrollTarget(IBCHAT_MainView)
 	if target ~= IBCHAT_MainView then
 		local was = IBCHAT_ScrollLayout
@@ -1672,7 +1579,6 @@ end
 -- We send our own off-screen Group "infobucket:IBChatStockHolder" with inputLock=true
 -- and WITHOUT tab / channel, so the stock chat never switches to the lobby channel.
 -- With inputLock=true the stock chat no longer takes the keyboard or clears it.
-local IBCHAT_HOLDER = Component.GetWidget("IBChatInputHost")
 local IBCHAT_HolderPath = nil
 local IBCHAT_StockParked = false     -- true while the stock chat is in our off-screen holder
 -- Compare mode: show the base game chat window in its normal spot next to ours.
@@ -1696,7 +1602,6 @@ IBCHAT_ParkStockChat = function ()
 	-- stock chat works out its line spacing from fosterheight - 25
 	local h = 225
 	IBCHAT_StockParked = true
-	IBCHAT_DBG("park stock chat: Component.GetInfo()=" .. tostring(Component.GetInfo()) .. " foster=" .. tostring(IBCHAT_GetHolderPath()) .. " inputLock=true showStock=" .. tostring(IBCHAT_ShowStock))
 	-- No inputLock: the base game chat handles Enter, typing, Esc, Tab,
 	-- Up/Down history and sending by itself. Its input bar sits at the bottom
 	-- of our clipped input strip; its log is clipped away above the strip.
@@ -1705,11 +1610,10 @@ IBCHAT_ParkStockChat = function ()
 		fosterheight = h,
 		inputLock = true,   -- stock chat ignores Enter / "/" / reply: only our input opens
 	})
-	-- the base game chat was just added to our input strip: put the resize
-	-- wedges back on top of it
-	if IBCHAT_RaiseWedges ~= nil then
-		callback(IBCHAT_RaiseWedges, nil, 0.1)
-		callback(IBCHAT_RaiseWedges, nil, 1.2)
+	-- the base game chat was just moved: update the resize wedges
+	if IBCHAT_UpdateWedges ~= nil then
+		callback(IBCHAT_UpdateWedges, nil, 0.1)
+		callback(IBCHAT_UpdateWedges, nil, 1.2)
 	end
 end
 
@@ -1722,13 +1626,11 @@ end
 local function IBCHAT_UnparkStockChat()
 	if not IBCHAT_StockParked then return end
 	IBCHAT_StockParked = false
-	IBCHAT_DBG("unpark stock chat: Component.GetInfo()=" .. tostring(Component.GetInfo()) .. " foster=nil showStock=" .. tostring(IBCHAT_ShowStock))
 	-- foster = nil gives the stock chat back to its normal full window (R5Chat OnFosterRequest)
 	Component.GenerateEvent("MY_FOSTER_CHAT_TAB", { foster = nil })
 end
 
 IBCHAT_ApplyStockMode = function ()
-	IBCHAT_DBG("ApplyStockMode Component.GetInfo()=" .. tostring(Component.GetInfo()) .. " showStock=" .. tostring(IBCHAT_ShowStock) .. " holder=" .. tostring(IBCHAT_GetHolderPath()) .. " parked=" .. tostring(IBCHAT_StockParked) .. " enabled=" .. tostring(IBCHAT_Enabled))
 	if not IBCHAT_Loaded or IBCHAT_ExternalFoster then return end
 	if IBCHAT_ShowStock or not IBCHAT_Enabled then
 		IBCHAT_UnparkStockChat()
@@ -1769,26 +1671,140 @@ local function IBCHAT_LoadShowStock()
 	IBCHAT_ShowStock = (v == "1" or v == 1 or v == true)
 end
 
--- The Lobby, Garage, New You and Crafting screens borrow the stock chat.
--- While they do, we hide our chat so the stock chat works there as usual.
+-- ------------------------------------------
+-- Lobby / Battleframe Garage / New You / Molecular Printer borrow the chat
+-- ------------------------------------------
+-- Those screens send MY_FOSTER_CHAT_TAB to move the base game chat into their
+-- own chat panel, for example:
+--   {foster="LobbyScreen:ChatGroup", tab="lobby", channel="lobby", inputLock=true, fosterheight=...}
+-- The base game chat (R5Chat) still gets that event and moves itself there.
+-- We move OUR chat window (the group IBChatRoot) into the same panel, on top,
+-- so InfoBucket Chat is the chat shown there too. When the screen sends
+-- foster = nil, IBChatRoot goes back into our IBChat frame.
+-- While our chat is borrowed:
+--   * chat stays visible, typing does not open by itself (except the Lobby)
+--   * the [Zone] input bar and the resize wedge are hidden until Enter is pressed
+--   * our frame does not take Esc, so Esc closes the screen right away
+-- Compare mode (base game chat shown) and "Show InfoBucket Chat" off keep the
+-- old behaviour: our chat hides and the base game chat works there as usual.
+IBCHAT_FosterOurs = false         -- true while OUR chat window is moved into a screen's panel
+IBCHAT_FosterOldChannel = nil     -- channel we typed in before the screen borrowed the chat
+IBCHAT_FosterSerial = 0
+
+-- While our chat is borrowed by a screen, the base game chat is in that panel
+-- too (under ours). Move it into our off-screen holder so it cannot show
+-- through or take keys. The screen gives it back later with foster = nil.
+function IBCHAT_ParkStockWhileBorrowed()
+	if not IBCHAT_ExternalFoster or not IBCHAT_FosterOurs then return end
+	if IBCHAT_ShowStock or not IBCHAT_Enabled then return end
+	IBCHAT_StockParked = true
+	Component.GenerateEvent("MY_FOSTER_CHAT_TAB", {
+		foster = IBCHAT_GetHolderPath(),
+		fosterheight = 225,
+		inputLock = true,
+	})
+end
+
+function IBCHAT_UpdateFosterChrome()
+	if IBCHAT_INPUTGROUP ~= nil then
+		IBCHAT_INPUTGROUP:Show((not IBCHAT_Fostered) or IBCHAT_Typing == true)
+	end
+	local list = Component.GetWidget("IBChatList")
+	if list ~= nil and IBCHAT_HeaderBarH ~= nil then
+		local bottom = "100%-25"
+		if IBCHAT_Fostered and not IBCHAT_Typing then bottom = "100%-2" end
+		list:SetDims("left:0; right:100%; top:" .. (IBCHAT_HeaderBarH() + 1) .. "; bottom:" .. bottom)
+	end
+	if IBCHAT_UpdateWedges ~= nil then IBCHAT_UpdateWedges() end
+	IBCHAT_UpdateInteractable()
+	-- if our hidden text box still holds the keyboard while we are not typing, give it back
+	if IBCHAT_FosterBlocksEsc() and IBCHAT_INPUT ~= nil and IBCHAT_INPUT.HasFocus ~= nil and IBCHAT_INPUT:HasFocus() then
+		IBCHAT_INPUT:ReleaseFocus()
+		Component.SetTextInput(nil)
+	end
+end
+
+local function IBCHAT_FosterTo(target, args)
+	local root = Component.GetWidget("IBChatRoot")
+	if root == nil or Component.FosterWidget == nil then return false end
+	if IBCHAT_Typing then IBChat_CloseInput(nil, "chat borrowed") end
+	Component.FosterWidget(root, target, "full")
+	IBCHAT_FosterOurs = true
+	IBCHAT_Fostered = true
+	if IBCHAT_UpdateClickOutside ~= nil then IBCHAT_UpdateClickOutside() end
+	-- our own frame is empty now; keep it shown so nothing hides the borrowed chat
+	if IBCHAT_FRAME ~= nil then IBCHAT_FRAME:Show(IBCHAT_Enabled) end
+	if type(args.channel) == "string" and args.channel ~= "" then
+		if IBCHAT_FosterOldChannel == nil then IBCHAT_FosterOldChannel = IBCHAT_Channel end
+		IBCHAT_ChangeChannel(string.lower(args.channel))
+	end
+	IBCHAT_ApplyVisibility()
+	IBCHAT_UpdateFosterChrome()
+	-- The base game chat only opens typing here when the screen asked for a tab
+	-- (the Lobby does). The Garage, New You and Crafting send no tab, so they
+	-- only borrow the chat window: typing stays closed, Enter still opens it.
+	if args.tab and not args.inputLock and IBCHAT_ShouldShow() and not IBCHAT_Typing then
+		IBCHAT_PendingText = ""
+		IBCHAT_OpenNow()
+	end
+	if IBCHAT_ScheduleSettleLayout ~= nil then IBCHAT_ScheduleSettleLayout() end
+	return true
+end
+
+local function IBCHAT_FosterBack()
+	local root = Component.GetWidget("IBChatRoot")
+	if root ~= nil and IBCHAT_FosterOurs and Component.FosterWidget ~= nil then
+		Component.FosterWidget(root, nil)
+	end
+	IBCHAT_FosterOurs = false
+	IBCHAT_Fostered = false
+	if IBCHAT_Typing then IBChat_CloseInput(nil, "chat given back") end
+	if IBCHAT_UpdateClickOutside ~= nil then IBCHAT_UpdateClickOutside() end
+	if IBCHAT_FosterOldChannel ~= nil then
+		IBCHAT_ChangeChannel(IBCHAT_FosterOldChannel)
+		IBCHAT_FosterOldChannel = nil
+	end
+	IBCHAT_ApplyVisibility()
+	IBCHAT_UpdateFosterChrome()
+	if IBCHAT_ScheduleSettleLayout ~= nil then IBCHAT_ScheduleSettleLayout() end
+end
+
 function IBChat_OnFosterRequest(args)
 	if type(args) ~= "table" then return end
-	IBCHAT_DBG("MY_FOSTER_CHAT_TAB seen " .. IBCHAT_DbgArgs(args) .. " ourHolder=" .. tostring(IBCHAT_GetHolderPath()))
 	local target = args.foster
-	IBCHAT_Log("foster request target=" .. tostring(target))
 	if type(target) == "string" and string.lower(target) == string.lower(IBCHAT_GetHolderPath()) then
 		-- our own request: stock chat is parked off screen, our chat stays visible
 		return
 	end
+	IBCHAT_FosterSerial = IBCHAT_FosterSerial + 1
 	if target ~= nil and target ~= false then
-		-- Lobby / Garage / New You / Crafting borrowed the stock chat
+		-- Lobby / Garage / New You / Crafting borrowed the chat
 		IBCHAT_ExternalFoster = true
 		IBCHAT_StockParked = false
 		IBCHAT_Fostered = true
+		if IBCHAT_Enabled and not IBCHAT_ShowStock then
+			if IBCHAT_FosterOurs then
+				-- already borrowed: move to the new panel
+				local root = Component.GetWidget("IBChatRoot")
+				if root ~= nil then Component.FosterWidget(root, target, "full") end
+			else
+				IBCHAT_FosterTo(target, args)
+			end
+			if IBCHAT_FosterOurs then
+				-- after the base game chat moved into the panel, park it off screen
+				local serial = IBCHAT_FosterSerial
+				callback(function() if serial == IBCHAT_FosterSerial then IBCHAT_ParkStockWhileBorrowed() end end, nil, 0.05)
+				callback(function() if serial == IBCHAT_FosterSerial then IBCHAT_ParkStockWhileBorrowed() end end, nil, 0.3)
+			end
+		end
 	else
-		-- they gave it back: park it off screen again
+		-- they gave it back: park the stock chat off screen again
 		IBCHAT_ExternalFoster = false
-		IBCHAT_Fostered = false
+		if IBCHAT_FosterOurs then
+			IBCHAT_FosterBack()
+		else
+			IBCHAT_Fostered = false
+		end
 		if IBCHAT_ShowStock then
 			-- compare mode: the stock chat stays in its normal window
 		elseif IBCHAT_Typing then
@@ -1799,7 +1815,6 @@ function IBChat_OnFosterRequest(args)
 	end
 	IBCHAT_ApplyVisibility()
 end
-
 -- ------------------------------------------
 -- "Show chat" option (General -> Show / Hide Sections)
 -- ------------------------------------------
@@ -1816,18 +1831,13 @@ end
 -- ------------------------------------------
 function IBChat_OnComponentLoad()
 	IBCHAT_Loaded = true
-	IBCHAT_FocusTimer = Callback2.Create()
-	IBCHAT_FocusTimer:Bind(function() IBCHAT_OpenNow() end)
-	IBCHAT_GuardTimer = Callback2.Create()
-	IBCHAT_GuardTimer:Bind(function() IBCHAT_GuardFocus() end)
-	IBCHAT_GuardKeepTimer = Callback2.Create()
-	IBCHAT_GuardKeepTimer:Bind(function() IBCHAT_GuardKeep() end)
 	IBCHAT_RelayoutTimer = Callback2.Create()
 	IBCHAT_RelayoutTimer:Bind(function() IBCHAT_Layout() end)
 
 	IBCHAT_INPUTGROUP:Show(true)
 	IBCHAT_INPUT:Show(false)
 	IBCHAT_JUMP:Show(false)
+	if IBCHAT_FRAME ~= nil and IBCHAT_FRAME.SetInteractable ~= nil then IBCHAT_FRAME:SetInteractable(false) end
 	-- make sure the tab labels are set (same text as in the XML)
 	local tabAll = Component.GetWidget("IBChatTabAll")
 	if tabAll ~= nil then tabAll:SetText("All") end
@@ -1847,12 +1857,8 @@ function IBChat_OnComponentLoad()
 			local a = string.lower(tostring(args and args[1] or ""))
 			if a == "stock" or a == "" then
 				IBCHAT_SetShowStock(not IBCHAT_ShowStock)
-			elseif a == "debug" then
-				IBCHAT_DBG_ON = not IBCHAT_DBG_ON
-				IBCHAT_System("InfoBucket Chat debug log: " .. (IBCHAT_DBG_ON and "ON" or "OFF"))
-				IBCHAT_DBG("debug turned on")
 			else
-				IBCHAT_System("Usage: /ibchat stock  or  /ibchat debug")
+				IBCHAT_System("Usage: /ibchat stock")
 			end
 		end })
 	end
@@ -1860,8 +1866,6 @@ function IBChat_OnComponentLoad()
 	callback(IBCHAT_RetryPark, nil, 1.0)
 	callback(IBCHAT_RetryPark, nil, 3.0)
 	IBCHAT_DragInit()
-	IBCHAT_Log("component loaded")
-	IBCHAT_DBG("loaded Component.GetInfo()=" .. tostring(Component.GetInfo()) .. " holder=" .. tostring(IBCHAT_GetHolderPath()) .. " showStock=" .. tostring(IBCHAT_ShowStock) .. " parked=" .. tostring(IBCHAT_StockParked) .. " debug=on (/ibchat debug toggles)")
 	IBCHAT_System("InfoBucket Chat Loaded")
 end
 
@@ -1977,12 +1981,6 @@ local IBCHAT_CATCHER = nil
 local IBCHAT_RENAME = nil
 local IBCHAT_RENAME_INPUT = nil
 
-local function IBCHAT_AllGroups()
-	local t = {}
-	for _, g in ipairs(IBCHAT_GROUPS) do t[g.key] = true end
-	return t
-end
-
 local function IBCHAT_TabShows(tab, channel)
 	if tab == nil then return false end
 	local key = IBCHAT_CHANNEL_GROUP[channel] or "system"
@@ -2085,7 +2083,7 @@ IBCHAT_ListHeightGuess = function (view)
 	local chrome = 19 + 25
 	if view ~= nil and view ~= IBCHAT_MainView then
 		frame = view.FRAME
-		chrome = 19 + 2
+		chrome = 28 + 2
 	end
 	if frame ~= nil and frame.GetBounds ~= nil then
 		local b = frame:GetBounds()
@@ -2112,6 +2110,15 @@ IBCHAT_BoundsRelayoutTimer = nil
 IBCHAT_BoundsRelayoutLeft = 0
 function IBCHAT_BoundsRelayoutTick()
 	IBCHAT_BoundsRelayoutLeft = IBCHAT_BoundsRelayoutLeft - 1
+	if IBCHAT_Typing then
+		-- moving message lines while typing can take the keyboard away;
+		-- do it when typing ends instead
+		IBCHAT_LayoutPending = true
+		if IBCHAT_BoundsRelayoutLeft > 0 and IBCHAT_BoundsRelayoutTimer ~= nil then
+			IBCHAT_BoundsRelayoutTimer:Schedule(0.25)
+		end
+		return
+	end
 	local was = IBCHAT_ScrollLayout
 	IBCHAT_ScrollLayout = true
 	for _, v in ipairs(IBCHAT_AllViews()) do IBCHAT_ViewLayout(v) end
@@ -2243,6 +2250,12 @@ end
 -- Lay the lists out again a moment later (text sizes can settle late).
 IBCHAT_SettleTimer = nil
 function IBCHAT_SettleLayout()
+	if IBCHAT_Typing then
+		-- moving message lines while typing can take the keyboard away;
+		-- do it when typing ends instead
+		IBCHAT_LayoutPending = true
+		return
+	end
 	local was = IBCHAT_ScrollLayout
 	IBCHAT_ScrollLayout = true
 	for _, v in ipairs(IBCHAT_AllViews()) do IBCHAT_ViewLayout(v) end
@@ -2287,6 +2300,63 @@ IBCHAT_LayoutAllViews = function ()
 	for _, v in ipairs(IBCHAT_AllViews()) do IBCHAT_ViewLayout(v) end
 end
 
+-- ---------- header font size (tab bar labels, + button, floating window titles) ----------
+IBCHAT_HeaderFontSize = 12            -- default: Header Font Size 12 (Demi_12)
+IBCHAT_HEADER_FONTS = { [10] = "Demi_10", [11] = "Demi_11", [12] = "Demi_12", [13] = "Demi_13",
+	[14] = "Demi_15", [15] = "Demi_15", [16] = "Demi_17", [17] = "Demi_17", [18] = "Demi_18" }
+function IBCHAT_HeaderBarH()
+	-- tab bar height: 18 at the default size, taller for bigger header text
+	return 18 + math.max(0, IBCHAT_HeaderFontSize - 10)
+end
+function IBCHAT_HeaderPad()
+	-- padding inside a tab grows a little with the header font
+	return math.floor(IBCHAT_TAB_PAD * IBCHAT_HeaderFontSize / 10 + 0.5)
+end
+function IBCHAT_ApplyHeaderFont()
+	local size = IBCHAT_HeaderFontSize
+	local font = IBCHAT_HEADER_FONTS[size] or "Demi_10"
+	local plusFont = IBCHAT_HEADER_FONTS[math.min(18, size + 2)] or "Demi_12"   -- + is 2 sizes bigger, like the defaults (12 vs 10)
+	for s = 1, IBCHAT_MAX_TABS do
+		local tx = Component.GetWidget("IBChatTabText" .. s)
+		if tx ~= nil and tx.SetFont ~= nil then tx:SetFont(font) end
+	end
+	local plus = Component.GetWidget("IBChatPlus")
+	if plus ~= nil and plus.SetFont ~= nil then plus:SetFont(plusFont) end
+	-- docked tab bar and the message list under it
+	local barH = IBCHAT_HeaderBarH()
+	local tabs = Component.GetWidget("IBChatTabs")
+	if tabs ~= nil then tabs:SetDims("left:0; right:100%; top:0; height:" .. barH) end
+	local list = Component.GetWidget("IBChatList")
+	if list ~= nil then
+		local bottom = "100%-25"
+		if IBCHAT_Fostered and not IBCHAT_Typing then bottom = "100%-2" end
+		list:SetDims("left:0; right:100%; top:" .. (barH + 1) .. "; bottom:" .. bottom)
+	end
+	-- floating window titles and the lists under them
+	local titleH = 26 + math.max(0, size - 10)
+	for i = 1, 4 do
+		local t = Component.GetWidget("IBChatFloatTitle" .. i)
+		if t ~= nil then t:SetDims("left:0; right:100%; top:0; height:" .. titleH) end
+		local tt = Component.GetWidget("IBChatFloatTitleText" .. i)
+		if tt ~= nil then
+			if tt.SetFont ~= nil then tt:SetFont(font) end
+			-- keep the title filling the (taller) header bar
+			tt:SetDims("left:6; right:100%-6; top:0; height:100%")
+			tt:SetTextColor("#FFFFFF")
+			-- changing the font can clear the title text: put the tab name back
+			local view = IBCHAT_Floats ~= nil and IBCHAT_Floats[i] or nil
+			if view ~= nil and view.tab ~= nil and IBCHAT_Tabs[view.tab] ~= nil then
+				tt:SetText(IBCHAT_Tabs[view.tab].name or "")
+			end
+			tt:Show(true)
+		end
+		local fl = Component.GetWidget("IBChatFloatList" .. i)
+		if fl ~= nil then fl:SetDims("left:0; right:100%; top:" .. (titleH + 2) .. "; bottom:100%-2") end
+	end
+	for _, v in ipairs(IBCHAT_AllViews()) do IBCHAT_ViewLayout(v) end
+	IBCHAT_UpdateTabBar(true)
+end
+
 -- ---------- tab bar ----------
 local IBCHAT_TabBarPending = false
 -- force = true: the player changed the tabs (added, switched, renamed,
@@ -2323,13 +2393,13 @@ IBCHAT_UpdateTabBar = function (force)
 			local d = tx:GetTextDims()
 			if type(d) == "table" and type(d.width) == "number" and d.width > 0 then tw = d.width end
 		end
-		if tw == nil then tw = string.len(e.tab.name or "Tab") * 6 end   -- fallback estimate
-		local w = math.max(IBCHAT_TAB_MIN_W, math.ceil(tw) + IBCHAT_TAB_PAD)
+		if tw == nil then tw = string.len(e.tab.name or "Tab") * 6 * (IBCHAT_HeaderFontSize or 10) / 10 end   -- fallback estimate
+		local w = math.max(IBCHAT_TAB_MIN_W, math.ceil(tw) + IBCHAT_HeaderPad())
 		widths[s] = w
 		total = total + w
 	end
 	local n = #slots
-	local avail = barW - 4 - IBCHAT_DRAG_STRIP - IBCHAT_PLUS_W - IBCHAT_TAB_GAP - math.max(0, n - 1) * IBCHAT_TAB_GAP
+	local avail = barW - 4 - IBCHAT_DRAG_STRIP - math.floor(IBCHAT_PLUS_W * IBCHAT_HeaderFontSize / 10 + 0.5) - IBCHAT_TAB_GAP - math.max(0, n - 1) * IBCHAT_TAB_GAP
 	local scale = 1
 	if total > avail and total > 0 then scale = math.max(0.2, avail / total) end
 
@@ -2340,7 +2410,7 @@ IBCHAT_UpdateTabBar = function (force)
 		local w = math.floor(widths[s] * scale)
 		if g ~= nil then
 			g:Show(true)
-			g:SetDims("left:" .. x .. "; width:" .. w .. "; top:0; height:18")
+			g:SetDims("left:" .. x .. "; width:" .. w .. "; top:0; height:" .. IBCHAT_HeaderBarH())
 			local bg = Component.GetWidget("IBChatTabBg" .. s)
 			local tx = Component.GetWidget("IBChatTabText" .. s)
 			if i == IBCHAT_ActiveTab then
@@ -2363,7 +2433,7 @@ IBCHAT_UpdateTabBar = function (force)
 	end
 	local plus = Component.GetWidget("IBChatPlusGroup")
 	if plus ~= nil then
-		plus:SetDims("left:" .. (x + 2) .. "; width:" .. IBCHAT_PLUS_W .. "; top:0; height:18")
+		plus:SetDims("left:" .. (x + 2) .. "; width:" .. math.floor(IBCHAT_PLUS_W * IBCHAT_HeaderFontSize / 10 + 0.5) .. "; top:0; height:" .. IBCHAT_HeaderBarH())
 		plus:Show(#IBCHAT_Tabs < IBCHAT_MAX_TABS)
 	end
 end
@@ -2417,7 +2487,7 @@ IBCHAT_RefreshFloats = function ()
 				local changed = view.tab ~= i
 				view.tab = i
 				view.TITLE:SetText(tab.name)
-				if IBCHAT_Enabled and IBCHAT_ShouldShow() then view.FRAME:Show(true) else view.FRAME:Show(false) end
+				if IBCHAT_Enabled and IBCHAT_ShouldShow() and not IBCHAT_Fostered then view.FRAME:Show(true) else view.FRAME:Show(false) end
 				if changed then IBCHAT_ViewRebuild(view) end
 			else
 				tab.docked = true
@@ -2432,7 +2502,7 @@ IBCHAT_RefreshFloats = function ()
 				local changed = view.tab ~= i
 				view.tab = i
 				view.TITLE:SetText(tab.name)
-				if IBCHAT_Enabled and IBCHAT_ShouldShow() then view.FRAME:Show(true) else view.FRAME:Show(false) end
+				if IBCHAT_Enabled and IBCHAT_ShouldShow() and not IBCHAT_Fostered then view.FRAME:Show(true) else view.FRAME:Show(false) end
 				if changed then IBCHAT_ViewRebuild(view) end
 			else
 				-- no free window: keep the tab docked
@@ -2449,17 +2519,6 @@ IBCHAT_RefreshFloats = function ()
 	end
 end
 
-local function IBCHAT_RefreshAll()
-	IBCHAT_UpdateTabBar()
-	IBCHAT_RefreshFloats()
-	if IBCHAT_MainView ~= nil then
-		if IBCHAT_MainView.tab ~= IBCHAT_ActiveTab then
-			IBCHAT_MainView.tab = IBCHAT_ActiveTab
-			IBCHAT_ViewRebuild(IBCHAT_MainView)
-		end
-	end
-end
-
 -- ---------- tab actions ----------
 -- After the player clicked a tab or + while typing: keep typing, keep the
 -- typed text, and give the text box the keyboard back if the tab redraw took it.
@@ -2470,7 +2529,6 @@ function IBCHAT_KeepTypingAfterTabAction()
 		local ok = IBCHAT_CanAutoRefocus()
 		if not ok then return end
 	end
-	IBCHAT_DBG("tab action while typing: giving the keyboard back, textLen=" .. tostring(IBCHAT_DbgLen()))
 	IBCHAT_TakeFocus()
 end
 
@@ -2520,11 +2578,25 @@ function IBCHAT_MenuKeepsCursor()
 end
 IBCHAT_CursorHeldForMenu = false
 
--- Right-click while typing: close typing but keep the cursor on for the menu.
+-- Give the keyboard back to the chat input after a menu, the Rename Tab box
+-- or the Copy Name box, if chat was being typed in.
+function IBCHAT_RefocusTypingAfterPopup()
+	if not IBCHAT_Typing then return end
+	IBCHAT_INPUT:Show(true)
+	IBCHAT_TakeFocus()
+	callback(function()
+		if IBCHAT_Typing and not IBCHAT_MenuKeepsCursor() and not IBCHAT_HasInputFocus() then
+			IBCHAT_TakeFocus()
+		end
+	end, nil, 0.1)
+end
+
+-- Right-click while typing: keep the chat input open (keep it open when
+-- renaming a tab, undocking a tab and closing the copy window) and keep the
+-- cursor on for the menu.
 local function IBCHAT_CloseTypingForMenu()
 	if IBCHAT_Typing then
 		IBCHAT_CursorHeldForMenu = true
-		IBChat_CloseInput(true, "right-click menu")
 		-- keep the cursor on without ever switching to game mode in between
 		Component.SetInputMode("cursor")
 		-- the game can still drop cursor mode shortly after the text box lost
@@ -2540,7 +2612,6 @@ function IBCHAT_KeepMenuCursor()
 	if not IBCHAT_CursorHeldForMenu then return end
 	if IBCHAT_MenuKeepsCursor ~= nil and not IBCHAT_MenuKeepsCursor() then return end
 	if Component.GetInputMode() ~= "cursor" then
-		IBCHAT_DBG("menu open but input mode " .. tostring(Component.GetInputMode()) .. ": cursor back on")
 		Component.SetInputMode("cursor")
 	end
 end
@@ -2548,11 +2619,22 @@ end
 -- A menu closed: if typing was closed for it, give the mouse back now,
 -- unless another menu / popup is still open.
 function IBCHAT_ReleaseMenuCursor()
-	if not IBCHAT_CursorHeldForMenu then return end
 	if IBCHAT_MenuKeepsCursor() or IBCHAT_MenuToRename then return end
+	if IBCHAT_Typing then
+		-- a menu closed (menu row, Esc, or a click outside it) while chat was
+		-- being typed in: keep the chat input open and give it the keyboard back
+		IBCHAT_CursorHeldForMenu = false
+		IBCHAT_LeftCursorWhileTyping = false
+		IBCHAT_RefocusTypingAfterPopup()
+		if IBCHAT_UpdateClickOutside ~= nil then IBCHAT_UpdateClickOutside() end
+		return
+	end
+	if not IBCHAT_CursorHeldForMenu then return end
 	IBCHAT_CursorHeldForMenu = false
-	if IBCHAT_Typing then return end
 	Component.SetInputMode(nil)
+	if IBCHAT_FRAME ~= nil and IBCHAT_FRAME.SetInteractable ~= nil and not IBCHAT_GlobalCursor and not IBCHAT_FosterBlocksEsc() then
+		IBCHAT_FRAME:SetInteractable(false)
+	end
 end
 
 local function IBCHAT_CloseMenu()
@@ -2598,6 +2680,7 @@ local function IBCHAT_OpenMenu(tabIndex)
 	IBCHAT_CATCHER:Show(true)
 	IBCHAT_MENU:Show(true)
 	IBCHAT_MarkMenuOpened()
+	if IBCHAT_UpdateClickOutside ~= nil then IBCHAT_UpdateClickOutside() end
 end
 
 function IBChat_OnTabRightClick(args)
@@ -2623,7 +2706,6 @@ function IBChat_OnMenuOutside()
 	if IBCHAT_MenuOpenedAt ~= nil then
 		local now = IBCHAT_Now()
 		if now ~= nil and now - IBCHAT_MenuOpenedAt < 300 then
-			IBCHAT_DBG("clicked outside ignored: menu just opened")
 			return
 		end
 	end
@@ -2683,6 +2765,9 @@ function IBChat_OnMenuDockToggle()
 	local i = IBCHAT_MenuTab
 	IBCHAT_CloseMenu()
 	if i ~= nil then IBCHAT_DockToggle(i) end
+	-- undocking / docking shows or hides a floating window, which can take the
+	-- keyboard: keep typing and give the chat input the keyboard back
+	IBCHAT_KeepTypingAfterTabAction()
 end
 
 local function IBCHAT_CloseTab(i)
@@ -2729,6 +2814,7 @@ function IBChat_OnMenuRename()
 	IBCHAT_RenameWasCursor = IBCHAT_GlobalCursor
 	IBCHAT_RENAME_INPUT:SetText(IBCHAT_Tabs[i].name or "")
 	IBCHAT_RENAME:Show(true)
+	if IBCHAT_UpdateClickOutside ~= nil then IBCHAT_UpdateClickOutside() end
 	Component.SetInputMode("cursor")
 	Component.SetTextInput(IBCHAT_RENAME_INPUT)
 	IBCHAT_RENAME_INPUT:SetFocus()
@@ -2745,18 +2831,23 @@ IBCHAT_RenameIsOpen = function() return IBCHAT_RenameTab ~= nil end
 IBCHAT_CloseRename = function()
 	IBCHAT_RenameTab = nil
 	IBCHAT_RENAME:Show(false)
+	if IBCHAT_UpdateClickOutside ~= nil then IBCHAT_UpdateClickOutside() end
 	IBCHAT_CursorHeldForMenu = false
 	if IBCHAT_RENAME_INPUT.HasFocus == nil or IBCHAT_RENAME_INPUT:HasFocus() then IBCHAT_RENAME_INPUT:ReleaseFocus() end
 	Component.SetTextInput(nil)
-	-- Always release InfoBucket's own cursor lock (same as stock chat
-	-- LeaveChatMode). Calling SetInputMode("cursor") here locked the mouse on
-	-- after the box closed. nil lets Alt / the game decide the cursor again.
-	Component.SetInputMode(nil)
+	if IBCHAT_Typing then
+		-- chat was being typed in: keep the chat input open and focused
+		IBCHAT_RefocusTypingAfterPopup()
+	else
+		-- Always release InfoBucket's own cursor lock (same as stock chat
+		-- LeaveChatMode). Calling SetInputMode("cursor") here locked the mouse on
+		-- after the box closed. nil lets Alt / the game decide the cursor again.
+		Component.SetInputMode(nil)
+	end
 	if IBCHAT_UpdateWedges ~= nil then IBCHAT_UpdateWedges() end
 	IBCHAT_ShowWaitingMessages()   -- show messages that arrived while the box was open
 	-- Enter / Esc that closed the rename box can also fire begin-chat:
 	-- ignore those for a moment, same as after closing chat.
-	IBCHAT_ClosedAt = IBCHAT_Now()
 end
 
 function IBChat_OnRenameSubmit(args)
@@ -2876,7 +2967,34 @@ function IBCHAT_FlushWaitingUnread()
 	end
 end
 
+-- ---------- click outside the chat closes the input ----------
+-- The full-screen catcher (IBChatClickOutsideFrame, far behind everything)
+-- is shown only while typing, and only while no tab menu, player menu,
+-- Rename Tab or Copy Name box is open and our chat is not borrowed by the
+-- Lobby / Garage / New You / Crafting screen.
+IBCHAT_CLICKOUTSIDE = nil
+
+IBCHAT_UpdateClickOutside = function ()
+	if IBCHAT_CLICKOUTSIDE == nil then return end
+	local show = IBCHAT_Typing and not IBCHAT_Fostered
+	if show and IBCHAT_MenuKeepsCursor ~= nil and IBCHAT_MenuKeepsCursor() then show = false end
+	if show and not IBCHAT_ShouldShow() then show = false end
+	IBCHAT_CLICKOUTSIDE:Show(show and true or false)
+end
+
+function IBChat_OnClickOutside()
+	if not IBCHAT_Typing then
+		if IBCHAT_CLICKOUTSIDE ~= nil then IBCHAT_CLICKOUTSIDE:Show(false) end
+		return
+	end
+	if IBCHAT_MenuKeepsCursor ~= nil and IBCHAT_MenuKeepsCursor() then return end
+	if IBCHAT_CLICKOUTSIDE ~= nil then IBCHAT_CLICKOUTSIDE:Show(false) end
+	IBChat_CloseInput(nil, "click outside")
+end
+
 IBCHAT_TabsInit = function ()
+	IBCHAT_CLICKOUTSIDE = Component.GetFrame("IBChatClickOutsideFrame")
+	if IBCHAT_CLICKOUTSIDE ~= nil then IBCHAT_CLICKOUTSIDE:Show(false) end
 	IBCHAT_MENU = Component.GetFrame("IBChatMenu")
 	IBCHAT_CATCHER = Component.GetFrame("IBChatMenuCatcher")
 	IBCHAT_RENAME = Component.GetFrame("IBChatRename")
@@ -3078,6 +3196,7 @@ IBCHAT_UpdateWedges = function ()
 		local wedge = IBCHAT_WedgeGroup(key)
 		if wedge ~= nil then
 			local show = vis and IBCHAT_WindowShown(key)
+			if key == "main" and IBCHAT_Fostered then show = false end
 			wedge:Show(show and true or false)
 			if key == "main" then shownMain = show and true or false end
 		end
@@ -3087,13 +3206,6 @@ end
 local function IBCHAT_WedgeTick()
 	IBCHAT_UpdateWedges()
 	IBCHAT_WedgeTimer:Schedule(0.1)
-end
-
--- The wedges are XML widgets, and RemoveWidget only works on widgets made
--- with CreateWidget ("Not a dynamically created widget"), so they are never
--- removed. They are the last child of each window and show on top.
-function IBCHAT_RaiseWedges()
-	IBCHAT_UpdateWedges()
 end
 
 -- ---------- drag state ----------
@@ -3138,6 +3250,8 @@ local function IBCHAT_FinishDrag()
 	IBCHAT_UpdateTabBar()
 	IBCHAT_Layout()
 	IBCHAT_SaveGeom(d.key)
+	-- drag an undocked window back onto the main chat window: dock it again
+	if IBCHAT_TABDRAG ~= nil and IBCHAT_TABDRAG.DragEnded ~= nil then IBCHAT_TABDRAG.DragEnded(d) end
 end
 
 local function IBCHAT_DragKey(args)
@@ -3188,6 +3302,7 @@ function IBChat_OnResizeDown(args)
 end
 
 function IBChat_OnDragUp(args)
+	if IBCHAT_TABDRAG ~= nil and IBCHAT_TABDRAG.drag ~= nil then IBCHAT_TABDRAG.Release() end
 	IBCHAT_FinishDrag()
 end
 
@@ -3271,6 +3386,7 @@ IBCHAT_ClosePlayerMenu = function (includeCopy)
 	if IBCHAT_PlayerMenuName ~= nil then was = true end
 	IBCHAT_PlayerMenuName = nil
 	if f ~= nil then f:Show(false) end
+	if IBCHAT_UpdateClickOutside ~= nil then IBCHAT_UpdateClickOutside() end
 	if includeCopy and IBCHAT_CopyOpen then
 		IBCHAT_CopyClose()
 		was = true
@@ -3336,6 +3452,7 @@ function IBChat_OnLineRightClick(args)
 	if IBCHAT_CATCHER ~= nil then IBCHAT_CATCHER:Show(true) end
 	f:Show(true)
 	IBCHAT_MarkMenuOpened()
+	if IBCHAT_UpdateClickOutside ~= nil then IBCHAT_UpdateClickOutside() end
 end
 
 local function IBCHAT_HoverRow(args, on)
@@ -3352,16 +3469,22 @@ function IBChat_OnPlayerMenuLeave(args) IBCHAT_HoverRow(args, false) end
 -- selected in a text box; Ctrl+C copies the selected text.
 IBCHAT_CopyClose = function ()
 	IBCHAT_CopyOpen = false
+	if IBCHAT_UpdateClickOutside ~= nil then IBCHAT_UpdateClickOutside() end
 	IBCHAT_CursorHeldForMenu = false
 	local f = Component.GetFrame("IBChatCopyName")
 	if f ~= nil then f:Show(false) end
 	local inp = Component.GetWidget("IBChatCopyNameInput")
 	if inp ~= nil and (inp.HasFocus == nil or inp:HasFocus()) then inp:ReleaseFocus() end
 	Component.SetTextInput(nil)
-	-- Always release InfoBucket's own cursor lock (same as stock chat
-	-- LeaveChatMode). Going back to "cursor" because Alt was held locked the
-	-- mouse on after the box closed.
-	Component.SetInputMode(nil)
+	if IBCHAT_Typing then
+		-- chat was being typed in: keep the chat input open and focused
+		IBCHAT_RefocusTypingAfterPopup()
+	else
+		-- Always release InfoBucket's own cursor lock (same as stock chat
+		-- LeaveChatMode). Going back to "cursor" because Alt was held locked the
+		-- mouse on after the box closed.
+		Component.SetInputMode(nil)
+	end
 	IBCHAT_ShowWaitingMessages()   -- show messages that arrived while the box was open
 end
 
@@ -3374,6 +3497,7 @@ local function IBCHAT_OpenCopy(name)
 	local inp = Component.GetWidget("IBChatCopyNameInput")
 	if f == nil or inp == nil then return end
 	IBCHAT_CopyOpen = true
+	if IBCHAT_UpdateClickOutside ~= nil then IBCHAT_UpdateClickOutside() end
 	IBCHAT_CopyWasCursor = IBCHAT_GlobalCursor
 	IBCHAT_SetLabel("IBChatCopyNameTitle", "Copy Name: press Ctrl+C")
 	-- "Close" label in white, set from Lua exactly like Rename Save/Cancel
@@ -3526,7 +3650,8 @@ function IBCHAT_SaveHistory()
 	for i = 1, #IBCHAT_History do
 		local r = IBCHAT_History[i]
 		local kind = IBCHAT_HIST.Kind(r.channel)
-		if kind == "chat" and chatN < IBCHAT_HIST.chatCap then
+		local private = (r.channel == "whisper" or r.channel == "reply")
+		if kind == "chat" and not private and chatN < IBCHAT_HIST.chatCap then
 			chatN = chatN + 1
 			table.insert(chat, IBCHAT_HIST.Line(r))
 		elseif kind == "xp" and xpN < IBCHAT_HIST.xpCap then
@@ -3597,8 +3722,11 @@ function IBCHAT_RestoreHistory()
 	IBCHAT_History = {}
 	local maxSeq = IBCHAT_HIST.seq or 0
 	for _, rec in ipairs(merged) do
+		-- private messages saved by an older version are not restored
+		if rec.channel ~= "whisper" and rec.channel ~= "reply" then
 		table.insert(IBCHAT_History, rec)
 		if rec.seq ~= nil and rec.seq > maxSeq and rec.seq < 900000 then maxSeq = rec.seq end
+		end
 	end
 	IBCHAT_HIST.seq = maxSeq
 	IBCHAT_HIST.Trim()
@@ -3624,6 +3752,10 @@ function IBChat_OnChatSetting(id, value)
 		local n = tonumber(value) or 11
 		IBCHAT_OptFont = math.max(10, math.min(18, math.floor(n + 0.5)))
 		IBCHAT_ApplyFont()
+	elseif id == "IBChatOptHeaderFont" then
+		local n = tonumber(value) or 12
+		IBCHAT_HeaderFontSize = math.max(10, math.min(18, math.floor(n + 0.5)))
+		IBCHAT_ApplyHeaderFont()
 	elseif id == "IBChatOptOpacity" then
 		local n = tonumber(value) or 70
 		IBCHAT_OptOpacity = math.max(0, math.min(100, n))
@@ -3665,6 +3797,7 @@ function IBCHAT_ChatSettingsLoaded()
 	IBCHAT_SetJumpLabels()
 	IBCHAT_FadeWakeAll()
 	IBCHAT_ApplyFont()
+	IBCHAT_ApplyHeaderFont()
 	IBCHAT_ApplyOpacity()
 	IBCHAT_ApplyUnreadOption()
 	IBCHAT_RestoreHistory()
@@ -3680,19 +3813,29 @@ InterfaceOptions.AddCheckBox({ id = "IBChatOptUnread", label = "Tab Unread Highl
 	tooltip = "Turns tabs gold when new messages arrive on them." })
 InterfaceOptions.AddCheckBox({ id = "IBChatOptTime", label = "Show Timestamps", default = true })
 InterfaceOptions.AddSlider({ id = "IBChatOptFont", label = "Font Size", default = 11, min = 10, max = 18, inc = 1 })
+InterfaceOptions.AddSlider({ id = "IBChatOptHeaderFont", label = "Header Font Size", default = 12, min = 10, max = 18, inc = 1,
+	tooltip = "Font size of the tab names on the tab bar and the titles of undocked tab windows." })
 InterfaceOptions.AddSlider({ id = "IBChatOptOpacity", label = "Background Opacity", default = 70, min = 0, max = 100, inc = 1, suffix = "%" })
 InterfaceOptions.AddSlider({ id = "IBChatOptFadeDelay", label = "Fade Delay", default = 10, min = 0, max = 60, inc = 1, suffix = " sec",
 	tooltip = "Seconds without activity before the whole chat window fades. 0 = never fade." })
 InterfaceOptions.AddSlider({ id = "IBChatOptFadeTo", label = "Fade To Opacity", default = 50, min = 0, max = 100, inc = 5, suffix = "%",
 	tooltip = "How visible the whole chat window is after it fades. 100 = no fade." })
-InterfaceOptions.AddTextInput({ id = "IBChatOptLocSlash", label = "Location Slash Command (blank = off)", default = "/loc", maxlen = 24 })
-InterfaceOptions.AddTextInput({ id = "IBChatOptLocTag", label = "Inline Location Tag (blank = off)", default = ";loc", maxlen = 24 })
 InterfaceOptions.AddCheckBox({ id = "IBChatOptHistory", label = "Save Chat History Across /reloadui", default = true,
 	tooltip = "Keeps up to 150 chat messages, plus a separate activity log (XP capped at the last 20 lines), after /reloadui." })
 -- Reset "button" (made from a tick box, because this client has no option buttons)
 InterfaceOptions.AddCheckBox({ id = "IBChatOptResetGeom", label = "Reset Window Size & Position", default = false,
 	tooltip = "Tick this box to put the main chat window back at the bottom left, at its default size (800x250) and 100% scale. Floating chat windows are not changed. Click it again to untick it; every click resets." })
 InterfaceOptions.StopGroup({})
+
+-- Options > Interface > InfoBucket Chat > Commands > Location: the location commands.
+-- Same setting ids as before, so saved values stay.
+IBCHAT_COMMANDS_SUBTAB = { "Commands" }
+InterfaceOptions.StartGroup({ id = "IBChatOptLocHeader", label = "Location", subtab = IBCHAT_COMMANDS_SUBTAB, checkbox = false, default = true })
+InterfaceOptions.AddTextInput({ id = "IBChatOptLocSlash", label = "Location Slash Command (blank = off)", subtab = IBCHAT_COMMANDS_SUBTAB, default = "/loc", maxlen = 24,
+	tooltip = "Posts your coordinates at the start of a message, for example /loc. Adding n at the end (/locn) also posts the nearest SIN tower or watchtower. Leave it blank to turn it off." })
+InterfaceOptions.AddTextInput({ id = "IBChatOptLocTag", label = "Inline Location Tag (blank = off)", subtab = IBCHAT_COMMANDS_SUBTAB, default = ";loc", maxlen = 24,
+	tooltip = "Posts your coordinates anywhere in a message, for example ;loc. Adding n at the end (;locn) also posts the nearest SIN tower or watchtower. Leave it blank to turn it off." })
+InterfaceOptions.StopGroup({ subtab = IBCHAT_COMMANDS_SUBTAB })
 
 -- ##########################################################################
 -- Own component: events and options (was hooked from InfoBucket.lua before)
@@ -3812,4 +3955,188 @@ function IBChat_OnOptionsDisplay(args)
 	local vis = type(args) == "table" and args.visible
 	IBCHAT_Fade.optionsOpen = (vis == true or vis == "true")
 	if IBCHAT_Fade.optionsOpen then IBCHAT_FadeWakeAll() end
+end
+
+-- after undocking / docking or restoring undocked tabs, re-apply the header font
+-- and put the undocked window titles back (changing the font can clear them)
+IBCHAT_RefreshFloatsBeforeHeader = IBCHAT_RefreshFloats
+IBCHAT_RefreshFloats = function ()
+	IBCHAT_RefreshFloatsBeforeHeader()
+	if IBCHAT_ApplyHeaderFont ~= nil then IBCHAT_ApplyHeaderFont() end
+end
+
+-- ##########################################################################
+-- Drag a tab off to undock it, and drag an undocked window back to dock it
+-- (ported from the core chat). Everything is kept in one table so this file
+-- stays under Lua 5.1's limit of 200 local variables.
+-- ##########################################################################
+IBCHAT_TABDRAG = {
+	pull = 30,        -- px away from the tab bar before the tab pops out
+	drag = nil,       -- { tab = index, torn = false } while a tab is held
+	skipClick = false,-- the mouse up after a drag must not also switch tabs
+	timer = nil,
+}
+
+function IBCHAT_TABDRAG.ButtonDown()
+	if Component.GetMouseButtonState == nil then return nil end
+	local b = Component.GetMouseButtonState()
+	return b and true or false
+end
+
+function IBCHAT_TABDRAG.InRect(px, py, x, y, w, h)
+	return px >= x and px <= x + w and py >= y and py <= y + h
+end
+
+-- How far (px) a point is outside a rectangle. 0 when it is inside.
+function IBCHAT_TABDRAG.DistOutside(px, py, x, y, w, h)
+	local dx, dy = 0, 0
+	if px < x then dx = x - px elseif px > x + w then dx = px - (x + w) end
+	if py < y then dy = y - py elseif py > y + h then dy = py - (y + h) end
+	return math.max(dx, dy)
+end
+
+function IBCHAT_TABDRAG.DockedCount()
+	local n = 0
+	for _, t in ipairs(IBCHAT_Tabs) do if t.docked then n = n + 1 end end
+	return n
+end
+
+function IBCHAT_TABDRAG.FreeFloat()
+	for k = 1, IBCHAT_MAX_FLOATS do
+		if IBCHAT_Floats[k] ~= nil and IBCHAT_Floats[k].tab == nil then return true end
+	end
+	return false
+end
+
+-- Mouse down on a tab in the main tab bar: start watching the drag.
+function IBChat_OnTabDown(args)
+	local T = IBCHAT_TABDRAG
+	T.skipClick = false
+	if type(args) ~= "table" or args.widget == nil then return end
+	local slot = tonumber(args.widget:GetTag())
+	local i = slot and IBCHAT_TabForSlot(slot)
+	if i == nil then return end
+	T.drag = { tab = i, torn = false }
+	if T.timer == nil then
+		if Callback2 == nil or Callback2.Create == nil then return end
+		T.timer = Callback2.Create()
+		T.timer:Bind(function() T.Tick() end)
+	end
+	T.timer:Schedule(0.03)
+end
+
+-- The mouse button was released (seen by the timer or by a mouse up event).
+function IBCHAT_TABDRAG.Release()
+	local T = IBCHAT_TABDRAG
+	local d = T.drag
+	T.drag = nil
+	if d ~= nil and d.torn then
+		T.skipClick = true
+		-- the new window was following the mouse: stop it and check
+		-- whether it was dropped back on the main chat window
+		if IBCHAT_Drag ~= nil and IBCHAT_Drag.fromTabDrag then IBCHAT_FinishDrag() end
+	end
+end
+
+-- Runs every 0.03 s while a tab is held.
+function IBCHAT_TABDRAG.Tick()
+	local T = IBCHAT_TABDRAG
+	local d = T.drag
+	if d == nil then return end
+	local down = T.ButtonDown()
+	local cx, cy = IBCHAT_Cursor()
+	if down == false then
+		T.Release()
+		return
+	end
+	if T.timer ~= nil then T.timer:Schedule(0.03) end
+	if cx == nil or d.torn then return end
+	local bar = Component.GetWidget("IBChatTabs")
+	if bar == nil then return end
+	local x, y, w, h = IBCHAT_FrameRect(bar)
+	if x == nil then return end
+	if T.DistOutside(cx, cy, x, y, w, h) < T.pull then return end
+
+	-- pulled far enough off the tab bar: undock this tab
+	local tab = IBCHAT_Tabs[d.tab]
+	if tab == nil or not tab.docked then T.drag = nil; return end
+	if T.DockedCount() <= 1 then
+		d.torn = true   -- do not repeat the message while the button is held
+		T.skipClick = true
+		IBCHAT_System("The last tab in the main chat window cannot be undocked.")
+		return
+	end
+	if not T.FreeFloat() then
+		d.torn = true
+		T.skipClick = true
+		IBCHAT_System("Only " .. IBCHAT_MAX_FLOATS .. " chat tabs can be undocked at the same time.")
+		return
+	end
+	d.torn = true
+	T.skipClick = true
+	IBCHAT_DockToggle(d.tab)
+	-- put the new window under the mouse, title bar at the cursor
+	local f = nil
+	for k = 1, IBCHAT_MAX_FLOATS do
+		if IBCHAT_Floats[k] ~= nil and IBCHAT_Floats[k].tab == d.tab then f = k end
+	end
+	if f ~= nil then
+		local frame = IBCHAT_Floats[f].FRAME
+		local fx, fy, fw, fh = IBCHAT_FrameRect(frame)
+		if fx ~= nil then
+			local nx, ny, nw, nh = IBCHAT_ClampRect("float" .. f, cx - fw / 2, cy - 9, fw, fh)
+			IBCHAT_PlaceFrame(frame, nx, ny, nw, nh)
+			IBCHAT_SaveGeom("float" .. f)
+		end
+		-- if the button is still held, keep moving the new window with the mouse
+		if down == true then
+			if IBCHAT_Drag ~= nil then IBCHAT_FinishDrag() end
+			IBCHAT_Drag = { kind = "move", key = "float" .. f, frame = frame, fromTabDrag = true }
+			frame:SetDims("relative:cursor")
+		end
+	end
+	IBCHAT_KeepTypingAfterTabAction()
+end
+
+-- Mouse up on a tab: switch to it, unless this was the end of a drag.
+IBCHAT_TABDRAG.oldTabClick = IBChat_OnTabClick
+function IBChat_OnTabClick(args)
+	local T = IBCHAT_TABDRAG
+	if T.drag ~= nil and T.ButtonDown() ~= true then T.Release() end
+	if T.skipClick then
+		T.skipClick = false
+		T.drag = nil
+		return
+	end
+	T.drag = nil
+	T.oldTabClick(args)
+end
+
+-- After an undocked window was moved: if it was dropped over the main chat
+-- window (anywhere on it, not only the tab bar), dock it again.
+function IBCHAT_TABDRAG.CheckDropOnMain(key)
+	local T = IBCHAT_TABDRAG
+	local n = tonumber(string.match(key or "", "^float(%d)$"))
+	if n == nil then return end
+	local view = IBCHAT_Floats[n]
+	if view == nil or view.tab == nil then return end
+	if not IBCHAT_ShouldShow() or IBCHAT_Fostered then return end
+	local fx, fy, fw, fh = IBCHAT_FrameRect(view.FRAME)
+	local x, y, w, h = IBCHAT_FrameRect(IBCHAT_FRAME)
+	if fx == nil or x == nil then return end
+	-- the mouse, or the middle of the floating window's title bar, or the
+	-- middle of the floating window
+	local cx, cy = IBCHAT_Cursor()
+	local hit = (cx ~= nil and T.InRect(cx, cy, x, y, w, h))
+		or T.InRect(fx + fw / 2, fy + 9, x, y, w, h)
+		or T.InRect(fx + fw / 2, fy + fh / 2, x, y, w, h)
+	if hit then
+		IBCHAT_DockToggle(view.tab)
+		IBCHAT_KeepTypingAfterTabAction()
+	end
+end
+
+function IBCHAT_TABDRAG.DragEnded(d)
+	if d == nil or d.kind ~= "move" then return end
+	IBCHAT_TABDRAG.CheckDropOnMain(d.key)
 end

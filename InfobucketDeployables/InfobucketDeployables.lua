@@ -81,6 +81,21 @@ DEPLOYABLES = {
 	Circles = true,   -- Show Nameplate Timer Circles (sent to InfobucketPlates)
 	CircleStyle = "both", -- Timer Circle Style: "both", "drain" or "solid"
 	HideNames = true,    -- Hide Deployable Names (sent to InfobucketPlates)
+	TiltCamera = false,  -- Tilt 3D Timers with Camera (false = stay upright, as before)
+	GroundRing = true,        -- Enable Restock / Supply Ground Ring
+	GroundRingSupply = true,  -- Include Supply Station
+	GroundRingRadius = 5.5,   -- Ring Radius (m) (matches Restock Station skill range)
+	GroundRingLift = -0.20,   -- Ring Height Lift (m)
+	GroundRingBandSize = 0.40,-- Ring Band Size (m): height of the ribbon band
+	GroundRingOpacity = 70,     -- Ring Opacity (%)
+	GroundRingIconOpacity = 95, -- Icon Opacity (%)
+	GroundRingColor = {tint = "2BB742", alpha = 1}, -- Ring Color
+	GroundRingHealthIconColor = {tint = "44FF66", alpha = 1}, -- Health (+) icon color on ground ring
+	GroundRingAmmoIconColor = {tint = "FFCC33", alpha = 1},   -- Ammo icon color on ground ring
+	GroundRingIconMult = 1.75, -- Multiplier for icon count on the ground ring (always rounded to even)
+	GroundRingThroughWalls = false, -- Show ground ring through walls/objects (cullalpha 1 vs 0)
+	GroundRingSpinSpeed = 4, -- Ring spin speed in deg/s (0 = stopped, negative = reverse)
+	Range3D = 50,             -- 3D UI Max Range (m): hide 3D timers, Restock "+" and ground rings farther than this
 	SentTimers = {}, -- key -> "created|duration" last sent to InfobucketPlates
 }
 
@@ -696,8 +711,9 @@ local function DEP_Tick()
 		end
 	end
 	DEP_SendPlateTimers()
-	DEP_WF.SyncAll()
 	IB_Deployables_Draw()
+	DEP_WF.SyncAll()
+	DEPLOYABLES.LastTick = DEP_Now()
 end
 
 -- ---------------------------------------------------------------- nameplate timer circles
@@ -906,6 +922,28 @@ InterfaceOptions.AddChoiceEntry({menuId = "DEP_CircleStyle", val = "both", label
 InterfaceOptions.AddChoiceEntry({menuId = "DEP_CircleStyle", val = "drain", label = "Draining Ring"})
 InterfaceOptions.AddChoiceEntry({menuId = "DEP_CircleStyle", val = "solid", label = "Solid Ring"})
 InterfaceOptions.AddCheckBox({subtab = {"3D Timers"}, id = "DEP_HideNames", label = "Hide Deployable Names", default = true, tooltip = "Hide the normal nameplate (name and health bar) of deployables that show a 3D timer circle or Restock + in the world, so the name does not overlap it."})
+InterfaceOptions.AddSlider({subtab = {"3D Timers"}, id = "DEP_Range3D", label = "3D UI Max Range", default = 50, min = 10, max = 200, inc = 5, suffix = " m", tooltip = "Hide the 3D timer circles, Restock + and ground rings when you are farther than this from the deployable. They come back when you walk closer."})
+InterfaceOptions.AddCheckBox({subtab = {"3D Timers"}, id = "DEP_TiltCamera", label = "Tilt 3D Timers with Camera", default = false, tooltip = "Off: the 3D timer circles and Restock + stay upright. On: they tilt to face the camera when you look up or down."})
+InterfaceOptions.StopGroup({subtab = {"3D Timers"}})
+InterfaceOptions.StartGroup({subtab = {"3D Timers"}, label = "Ground Ring"})
+InterfaceOptions.AddCheckBox({subtab = {"3D Timers"}, id = "DEP_GroundRing", label = "Enable Restock / Supply Ground Ring", default = true, tooltip = "Draws a flat ring on the ground around Restock Stations (yours and friendly ones nearby)."})
+InterfaceOptions.AddCheckBox({subtab = {"3D Timers"}, id = "DEP_GroundRingSupply", label = "Include Supply Station", default = true, tooltip = "Also draw the ground ring around your Supply Stations."})
+InterfaceOptions.AddSlider({subtab = {"3D Timers"}, id = "DEP_GroundRingRadius", label = "Ring Radius (m)", default = 5.5, min = 2, max = 25, inc = 0.5, suffix = " m", tooltip = "Size of the ground ring, from the station to the ring."})
+InterfaceOptions.AddSlider({subtab = {"3D Timers"}, id = "DEP_GroundRingLift", label = "Ring Height Lift (m)", default = -0.20, min = -2, max = 3, inc = 0.05, suffix = " m", tooltip = "How far above the ground the ring floats, so it does not flicker with the ground."})
+InterfaceOptions.AddSlider({subtab = {"3D Timers"}, id = "DEP_GroundRingBandSize", label = "Ring Band Size (m)", default = 0.40, min = 0.1, max = 2.0, inc = 0.05, suffix = " m", tooltip = "Height (thickness) of the spinning holographic ribbon band."})
+InterfaceOptions.AddSlider({subtab = {"3D Timers"}, id = "DEP_GroundRingOpacity", label = "Ring Opacity", default = 70, min = 0, max = 100, inc = 5, suffix = "%", tooltip = "Opacity of the spinning ring band and borders."})
+InterfaceOptions.AddSlider({subtab = {"3D Timers"}, id = "DEP_GroundRingIconOpacity", label = "Icon Opacity", default = 95, min = 0, max = 100, inc = 5, suffix = "%", tooltip = "Opacity of the + health and ammo icons on the ring."})
+if InterfaceOptions.AddColorPicker then
+	InterfaceOptions.AddColorPicker({subtab = {"3D Timers"}, id = "DEP_GroundRingColorPicker", label = "Ring Color", default = {tint = "2BB742", alpha = 1},
+		tooltip = "Colour and opacity of the spinning holographic ring band and borders."})
+	InterfaceOptions.AddColorPicker({subtab = {"3D Timers"}, id = "DEP_GroundRingHealthIconColor", label = "Health (+) Icon Color", default = {tint = "44FF66", alpha = 1},
+		tooltip = "Colour and opacity of the + health icons on the spinning ground ring."})
+	InterfaceOptions.AddColorPicker({subtab = {"3D Timers"}, id = "DEP_GroundRingAmmoIconColor", label = "Ammo Icon Color", default = {tint = "FFCC33", alpha = 1},
+		tooltip = "Colour and opacity of the ammo icons on the spinning ground ring."})
+end
+InterfaceOptions.AddSlider({subtab = {"3D Timers"}, id = "DEP_GroundRingIconMult", label = "Icon Count Multiplier", default = 1.75, min = 0, max = 4.0, inc = 0.25, suffix = "x", tooltip = "Multiplies how many + and ammo icons appear on the ring. Always rounded to an even number so they alternate evenly (0x hides icons)."})
+InterfaceOptions.AddSlider({subtab = {"3D Timers"}, id = "DEP_GroundRingSpinSpeed", label = "Ring Spin Speed", default = 4, min = -90, max = 90, inc = 2, suffix = " deg/s", tooltip = "How fast the holographic ring spins (0 stops it, negative spins the other way)."})
+InterfaceOptions.AddCheckBox({subtab = {"3D Timers"}, id = "DEP_GroundRingThroughWalls", label = "Show Ring Through Walls", default = false, tooltip = "On: the ground ring stays visible through walls and objects. Off: walls and objects hide the parts of the ring behind them."})
 InterfaceOptions.StopGroup({subtab = {"3D Timers"}})
 
 -- Durations: one slider per deployable type, starting at the known stock duration.
@@ -1109,6 +1147,50 @@ function IB_Deployables_HandleOption(id, val)
 	elseif id == "DEP_HideNames" then
 		DEPLOYABLES.HideNames = DEP_Bool(val, true)
 		Component.GenerateEvent("IB_DEP_PLATE_OPT", { hideNames = tostring(DEPLOYABLES.HideNames) })
+	elseif id == "DEP_Range3D" then
+		DEPLOYABLES.Range3D = math.max(10, math.min(200, tonumber(val) or 50))
+		DEP_WF.ApplyRangeAll()
+	elseif id == "DEP_TiltCamera" then
+		DEPLOYABLES.TiltCamera = DEP_Bool(val, false)
+		DEP_WF.ApplyTiltAll()
+	elseif id == "DEP_GroundRing" then
+		DEPLOYABLES.GroundRing = DEP_Bool(val, true)
+		DEP_GR.SyncAll()
+	elseif id == "DEP_GroundRingSupply" then
+		DEPLOYABLES.GroundRingSupply = DEP_Bool(val, true)
+		DEP_GR.SyncAll()
+	elseif id == "DEP_GroundRingRadius" then
+		DEPLOYABLES.GroundRingRadius = math.max(2, math.min(25, tonumber(val) or 5.5))
+		DEP_GR.ApplyAll()
+	elseif id == "DEP_GroundRingLift" then
+		DEPLOYABLES.GroundRingLift = math.max(-2, math.min(3, tonumber(val) or -0.20))
+		DEP_GR.ApplyAll()
+	elseif id == "DEP_GroundRingBandSize" then
+		DEPLOYABLES.GroundRingBandSize = math.max(0.1, math.min(2.0, tonumber(val) or 0.40))
+		DEP_GR.ApplyAll()
+	elseif id == "DEP_GroundRingOpacity" then
+		DEPLOYABLES.GroundRingOpacity = math.max(0, math.min(100, tonumber(val) or 70))
+		DEP_GR.ApplyAll()
+	elseif id == "DEP_GroundRingIconOpacity" then
+		DEPLOYABLES.GroundRingIconOpacity = math.max(0, math.min(100, tonumber(val) or 95))
+		DEP_GR.ApplyAll()
+	elseif id == "DEP_GroundRingColorPicker" then
+		DEPLOYABLES.GroundRingColor = val
+		DEP_GR.ApplyAll()
+	elseif id == "DEP_GroundRingHealthIconColor" then
+		DEPLOYABLES.GroundRingHealthIconColor = val
+		DEP_GR.ApplyAll()
+	elseif id == "DEP_GroundRingAmmoIconColor" then
+		DEPLOYABLES.GroundRingAmmoIconColor = val
+		DEP_GR.ApplyAll()
+	elseif id == "DEP_GroundRingIconMult" then
+		DEPLOYABLES.GroundRingIconMult = math.max(0, math.min(4.0, tonumber(val) or 1.75))
+		DEP_GR.ApplyAll()
+	elseif id == "DEP_GroundRingSpinSpeed" then
+		DEPLOYABLES.GroundRingSpinSpeed = math.max(-90, math.min(90, tonumber(val) or 4))
+	elseif id == "DEP_GroundRingThroughWalls" then
+		DEPLOYABLES.GroundRingThroughWalls = DEP_Bool(val, false)
+		DEP_GR.ApplyAll()
 	elseif id == "DEP_GrowDirection" then
 		DEPLOYABLES.GrowUp = (val ~= "down")
 		IB_Deployables_Draw()
@@ -1246,7 +1328,7 @@ function DEP_WF.Create(tag, entityId)
 	else
 		M.ANCHOR:SetParam("entity_bounds_offset", {x=0, y=0, z=1})
 	end
-	M.ANCHOR:LookAt("camera", 0)
+	DEP_WF.ApplyTilt(M)
 	M.ANCHOR:SetParam("scale", {x=DEP_WF.scale, y=DEP_WF.scale, z=DEP_WF.scale})
 	M.GROUP = Component.CreateWidget("world_dep_marker", M.FRAME)
 	local g = M.GROUP:GetChild("dep_timer")
@@ -1255,6 +1337,24 @@ function DEP_WF.Create(tag, entityId)
 	M.FRAME:Show(true)
 	DEP_WF.markers[tag] = M
 	return M
+end
+
+-- LookAt("camera", tilt): tilt 0 = faces the camera but stays upright (no pitch),
+-- tilt 1 = fully faces the camera, so it tilts when you look up or down.
+function DEP_WF.ApplyTilt(M)
+	if M == nil or M.ANCHOR == nil then return end
+	if DEPLOYABLES.TiltCamera then
+		M.ANCHOR:LookAt("camera", 1)
+	else
+		M.ANCHOR:LookAt("camera", 0)
+	end
+end
+
+-- Called when the Tilt option changes: update every 3D timer already on screen.
+function DEP_WF.ApplyTiltAll()
+	for _, M in pairs(DEP_WF.markers) do
+		DEP_WF.ApplyTilt(M)
+	end
 end
 
 function DEP_WF.Remove(tag)
@@ -1277,6 +1377,7 @@ function DEP_WF.RemoveAll()
 	local keys = {}
 	for tag in pairs(DEP_WF.markers) do table.insert(keys, tag) end
 	for _, tag in ipairs(keys) do DEP_WF.Remove(tag) end
+	if DEP_GR ~= nil then DEP_GR.RemoveAll() end
 end
 
 -- Draw the timer circle on a marker. t = { created = ms, duration = seconds (nil/0 = count up) }
@@ -1417,6 +1518,52 @@ function DEP_WF.ScanRestocks()
 	DEP_WF.restocks = found
 end
 
+-- 3D UI Max Range: hide a 3D frame when the player is farther than Range3D meters
+-- from it, and show it again when the player comes back. The frame stays alive,
+-- so its timer keeps counting while hidden.
+-- Distance from the player to a deployable, in meters (nil if unknown).
+-- Uses the same stock calls as EntityPlates.lua / InfobucketPlates:
+--   Player.GetPosition() and Game.GetTargetBounds(entityId).
+function DEP_WF.DistanceTo(entityId)
+	if entityId == nil or Player == nil or Player.GetPosition == nil or Game.GetTargetBounds == nil then return nil end
+	local me = Player.GetPosition()
+	local at = Game.GetTargetBounds(entityId)
+	if type(me) ~= "table" or type(at) ~= "table" then return nil end
+	local mx, my, mz = tonumber(me.x), tonumber(me.y), tonumber(me.z) or 0
+	local ax, ay, az = tonumber(at.x), tonumber(at.y), tonumber(at.z) or 0
+	if mx == nil or my == nil or ax == nil or ay == nil then return nil end
+	local dx, dy, dz = ax - mx, ay - my, az - mz
+	return math.sqrt(dx*dx + dy*dy + dz*dz)
+end
+
+function DEP_WF.InRange(obj)
+	local maxRange = tonumber(DEPLOYABLES.Range3D) or 50
+	if obj == nil or maxRange <= 0 then return true end
+	local dist = DEP_WF.DistanceTo(obj.entityId)
+	if dist == nil or dist < 0 then return true end
+	return dist <= maxRange
+end
+
+function DEP_WF.ApplyRange(obj)
+	if obj == nil or obj.FRAME == nil then return end
+	local show = DEP_WF.InRange(obj)
+	if obj.RANGE_SHOWN ~= show then
+		if obj.PARTS ~= nil then
+			for _, P in ipairs(obj.PARTS) do P.FRAME:Show(show) end
+		else
+			obj.FRAME:Show(show)
+		end
+		obj.RANGE_SHOWN = show
+	end
+end
+
+function DEP_WF.ApplyRangeAll()
+	for _, M in pairs(DEP_WF.markers) do DEP_WF.ApplyRange(M) end
+	if DEP_GR ~= nil then
+		for _, R in pairs(DEP_GR.rings) do DEP_WF.ApplyRange(R) end
+	end
+end
+
 function DEP_WF.Update(tag, entityId, row, restock)
 	local showCircle = row ~= nil and DEPLOYABLES.Circles ~= false
 	if not showCircle and not restock then
@@ -1457,6 +1604,7 @@ function DEP_WF.Update(tag, entityId, row, restock)
 		M.BADGE:Show(false)
 		M.BADGE_SHOWN = false
 	end
+	DEP_WF.ApplyRange(M)
 end
 
 function DEP_WF.SyncAll()
@@ -1482,5 +1630,377 @@ function DEP_WF.SyncAll()
 	for _, tag in ipairs(gone) do DEP_WF.Remove(tag) end
 	for tag, w in pairs(want) do
 		DEP_WF.Update(tag, w.id, w.row, w.restock == true)
+	end
+	DEP_GR.SyncAll()
+end
+
+-- ##########################################################################
+-- 3D holographic ribbon ring around Restock Stations (and Supply Stations)
+-- Each panel is its own TrackingFrame in the "world" scene, bound straight to the
+-- station base with BindToEntity (same setup as the flat ground ring that showed
+-- in game). 32 upright panels (plus 32 facing inward) sit on the circle and a
+-- shared ~15 Hz timer moves them around it (18 deg/s = 20 s per full turn).
+-- Size: the game draws 64 pixels of a world frame as 1 meter (at scale 1).
+-- ##########################################################################
+DEP_GR = {
+	rings = {},      -- key -> ring { entityId, PARTS, FRAME }
+	stations = {},   -- key -> entity id of stations that should have a ribbon
+	PX_PER_M = 64,   -- 64 pixels of a world frame = 1 meter (at scale 1), assumed
+	PANELS = 32,     -- upright panels around the ring (each gets an inward copy)
+	HEIGHT_M = 0.55, -- height of the ribbon band in meters (thin band)
+	CENTER_M = 0.35, -- band centre height above the lift (low, near the ground)
+	DEG_PER_SEC = 18,  -- spin speed: 18 deg/s = 20 s per full turn
+	TICK = 0.067,    -- spin update interval (~15 Hz)
+	-- How translation and rotation work together on an entity-bound world frame:
+	--   false = translation is in the station's own space (not turned by the panel's
+	--           rotation). This is how stock SNV_Ring.lua places its slots.
+	--   true  = translation is in the panel's own turned space; the offset is then
+	--           turned back by the panel's yaw so it still lands on the circle.
+	-- If the panels show up in the wrong places after a screenshot, flip this ONE value.
+	TRANSLATION_IN_LOCAL_SPACE = false,
+	SPIN_CB = nil,
+	LAST_T = nil,
+	COLORS = {
+		green = "#33FF33", cyan = "#33FFFF", white = "#FFFFFF", yellow = "#FFDD00", blue = "#3399FF",
+	},
+}
+
+local function DEP_IsSupply(name)
+	return DEP_Contains(name, "supply station")
+end
+
+-- Find the stations that should show a ribbon ring.
+function DEP_GR.Scan()
+	local found = {}
+	local wantSupply = DEPLOYABLES.GroundRingSupply ~= false
+	if Game.GetAvailableTargets ~= nil and Game.GetTargetInfo ~= nil then
+		for _, entityId in pairs(Game.GetAvailableTargets() or {}) do
+			local info = Game.GetTargetInfo(entityId)
+			if info ~= nil and not info.hostile then
+				local restock = DEP_IsRestock(info.name) or DEP_IsRestock(info.deployableType)
+				local supply = wantSupply and (DEP_IsSupply(info.name) or DEP_IsSupply(info.deployableType))
+				if restock or supply then
+					local status = Game.GetTargetStatus ~= nil and Game.GetTargetStatus(entityId) or nil
+					if status == nil or status.state ~= "dead" then
+						found[tostring(entityId)] = entityId
+					end
+				end
+			end
+		end
+	end
+	-- our own stations that we already track
+	for key, row in pairs(DEPLOYABLES.List) do
+		if row.id ~= nil then
+			local restock = row.restock or DEP_IsRestock(row.name) or DEP_IsRestock(row.typeName)
+			local supply = wantSupply and (DEP_IsSupply(row.name) or DEP_IsSupply(row.typeName))
+			if restock or supply then
+				found[tostring(row.id)] = row.id
+			end
+		end
+	end
+	DEP_GR.stations = found
+end
+
+-- Put one panel on the circle: angle a (radians), yaw (degrees), radius.
+function DEP_GR.PlacePanel(P, a, yaw, radius, z)
+	local x = radius * math.cos(a)
+	local y = radius * math.sin(a)
+	if DEP_GR.TRANSLATION_IN_LOCAL_SPACE then
+		local r = math.rad(yaw)
+		local c, s = math.cos(r), math.sin(r)
+		x, y = x * c + y * s, -x * s + y * c
+	end
+	P.ANCHOR:SetParam("translation", {x=x, y=y, z=z})
+	-- default world frame stands upright (the flat ring laid it down with 90 deg around X);
+	-- turn it around Z so its face lies along the circle (facing outward / inward)
+	P.ANCHOR:SetParam("rotation", {axis={x=0, y=0, z=1}, angle=yaw})
+end
+
+-- Move every panel of a ring to its place for the ring's current base angle.
+function DEP_GR.Layout(R)
+	local n = DEP_GR.PANELS
+	local radius = DEPLOYABLES.GroundRingRadius or 10
+	local lift = DEPLOYABLES.GroundRingLift or 0.15
+	local bandSize = DEPLOYABLES.GroundRingBandSize or DEP_GR.HEIGHT_M
+	-- band bottom sits at the lift height, so resizing the band keeps the bottom edge in place
+	local z = lift + bandSize * 0.5
+	local base = R.BASE or 0
+	for k, P in ipairs(R.PARTS) do
+		local i = math.floor((k - 1) / 2)
+		local deg = base + i * 360 / n
+		-- +90: a default panel points out from the centre like a spoke; turn it so it
+		-- lies along the circle instead
+		-- The game turns Z rotations the opposite way from the circle angle
+		-- (x = R cos, y = R sin), so subtract deg. Outward: 90 - deg, inward: 270 - deg.
+		local yaw = 90 - deg + P.EXTRA
+		DEP_GR.PlacePanel(P, math.rad(deg), yaw, radius, z)
+	end
+end
+
+-- Spin timer: ~15 Hz, advances each visible ring's base angle.
+-- True if the entity is gone from the world (same checks as DEP_UpdateRow).
+function DEP_GR.EntityGone(entityId)
+	if entityId == nil then return false end
+	local status = Game.GetTargetStatus ~= nil and Game.GetTargetStatus(entityId) or nil
+	if status ~= nil and status.state == "dead" then return true end
+	local info = Game.GetTargetInfo ~= nil and Game.GetTargetInfo(entityId) or nil
+	if info == nil and Game.IsTargetAvailable ~= nil and not Game.IsTargetAvailable(entityId) then return true end
+	return false
+end
+
+-- Safety net, run by the spin timer (~15 Hz):
+--  * if the main update loop has not run for 2 s, start it again;
+--  * if a station is gone, remove its ribbon and its 3D timer / "+" right away.
+function DEP_GR.Watchdog()
+	local now = DEP_Now()
+	local last = DEPLOYABLES.LastTick
+	if last ~= nil and now - last > 2000 and DEPLOYABLES.Timer ~= nil and DEP_Tick ~= nil then
+		DEPLOYABLES.LastTick = now
+		DEPLOYABLES.Timer:Cancel()
+		DEPLOYABLES.Timer:Schedule(0.25)
+	end
+	local gone = {}
+	for tag, R in pairs(DEP_GR.rings) do
+		if DEP_GR.EntityGone(R.entityId) then table.insert(gone, tag) end
+	end
+	for _, tag in ipairs(gone) do
+		local R = DEP_GR.rings[tag]
+		DEP_GR.Remove(tag)
+		if R ~= nil then
+			for mtag, M in pairs(DEP_WF.markers) do
+				if M.entityId == R.entityId then DEP_WF.Remove(mtag) end
+			end
+			DEPLOYABLES.List[tag] = nil
+		end
+	end
+end
+
+function DEP_GR.SpinTick()
+	DEP_GR.Watchdog()
+	local dt = DEP_GR.TICK
+	if DEP_GR.LAST_T ~= nil and System ~= nil and System.GetElapsedTime ~= nil then
+		local e = System.GetElapsedTime(DEP_GR.LAST_T)
+		if type(e) == "number" and e >= 0 and e <= 1 then
+			dt = e
+		end
+	end
+	if System ~= nil and System.GetClientTime ~= nil then
+		DEP_GR.LAST_T = System.GetClientTime()
+	end
+	local any = false
+	for _, R in pairs(DEP_GR.rings) do
+		any = true
+		if R.RANGE_SHOWN ~= false then
+			local dps = DEPLOYABLES.GroundRingSpinSpeed
+			if dps == nil then dps = DEP_GR.DEG_PER_SEC end
+			R.BASE = ((R.BASE or 0) + dps * dt) % 360
+			DEP_GR.Layout(R)
+		end
+	end
+	if any and DEP_GR.SPIN_CB ~= nil then
+		DEP_GR.SPIN_CB:Schedule(DEP_GR.TICK)
+	end
+end
+
+function DEP_GR.StartSpin()
+	if DEP_GR.SPIN_CB == nil then
+		DEP_GR.SPIN_CB = Callback2.Create()
+		DEP_GR.SPIN_CB:Bind(DEP_GR.SpinTick)
+	end
+	if not DEP_GR.SPIN_CB:Pending() then
+		DEP_GR.LAST_T = System.GetClientTime()
+		DEP_GR.SPIN_CB:Schedule(DEP_GR.TICK)
+	end
+end
+
+function DEP_GR.StopSpinIfIdle()
+	if DEP_GR.SPIN_CB ~= nil and next(DEP_GR.rings) == nil then
+		DEP_GR.SPIN_CB:Cancel()
+	end
+end
+
+-- One upright panel, set up exactly like the flat ground ring that showed in game:
+-- TrackingFrame, world scene, cullalpha 1, own anchor bound straight to the station.
+-- No LookAt, so the panel keeps its own facing instead of turning to the camera.
+function DEP_GR.MakePanel(R, extra, wpx, hpx)
+	local P = { EXTRA = extra }
+	P.FRAME = Component.CreateFrame("TrackingFrame")
+	P.FRAME:SetBounds(-wpx / 2, -hpx / 2, wpx, hpx)
+	P.FRAME:SetScene("world")
+	P.FRAME:SetParam("cullalpha", (DEPLOYABLES.GroundRingThroughWalls == true) and 1 or 0)
+	P.ANCHOR = P.FRAME:GetAnchor()
+	-- no hardpoint: attach to the station's base (root), not FX_Head
+	P.ANCHOR:BindToEntity(R.entityId)
+	P.ANCHOR:SetParam("scale", {x=1, y=1, z=1})
+	P.GROUP = Component.CreateWidget("world_dep_ribbon_panel", P.FRAME)
+	P.FILL = P.GROUP:GetChild("fill")
+	P.TOP = P.GROUP:GetChild("top")
+	P.BOTTOM = P.GROUP:GetChild("bottom")
+	P.ICON = P.GROUP:GetChild("icon")
+	if P.ICON ~= nil then P.ICON:Show(false) end
+	P.FRAME:Show(true)
+	return P
+end
+
+function DEP_GR.Create(tag, entityId)
+	local R = { tag = tag, entityId = entityId, PARTS = {}, BASE = 0 }
+	DEP_GR.rings[tag] = R
+	DEP_GR.BuildPanels(R)
+	DEP_GR.Apply(R)
+	DEP_WF.ApplyRange(R)
+	DEP_GR.StartSpin()
+	return R
+end
+
+-- 32 panels facing outward + 32 facing inward (so the band shows from both sides).
+function DEP_GR.BuildPanels(R)
+	DEP_GR.ClearPanels(R)
+	local n = DEP_GR.PANELS
+	local radius = DEPLOYABLES.GroundRingRadius or 10
+	-- exact side of a regular n-gon around the circle of radius R: corners meet flush
+	local wpx = 2 * radius * math.tan(math.pi / n) * DEP_GR.PX_PER_M
+	local bandSize = DEPLOYABLES.GroundRingBandSize or DEP_GR.HEIGHT_M
+	local hpx = bandSize * DEP_GR.PX_PER_M
+	-- icons: alternate + (health) and ammo, scaled by radius * multiplier, always an even count
+	local mult = DEPLOYABLES.GroundRingIconMult
+	if mult == nil then mult = 1.0 end
+	local count = 0
+	if mult > 0 then
+		local raw = math.floor(((2 * math.pi * radius) / 3.8) * mult + 0.5)
+		count = math.floor((raw + 1) / 2) * 2
+		if count < 2 then count = 2 end
+		if count > n then count = n end
+	end
+	local iconAt = {}
+	for k = 0, count - 1 do
+		local idx = math.floor(k * n / count) + 1
+		iconAt[idx] = (k % 2 == 0) and "health" or "ammo"
+	end
+	local isize = math.max(8, math.floor(math.min(wpx * 0.68, hpx * 0.78)))
+	for i = 1, n do
+		for _, extra in ipairs({0, 180}) do
+			local P = DEP_GR.MakePanel(R, extra, wpx, hpx)
+			P.ICON_KIND = iconAt[i]
+			if P.ICON ~= nil and iconAt[i] ~= nil then
+				P.ICON:SetDims("center-x:50%; center-y:50%; width:" .. isize .. "; height:" .. isize)
+				if P.ICON.SetTexture ~= nil then
+					P.ICON:SetTexture(iconAt[i] == "health" and "dep_ring_health" or "dep_ring_ammo")
+				end
+				P.ICON:Show(true)
+			end
+			table.insert(R.PARTS, P)
+		end
+	end
+	R.ICON_COUNT = count
+	R.ICON_MULT_BUILT = mult
+	R.RADIUS_BUILT = radius
+	R.BAND_BUILT = bandSize
+	R.FRAME = R.PARTS[1] and R.PARTS[1].FRAME or nil
+	R.RANGE_SHOWN = nil
+	DEP_GR.Layout(R)
+end
+
+function DEP_GR.ClearPanels(R)
+	for _, P in ipairs(R.PARTS or {}) do
+		if P.ANCHOR ~= nil then P.ANCHOR:BindToEntity(nil) end
+		if P.GROUP ~= nil then Component.RemoveWidget(P.GROUP) end
+		if P.FRAME ~= nil then
+			P.FRAME:Show(false)
+			Component.RemoveFrame(P.FRAME)
+		end
+	end
+	R.PARTS = {}
+	R.FRAME = nil
+end
+
+-- Radius, lift, colour and opacity from the options.
+function DEP_GR.Apply(R)
+	if R == nil then return end
+	local radius = DEPLOYABLES.GroundRingRadius or 10
+	local bandSize = DEPLOYABLES.GroundRingBandSize or DEP_GR.HEIGHT_M
+	local mult = DEPLOYABLES.GroundRingIconMult
+	if mult == nil then mult = 1.0 end
+	if R.RADIUS_BUILT ~= radius or R.BAND_BUILT ~= bandSize or R.ICON_MULT_BUILT ~= mult then DEP_GR.BuildPanels(R) end
+	DEP_GR.Layout(R)
+	local tint, ringColorAlpha
+	if type(DEPLOYABLES.GroundRingColor) == "string" and DEP_GR.COLORS[DEPLOYABLES.GroundRingColor] ~= nil then
+		tint, ringColorAlpha = DEP_GR.COLORS[DEPLOYABLES.GroundRingColor], 1
+	else
+		tint, ringColorAlpha = DEP_ReadColor(DEPLOYABLES.GroundRingColor, "2BB742")
+	end
+	local ringAlpha = ((DEPLOYABLES.GroundRingOpacity ~= nil and DEPLOYABLES.GroundRingOpacity or 75) / 100) * ringColorAlpha
+	local iconAlpha = (DEPLOYABLES.GroundRingIconOpacity ~= nil and DEPLOYABLES.GroundRingIconOpacity or 95) / 100
+	local healthTint, healthAlpha = DEP_ReadColor(DEPLOYABLES.GroundRingHealthIconColor, "44FF66")
+	local ammoTint, ammoAlpha = DEP_ReadColor(DEPLOYABLES.GroundRingAmmoIconColor, "FFCC33")
+	local cullAlpha = (DEPLOYABLES.GroundRingThroughWalls == true) and 1 or 0
+	for _, P in ipairs(R.PARTS) do
+		if P.FRAME ~= nil then
+			P.FRAME:SetParam("cullalpha", cullAlpha)
+		end
+		if P.FILL ~= nil then
+			P.FILL:SetParam("tint", tint)
+			P.FILL:SetParam("alpha", ringAlpha * 0.35)
+		end
+		if P.TOP ~= nil then
+			P.TOP:SetParam("tint", tint)
+			P.TOP:SetParam("alpha", ringAlpha)
+		end
+		if P.BOTTOM ~= nil then
+			P.BOTTOM:SetParam("tint", tint)
+			P.BOTTOM:SetParam("alpha", ringAlpha)
+		end
+		if P.ICON ~= nil and P.ICON_KIND ~= nil then
+			if P.ICON_KIND == "health" then
+				P.ICON:SetParam("tint", healthTint)
+				P.ICON:SetParam("alpha", iconAlpha * healthAlpha)
+			else
+				P.ICON:SetParam("tint", ammoTint)
+				P.ICON:SetParam("alpha", iconAlpha * ammoAlpha)
+			end
+		end
+	end
+	DEP_WF.ApplyRange(R)
+end
+
+function DEP_GR.ApplyAll()
+	for _, R in pairs(DEP_GR.rings) do
+		DEP_GR.Apply(R)
+	end
+end
+
+function DEP_GR.Remove(tag)
+	local R = DEP_GR.rings[tag]
+	if R == nil then return end
+	DEP_GR.rings[tag] = nil
+	DEP_GR.ClearPanels(R)
+	DEP_GR.StopSpinIfIdle()
+end
+
+function DEP_GR.RemoveAll()
+	local keys = {}
+	for tag in pairs(DEP_GR.rings) do table.insert(keys, tag) end
+	for _, tag in ipairs(keys) do DEP_GR.Remove(tag) end
+end
+
+function DEP_GR.SyncAll()
+	if DEPLOYABLES.Enabled == false or DEPLOYABLES.GroundRing == false then
+		DEP_GR.RemoveAll()
+		return
+	end
+	DEP_GR.Scan()
+	local gone = {}
+	for tag, R in pairs(DEP_GR.rings) do
+		if DEP_GR.stations[tag] == nil or R.entityId ~= DEP_GR.stations[tag] then
+			table.insert(gone, tag)
+		end
+	end
+	for _, tag in ipairs(gone) do DEP_GR.Remove(tag) end
+	for tag, entityId in pairs(DEP_GR.stations) do
+		if DEP_GR.rings[tag] == nil then
+			DEP_GR.Create(tag, entityId)
+		end
+	end
+	for _, R in pairs(DEP_GR.rings) do
+		DEP_WF.ApplyRange(R)
 	end
 end
