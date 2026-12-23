@@ -95,6 +95,7 @@ DEPLOYABLES = {
 	GroundRingIconMult = 1.75, -- Multiplier for icon count on the ground ring (always rounded to even)
 	GroundRingThroughWalls = false, -- Show ground ring through walls/objects (cullalpha 1 vs 0)
 	GroundRingSpinSpeed = 4, -- Ring spin speed in deg/s (0 = stopped, negative = reverse)
+	GroundRingRefreshRate = "half", -- Ring spin refresh rate: "15" (15 Hz), "half" (every 2nd frame, max 60 Hz, default) or "full" (engine glide, max 60 Hz)
 	Range3D = 50,             -- 3D UI Max Range (m): hide 3D timers, Restock "+" and ground rings farther than this
 	SentTimers = {}, -- key -> "created|duration" last sent to InfobucketPlates
 }
@@ -697,6 +698,7 @@ local function DEP_Tick()
 				spawnKnown = (entry.created ~= nil),
 				ability = entry.ability, health = 1,
 			}
+			IBDEP_CACHE.Apply(key, DEPLOYABLES.List[key])
 			DEPLOYABLES.Pending[key] = nil
 		elseif DEP_Now() - (entry.firstSeen or DEP_Now()) > 10000 then
 			DEPLOYABLES.Pending[key] = nil
@@ -710,9 +712,11 @@ local function DEP_Tick()
 			DEPLOYABLES.List[key] = nil
 		end
 	end
+	IBDEP_CACHE.Tick()
 	DEP_SendPlateTimers()
 	IB_Deployables_Draw()
 	DEP_WF.SyncAll()
+	IBDEP_CACHE.Save()
 	DEPLOYABLES.LastTick = DEP_Now()
 end
 
@@ -778,6 +782,287 @@ local function DEP_Clear()
 	if DEP_WF ~= nil and DEP_WF.RemoveAll ~= nil then DEP_WF.RemoveAll() end
 end
 
+-- ---------------------------------------------------------------- reload cache
+-- Keeps your active deployables across /reloadui.
+-- While playing, the tracked deployables (id, name, start time, duration, end time)
+-- are saved in the setting IBDepCache_v1, together with your character, the zone and
+-- the game clock. After /reloadui the addon finds your deployables again and gives
+-- each one back its saved start time, so the timers continue where they were.
+-- The saved list is only used when it is from the same character and the same zone,
+-- and the game clock has not gone backwards (System.GetClientTime keeps counting
+-- through /reloadui but starts again when the game is restarted).
+IBDEP_CACHE = {
+	KEY = "IBDepCache_v1",
+	RANGE = 55,          -- metres: the game removes deployables past about 50 m
+	WAIT = 12000,        -- ms after loading to wait for saved deployables to show up again
+	MAX_AGE = 1800000,   -- ms: a saved list older than 30 minutes is not used
+	REFRESH = 5000,      -- ms: rewrite the saved list this often so its save time stays current
+	Loaded = false,      -- saved list read once per UI load
+	Saved = nil,         -- saved entries still waiting to be matched, key -> entry
+	WaitUntil = nil,
+	LastText = nil,      -- text last written, so unchanged lists are not saved again
+	LastSave = nil,
+}
+
+function IBDEP_CACHE.CharId()
+	if Player ~= nil and Player.GetCharacterId ~= nil then
+		local id = Player.GetCharacterId()
+		if id ~= nil then return tostring(id) end
+	end
+	return ""
+end
+
+function IBDEP_CACHE.ZoneId()
+	if Game ~= nil and Game.GetZoneId ~= nil then
+		local id = Game.GetZoneId()
+		if id ~= nil then return tostring(id) end
+	end
+	return ""
+end
+
+-- Session marker: wall clock minus the game clock = when this game session started.
+-- Only written down for information; the checks use character, zone and the game clock.
+function IBDEP_CACHE.Session()
+	if System == nil or System.GetLocalUnixTime == nil then return "" end
+	local unix = tonumber(System.GetLocalUnixTime())
+	if unix == nil then return "" end
+	return string.format("%.0f", unix - DEP_Now() / 1000)
+end
+
+function IBDEP_CACHE.Clean(s)
+	s = tostring(s or "")
+	s = string.gsub(s, "[|\n\r]", " ")
+	return s
+end
+
+function IBDEP_CACHE.Split(line)
+	local f = {}
+	for field in string.gmatch((line or "") .. "|", "([^|]*)|") do
+		table.insert(f, field)
+	end
+	return f
+end
+
+function IBDEP_CACHE.ClearSaved()
+	IBDEP_CACHE.Saved = nil
+	IBDEP_CACHE.WaitUntil = nil
+	if IBDEP_CACHE.LastText ~= "" then
+		Component.SaveSetting(IBDEP_CACHE.KEY, nil)
+		IBDEP_CACHE.LastText = ""
+	end
+	IBDEP_CACHE.LastBody = nil
+end
+
+-- Distance to a deployable in metres, or nil if it cannot be measured.
+function IBDEP_CACHE.Distance(entityId)
+	if DEP_WF ~= nil and DEP_WF.DistanceTo ~= nil then
+		return DEP_WF.DistanceTo(entityId)
+	end
+	return nil
+end
+
+function IBDEP_CACHE.IsDead(entityId)
+	local status = Game.GetTargetStatus ~= nil and Game.GetTargetStatus(entityId) or nil
+	return status ~= nil and status.state == "dead"
+end
+
+-- The live entity id for a saved key, from your active deployables or nearby things.
+function IBDEP_CACHE.LiveId(key)
+	if DEPLOYABLES.SeenIds[key] ~= nil then return DEPLOYABLES.SeenIds[key] end
+	local row = DEPLOYABLES.List[key]
+	if row ~= nil and row.id ~= nil then return row.id end
+	if Player.GetActiveDeployables ~= nil then
+		for _, rid in pairs(Player.GetActiveDeployables() or {}) do
+			if tostring(rid) == key then return rid end
+		end
+	end
+	if Game.GetAvailableTargets ~= nil then
+		for _, rid in pairs(Game.GetAvailableTargets() or {}) do
+			if tostring(rid) == key then return rid end
+		end
+	end
+	return nil
+end
+
+-- true if the saved deployable is still there, alive and within RANGE.
+-- Returns false if it is gone, and nil if it is not visible yet.
+function IBDEP_CACHE.StillThere(key)
+	local id = IBDEP_CACHE.LiveId(key)
+	if id == nil then return nil end
+	if IBDEP_CACHE.IsDead(id) then return false end
+	if Game.GetTargetInfo(id) == nil and Game.IsTargetAvailable ~= nil and not Game.IsTargetAvailable(id) then
+		return false
+	end
+	local dist = IBDEP_CACHE.Distance(id)
+	if dist ~= nil and dist > IBDEP_CACHE.RANGE then return false end
+	return true, id
+end
+
+-- Read the saved list once, and keep it only if it belongs to this character, zone and session.
+function IBDEP_CACHE.Load()
+	if IBDEP_CACHE.Loaded then return end
+	IBDEP_CACHE.Loaded = true
+	local text = Component.GetSetting(IBDEP_CACHE.KEY)
+	if type(text) ~= "string" or text == "" then
+		IBDEP_CACHE.LastText = ""
+		return
+	end
+	IBDEP_CACHE.LastText = text
+	local lines = {}
+	for line in string.gmatch(text .. "\n", "([^\n]*)\n") do
+		if line ~= "" then table.insert(lines, line) end
+	end
+	local head = IBDEP_CACHE.Split(lines[1])
+	-- header: IBDEP1|character|zone|savedAt|session
+	local now = DEP_Now()
+	local savedAt = tonumber(head[4])
+	local ok = head[1] == "IBDEP1" and savedAt ~= nil
+	if ok and (head[2] or "") ~= IBDEP_CACHE.CharId() then ok = false end
+	if ok and (head[3] or "") ~= IBDEP_CACHE.ZoneId() then ok = false end
+	-- game clock went backwards, or the saved list is very old: game restarted
+	if ok and (now < savedAt or now - savedAt > IBDEP_CACHE.MAX_AGE) then ok = false end
+	if not ok then
+		IBDEP_CACHE.ClearSaved()
+		return
+	end
+	local saved = {}
+	local count = 0
+	for i = 2, #lines do
+		local f = IBDEP_CACHE.Split(lines[i])
+		local start = tonumber(f[5])
+		if f[1] ~= nil and f[1] ~= "" and start ~= nil and start <= now then
+			saved[f[1]] = {
+				id = f[1], name = f[2], typeName = f[3], ability = f[4],
+				start = start, duration = tonumber(f[6]), liveEnd = tonumber(f[7]),
+				liveDuration = tonumber(f[8]),
+			}
+			count = count + 1
+		end
+	end
+	if count == 0 then
+		IBDEP_CACHE.ClearSaved()
+		return
+	end
+	IBDEP_CACHE.Saved = saved
+	IBDEP_CACHE.WaitUntil = now + IBDEP_CACHE.WAIT
+end
+
+-- Give a tracked row back its saved start time.
+function IBDEP_CACHE.Apply(key, row)
+	local saved = IBDEP_CACHE.Saved
+	if saved == nil or row == nil or row.id == nil or row.estimated then return end
+	local skey = tostring(row.id)
+	local entry = saved[skey] or saved[key]
+	if entry == nil then return end
+	saved[skey] = nil
+	saved[key] = nil
+	if IBDEP_CACHE.StillThere(skey) == false then return end
+	-- a start time seen in this session (from placing it) is trusted over the saved one
+	if row.spawnKnown and row.created ~= nil and row.created <= entry.start + 500 then return end
+	row.created = entry.start
+	row.spawnKnown = true
+	if (row.ability == nil or row.ability == "") and entry.ability ~= nil and entry.ability ~= "" then
+		row.ability = entry.ability
+	end
+	-- the game's own end time from before the reload (a live report from the game replaces it)
+	if entry.liveEnd ~= nil and entry.liveDuration ~= nil and row.liveExpiry == nil then
+		row.liveExpiry = entry.liveEnd
+		row.liveDuration = entry.liveDuration
+	end
+end
+
+-- Called every tick: match saved deployables that came back, and stop waiting after a while.
+function IBDEP_CACHE.Tick()
+	local saved = IBDEP_CACHE.Saved
+	if saved == nil then return end
+	for key, row in pairs(DEPLOYABLES.List) do
+		IBDEP_CACHE.Apply(key, row)
+	end
+	local now = DEP_Now()
+	local left = 0
+	for key, entry in pairs(saved) do
+		local there, id = IBDEP_CACHE.StillThere(key)
+		if there == false then
+			saved[key] = nil          -- dead, gone or too far away
+		elseif there == true and DEPLOYABLES.List[key] == nil and DEPLOYABLES.Pending[key] == nil then
+			DEP_Queue(id)             -- still there but not picked up yet: track it again
+			left = left + 1
+		else
+			left = left + 1
+		end
+	end
+	if left == 0 or now >= (IBDEP_CACHE.WaitUntil or 0) then
+		IBDEP_CACHE.Saved = nil
+		IBDEP_CACHE.WaitUntil = nil
+	end
+end
+
+-- Save the tracked deployables (only when something changed, or every few seconds).
+function IBDEP_CACHE.Save()
+	if not IBDEP_CACHE.Loaded then return end
+	local now = DEP_Now()
+	local rows = {}
+	local keys = {}
+	for key, row in pairs(DEPLOYABLES.List) do
+		if row.id ~= nil and not row.estimated then table.insert(keys, key) end
+	end
+	table.sort(keys)
+	for _, key in ipairs(keys) do
+		local row = DEPLOYABLES.List[key]
+		local dist = IBDEP_CACHE.Distance(row.id)
+		local known = row.spawnKnown and row.created ~= nil
+		local liveStart = nil
+		if row.liveExpiry ~= nil and row.liveDuration ~= nil then
+			liveStart = row.liveExpiry - row.liveDuration * 1000
+		end
+		if (dist == nil or dist <= IBDEP_CACHE.RANGE) and (known or liveStart ~= nil) and not IBDEP_CACHE.IsDead(row.id) then
+			local start = known and row.created or liveStart
+			table.insert(rows, table.concat({
+				IBDEP_CACHE.Clean(row.id), IBDEP_CACHE.Clean(row.name), IBDEP_CACHE.Clean(row.typeName),
+				IBDEP_CACHE.Clean(row.ability), string.format("%.0f", start),
+				row.duration ~= nil and string.format("%.1f", row.duration) or "",
+				row.liveExpiry ~= nil and string.format("%.0f", row.liveExpiry) or "",
+				row.liveDuration ~= nil and string.format("%.1f", row.liveDuration) or "",
+			}, "|"))
+		end
+	end
+	-- saved deployables still waiting to show up again are kept
+	if IBDEP_CACHE.Saved ~= nil then
+		local waiting = {}
+		for key in pairs(IBDEP_CACHE.Saved) do table.insert(waiting, key) end
+		table.sort(waiting)
+		for _, key in ipairs(waiting) do
+			local entry = IBDEP_CACHE.Saved[key]
+			if DEPLOYABLES.List[key] == nil and IBDEP_CACHE.StillThere(key) ~= false then
+				table.insert(rows, table.concat({
+					IBDEP_CACHE.Clean(entry.id), IBDEP_CACHE.Clean(entry.name), IBDEP_CACHE.Clean(entry.typeName),
+					IBDEP_CACHE.Clean(entry.ability), string.format("%.0f", entry.start),
+					entry.duration ~= nil and string.format("%.1f", entry.duration) or "",
+					entry.liveEnd ~= nil and string.format("%.0f", entry.liveEnd) or "",
+					entry.liveDuration ~= nil and string.format("%.1f", entry.liveDuration) or "",
+				}, "|"))
+			end
+		end
+	end
+	if #rows == 0 then
+		IBDEP_CACHE.ClearSaved()
+		return
+	end
+	local body = table.concat(rows, "\n")
+	if IBDEP_CACHE.LastBody == body and IBDEP_CACHE.LastSave ~= nil and now - IBDEP_CACHE.LastSave < IBDEP_CACHE.REFRESH then
+		return
+	end
+	local text = table.concat({
+		"IBDEP1", IBDEP_CACHE.CharId(), IBDEP_CACHE.ZoneId(), string.format("%.0f", now), IBDEP_CACHE.Session(),
+	}, "|") .. "\n" .. body
+	IBDEP_CACHE.LastBody = body
+	IBDEP_CACHE.LastSave = now
+	if text ~= IBDEP_CACHE.LastText then
+		Component.SaveSetting(IBDEP_CACHE.KEY, text)
+		IBDEP_CACHE.LastText = text
+	end
+end
+
 -- ---------------------------------------------------------------- events (called from InfoBucket handlers)
 
 function IB_Deployables_OnLoad()
@@ -806,6 +1091,7 @@ function IB_Deployables_OnPlayerReady()
 	if Player.IsReady ~= nil and not Player.IsReady() then return end
 	DEPLOYABLES.Ready = true
 	DEPLOYABLES.PlayerId = Player.GetTargetId()
+	IBDEP_CACHE.Load()
 	DEP_ReadRoster()
 	DEP_StartTimer()
 end
@@ -869,6 +1155,7 @@ end
 
 function IB_Deployables_OnZoneChange()
 	DEP_Clear()
+	IBDEP_CACHE.ClearSaved()   -- deployables do not carry over to another zone
 	if Player.IsReady ~= nil and Player.IsReady() then
 		DEPLOYABLES.PlayerId = Player.GetTargetId()
 		DEPLOYABLES.Ready = true
@@ -943,6 +1230,10 @@ if InterfaceOptions.AddColorPicker then
 end
 InterfaceOptions.AddSlider({subtab = {"3D Timers"}, id = "DEP_GroundRingIconMult", label = "Icon Count Multiplier", default = 1.75, min = 0, max = 4.0, inc = 0.25, suffix = "x", tooltip = "Multiplies how many + and ammo icons appear on the ring. Always rounded to an even number so they alternate evenly (0x hides icons)."})
 InterfaceOptions.AddSlider({subtab = {"3D Timers"}, id = "DEP_GroundRingSpinSpeed", label = "Ring Spin Speed", default = 4, min = -90, max = 90, inc = 2, suffix = " deg/s", tooltip = "How fast the holographic ring spins (0 stops it, negative spins the other way)."})
+InterfaceOptions.AddChoiceMenu({subtab = {"3D Timers"}, id = "DEP_GroundRingRefreshRate", label = "Ring Spin Refresh Rate (cap 60)", default = "half", tooltip = "How often the spinning ring is moved. 15 Hz is lightest on CPU. Half Frame Rate (default) moves the ring every 2nd frame, but never more than 60 times a second. Full Frame Rate lets the game engine glide the ring, up to 60 times a second. Changes apply right away."})
+InterfaceOptions.AddChoiceEntry({menuId = "DEP_GroundRingRefreshRate", val = "15", label = "15 Hz"})
+InterfaceOptions.AddChoiceEntry({menuId = "DEP_GroundRingRefreshRate", val = "half", label = "Half Frame Rate"})
+InterfaceOptions.AddChoiceEntry({menuId = "DEP_GroundRingRefreshRate", val = "full", label = "Full Frame Rate"})
 InterfaceOptions.AddCheckBox({subtab = {"3D Timers"}, id = "DEP_GroundRingThroughWalls", label = "Show Ring Through Walls", default = false, tooltip = "On: the ground ring stays visible through walls and objects. Off: walls and objects hide the parts of the ring behind them."})
 InterfaceOptions.StopGroup({subtab = {"3D Timers"}})
 
@@ -1188,6 +1479,13 @@ function IB_Deployables_HandleOption(id, val)
 		DEP_GR.ApplyAll()
 	elseif id == "DEP_GroundRingSpinSpeed" then
 		DEPLOYABLES.GroundRingSpinSpeed = math.max(-90, math.min(90, tonumber(val) or 4))
+	elseif id == "DEP_GroundRingRefreshRate" then
+		val = tostring(val)
+		-- "30" / "60" come from the earlier test build: treat them as Half Frame Rate
+		if val == "30" or val == "60" then val = "half" end
+		if val ~= "15" and val ~= "full" then val = "half" end
+		DEPLOYABLES.GroundRingRefreshRate = val
+		if DEP_GR ~= nil and DEP_GR.RefreshChanged ~= nil then DEP_GR.RefreshChanged() end
 	elseif id == "DEP_GroundRingThroughWalls" then
 		DEPLOYABLES.GroundRingThroughWalls = DEP_Bool(val, false)
 		DEP_GR.ApplyAll()
@@ -1214,6 +1512,7 @@ end
 
 function IB_Deployables_OnExitZone()
 	DEP_Clear()
+	IBDEP_CACHE.ClearSaved()
 end
 
 function DEP_OnPlateSyncReq()
@@ -1640,17 +1939,24 @@ end
 -- station base with BindToEntity (same setup as the flat ground ring that showed
 -- in game). 32 upright panels (plus 32 facing inward) sit on the circle and a
 -- shared ~15 Hz timer moves them around it (18 deg/s = 20 s per full turn).
--- Size: the game draws 64 pixels of a world frame as 1 meter (at scale 1).
+-- Size: the game draws exactly 64 pixels of a world frame as 1 meter at scale 1
+-- (measured 63.967 +/- 0.018 px/m from double-alpha seam width at 64.5, and
+-- 63.93 px/m from 3D 24-corner fit at 37.5). Using 64.0 gives scale = 1.0 so
+-- adjacent panels kiss edge-to-edge without bright double-alpha overlap seams.
 -- ##########################################################################
 DEP_GR = {
 	rings = {},      -- key -> ring { entityId, PARTS, FRAME }
 	stations = {},   -- key -> entity id of stations that should have a ribbon
-	PX_PER_M = 64,   -- 64 pixels of a world frame = 1 meter (at scale 1), assumed
+	PX_PER_M = 64,   -- exact engine scale (measured 63.967 +/- 0.018 px/m); scale = 1.0
+	TEX_PX_PER_M = 64, -- pixel density used for SetBounds/icons; anchor scale converts back to exact meters
 	PANELS = 32,     -- upright panels around the ring (each gets an inward copy)
 	HEIGHT_M = 0.55, -- height of the ribbon band in meters (thin band)
 	CENTER_M = 0.35, -- band centre height above the lift (low, near the ground)
 	DEG_PER_SEC = 18,  -- spin speed: 18 deg/s = 20 s per full turn
-	TICK = 0.067,    -- spin update interval (~15 Hz)
+	TICK = 0.067,    -- spin update interval (~15 Hz), used when the refresh setting is 15 Hz
+	SEG = 1 / 60,    -- Full Frame Rate: shortest engine glide (s) = at most 60 glides a second
+	MAX_HZ_MS = 1000 / 60 - 1, -- 60 Hz cap: at least this many ms between ring moves (1 ms slack for frame timing)
+	WD_EVERY = 250,  -- safety-net watchdog runs this often (ms), not on every spin tick
 	-- How translation and rotation work together on an entity-bound world frame:
 	--   false = translation is in the station's own space (not turned by the panel's
 	--           rotation). This is how stock SNV_Ring.lua places its slots.
@@ -1702,7 +2008,7 @@ function DEP_GR.Scan()
 end
 
 -- Put one panel on the circle: angle a (radians), yaw (degrees), radius.
-function DEP_GR.PlacePanel(P, a, yaw, radius, z)
+function DEP_GR.PlacePanel(P, a, yaw, radius, z, dur)
 	local x = radius * math.cos(a)
 	local y = radius * math.sin(a)
 	if DEP_GR.TRANSLATION_IN_LOCAL_SPACE then
@@ -1710,21 +2016,42 @@ function DEP_GR.PlacePanel(P, a, yaw, radius, z)
 		local c, s = math.cos(r), math.sin(r)
 		x, y = x * c + y * s, -x * s + y * c
 	end
+	if dur ~= nil and P.ANCHOR.ParamTo ~= nil then
+		-- Full Frame Rate: the engine glides from where the panel is now to this spot
+		-- over dur seconds, drawing every frame in between
+		P.ANCHOR:ParamTo("translation", {x=x, y=y, z=z}, dur, 0, "linear")
+		P.ANCHOR:ParamTo("rotation", {axis={x=0, y=0, z=1}, angle=yaw}, dur, 0, "linear")
+		P.GLIDING = true
+		return
+	elseif P.GLIDING then
+		-- a zero-length glide stops any glide that is still running, then snap into place
+		if P.ANCHOR.ParamTo ~= nil then
+			P.ANCHOR:ParamTo("translation", {x=x, y=y, z=z}, 0)
+			P.ANCHOR:ParamTo("rotation", {axis={x=0, y=0, z=1}, angle=yaw}, 0)
+		end
+		P.GLIDING = nil
+	end
 	P.ANCHOR:SetParam("translation", {x=x, y=y, z=z})
 	-- default world frame stands upright (the flat ring laid it down with 90 deg around X);
 	-- turn it around Z so its face lies along the circle (facing outward / inward)
 	P.ANCHOR:SetParam("rotation", {axis={x=0, y=0, z=1}, angle=yaw})
 end
 
+-- True when the "Full Frame Rate" refresh option can use the engine glide.
+function DEP_GR.CanGlide()
+	return DEP_GR.GLIDE_OK ~= false
+end
+
 -- Move every panel of a ring to its place for the ring's current base angle.
-function DEP_GR.Layout(R)
+function DEP_GR.Layout(R, baseOverride, dur)
+	if R == nil or R.PARTS == nil then return end
 	local n = DEP_GR.PANELS
 	local radius = DEPLOYABLES.GroundRingRadius or 10
 	local lift = DEPLOYABLES.GroundRingLift or 0.15
 	local bandSize = DEPLOYABLES.GroundRingBandSize or DEP_GR.HEIGHT_M
 	-- band bottom sits at the lift height, so resizing the band keeps the bottom edge in place
 	local z = lift + bandSize * 0.5
-	local base = R.BASE or 0
+	local base = baseOverride or R.BASE or 0
 	for k, P in ipairs(R.PARTS) do
 		local i = math.floor((k - 1) / 2)
 		local deg = base + i * 360 / n
@@ -1733,11 +2060,66 @@ function DEP_GR.Layout(R)
 		-- The game turns Z rotations the opposite way from the circle angle
 		-- (x = R cos, y = R sin), so subtract deg. Outward: 90 - deg, inward: 270 - deg.
 		local yaw = 90 - deg + P.EXTRA
-		DEP_GR.PlacePanel(P, math.rad(deg), yaw, radius, z)
+		DEP_GR.PlacePanel(P, math.rad(deg), yaw, radius, z, dur)
 	end
 end
 
--- Spin timer: ~15 Hz, advances each visible ring's base angle.
+-- Spin timer: advances each visible ring's base angle.
+-- Refresh rate comes from the "Ring Spin Refresh Rate" option (15 / 30 / 60 Hz,
+-- or Full Frame Rate = engine glide). The watchdog runs only every 0.25 s.
+-- Game clock in milliseconds (System.GetClientTime counts milliseconds).
+function DEP_GR.ClockMs()
+	if System ~= nil and System.GetClientTime ~= nil then
+		return tonumber(System.GetClientTime())
+	end
+	return nil
+end
+
+function DEP_GR.RefreshMode()
+	local v = tostring(DEPLOYABLES.GroundRingRefreshRate or "half")
+	-- "30" / "60" come from the earlier test build: treat them as Half Frame Rate
+	if v == "half" or v == "30" or v == "60" then return "half" end
+	if v == "15" then return "15" end
+	if v == "full" then return "full" end
+	return "half"
+end
+
+-- Seconds between spin updates for the chosen refresh rate.
+function DEP_GR.SpinInterval()
+	local m = DEP_GR.RefreshMode()
+	if m == "half" then return 0.001 end   -- next frame; every 2nd frame moves the ring
+	if m == "full" then
+		-- check every frame; a glide / move only starts once 1/60 s has passed
+		return 0.001
+	end
+	return DEP_GR.TICK
+end
+
+function DEP_GR.SpinSpeed()
+	local dps = DEPLOYABLES.GroundRingSpinSpeed
+	if dps == nil then dps = DEP_GR.DEG_PER_SEC end
+	return tonumber(dps) or 0
+end
+
+-- Seconds since the previous spin tick, from the millisecond game clock.
+function DEP_GR.StepDt(nowMs, interval)
+	local dt = interval
+	if DEP_GR.LAST_T ~= nil and nowMs ~= nil then
+		local d = (nowMs - DEP_GR.LAST_T) / 1000
+		if d > 0 and d <= 0.5 then
+			dt = d
+		elseif d > 0.5 then
+			dt = interval   -- long freeze: carry on at normal speed instead of jumping ahead
+		else
+			-- d == 0: two ticks in the same millisecond, nothing moved yet
+			-- d < 0: clock went backwards
+			dt = (d == 0) and 0 or interval
+		end
+	end
+	if nowMs ~= nil then DEP_GR.LAST_T = nowMs end
+	return dt
+end
+
 -- True if the entity is gone from the world (same checks as DEP_UpdateRow).
 function DEP_GR.EntityGone(entityId)
 	if entityId == nil then return false end
@@ -1776,29 +2158,84 @@ function DEP_GR.Watchdog()
 end
 
 function DEP_GR.SpinTick()
-	DEP_GR.Watchdog()
-	local dt = DEP_GR.TICK
-	if DEP_GR.LAST_T ~= nil and System ~= nil and System.GetElapsedTime ~= nil then
-		local e = System.GetElapsedTime(DEP_GR.LAST_T)
-		if type(e) == "number" and e >= 0 and e <= 1 then
-			dt = e
+	local nowMs = DEP_GR.ClockMs()
+	local mode = DEP_GR.RefreshMode()
+	-- Half Frame Rate: on every 2nd frame do nothing except ask for the next frame,
+	-- so the ring moves once every two rendered frames. LAST_T is left alone, so the
+	-- next moving frame advances by the real time since the last move.
+	if mode == "half" and DEP_GR.HALF_SKIP then
+		DEP_GR.HALF_SKIP = false
+		if next(DEP_GR.rings) ~= nil and DEP_GR.SPIN_CB ~= nil then
+			DEP_GR.SPIN_CB:Schedule(0.001)
+		end
+		return
+	end
+	DEP_GR.HALF_SKIP = (mode == "half")
+	-- 60 Hz cap for Half and Full Frame Rate: if the last move was less than ~1/60 s
+	-- ago, wait for the next frame instead of moving the ring again.
+	if mode ~= "15" and nowMs ~= nil and DEP_GR.LAST_MOVE_MS ~= nil then
+		local since = nowMs - DEP_GR.LAST_MOVE_MS
+		if since >= 0 and since < DEP_GR.MAX_HZ_MS then
+			DEP_GR.HALF_SKIP = false   -- Half Frame Rate: this frame stays a moving frame
+			if next(DEP_GR.rings) ~= nil and DEP_GR.SPIN_CB ~= nil then
+				DEP_GR.SPIN_CB:Schedule(0.001)
+			end
+			return
 		end
 	end
-	if System ~= nil and System.GetClientTime ~= nil then
-		DEP_GR.LAST_T = System.GetClientTime()
+	DEP_GR.LAST_MOVE_MS = nowMs
+	-- safety net only ~4 times a second, so it cannot slow down the spin updates
+	if DEP_GR.WD_MS == nil or nowMs == nil or nowMs - DEP_GR.WD_MS >= DEP_GR.WD_EVERY or nowMs < DEP_GR.WD_MS then
+		DEP_GR.WD_MS = nowMs
+		DEP_GR.Watchdog()
 	end
+	local interval = DEP_GR.SpinInterval()
+	local dt = DEP_GR.StepDt(nowMs, interval)
+	local glide = DEP_GR.RefreshMode() == "full" and DEP_GR.CanGlide()
+	-- glide length: about as long as the time since the last move (at least 1/60 s),
+	-- so the engine is still gliding when the next glide starts
+	local glideDur = dt
+	if glideDur < DEP_GR.SEG then glideDur = DEP_GR.SEG end
+	local dps = DEP_GR.SpinSpeed()
 	local any = false
 	for _, R in pairs(DEP_GR.rings) do
 		any = true
 		if R.RANGE_SHOWN ~= false then
-			local dps = DEPLOYABLES.GroundRingSpinSpeed
-			if dps == nil then dps = DEP_GR.DEG_PER_SEC end
-			R.BASE = ((R.BASE or 0) + dps * dt) % 360
-			DEP_GR.Layout(R)
+			if dps ~= 0 then
+				-- no % 360 wrap: the angle keeps growing (or shrinking) so an engine
+				-- glide never turns the long way round when it crosses 360
+				R.BASE = (R.BASE or 0) + dps * dt
+				if glide then
+					-- aim one glide ahead; the engine draws every frame on the way there
+					DEP_GR.Layout(R, R.BASE + dps * glideDur, glideDur)
+				else
+					DEP_GR.Layout(R)
+				end
+				R.STOPPED = nil
+			elseif not R.STOPPED then
+				-- speed 0: place once (also stops a running glide), then leave it alone
+				DEP_GR.Layout(R)
+				R.STOPPED = true
+			end
 		end
 	end
 	if any and DEP_GR.SPIN_CB ~= nil then
-		DEP_GR.SPIN_CB:Schedule(DEP_GR.TICK)
+		DEP_GR.SPIN_CB:Schedule(interval)
+	end
+end
+
+-- "Ring Spin Refresh Rate" changed: use the new interval right away.
+function DEP_GR.RefreshChanged()
+	for _, R in pairs(DEP_GR.rings) do
+		R.STOPPED = nil
+		DEP_GR.Layout(R)   -- also ends a running glide when leaving Full Frame Rate
+	end
+	if DEP_GR.SPIN_CB ~= nil and DEP_GR.SPIN_CB:Pending() then
+		DEP_GR.SPIN_CB:Cancel()
+		DEP_GR.LAST_T = DEP_GR.ClockMs()
+		DEP_GR.HALF_SKIP = false
+		DEP_GR.LAST_MOVE_MS = nil
+		DEP_GR.SPIN_CB:Schedule(DEP_GR.SpinInterval())
 	end
 end
 
@@ -1808,8 +2245,8 @@ function DEP_GR.StartSpin()
 		DEP_GR.SPIN_CB:Bind(DEP_GR.SpinTick)
 	end
 	if not DEP_GR.SPIN_CB:Pending() then
-		DEP_GR.LAST_T = System.GetClientTime()
-		DEP_GR.SPIN_CB:Schedule(DEP_GR.TICK)
+		DEP_GR.LAST_T = DEP_GR.ClockMs()
+		DEP_GR.SPIN_CB:Schedule(DEP_GR.SpinInterval())
 	end
 end
 
@@ -1831,7 +2268,8 @@ function DEP_GR.MakePanel(R, extra, wpx, hpx)
 	P.ANCHOR = P.FRAME:GetAnchor()
 	-- no hardpoint: attach to the station's base (root), not FX_Head
 	P.ANCHOR:BindToEntity(R.entityId)
-	P.ANCHOR:SetParam("scale", {x=1, y=1, z=1})
+	local s = (DEP_GR.PX_PER_M or 64) / (DEP_GR.TEX_PX_PER_M or 64)
+	P.ANCHOR:SetParam("scale", {x=s, y=s, z=s})
 	P.GROUP = Component.CreateWidget("world_dep_ribbon_panel", P.FRAME)
 	P.FILL = P.GROUP:GetChild("fill")
 	P.TOP = P.GROUP:GetChild("top")
@@ -1858,9 +2296,10 @@ function DEP_GR.BuildPanels(R)
 	local n = DEP_GR.PANELS
 	local radius = DEPLOYABLES.GroundRingRadius or 10
 	-- exact side of a regular n-gon around the circle of radius R: corners meet flush
-	local wpx = 2 * radius * math.tan(math.pi / n) * DEP_GR.PX_PER_M
+	local texPpm = DEP_GR.TEX_PX_PER_M or 64
+	local wpx = 2 * radius * math.tan(math.pi / n) * texPpm
 	local bandSize = DEPLOYABLES.GroundRingBandSize or DEP_GR.HEIGHT_M
-	local hpx = bandSize * DEP_GR.PX_PER_M
+	local hpx = bandSize * texPpm
 	-- icons: alternate + (health) and ammo, scaled by radius * multiplier, always an even count
 	local mult = DEPLOYABLES.GroundRingIconMult
 	if mult == nil then mult = 1.0 end

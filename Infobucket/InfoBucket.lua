@@ -2040,6 +2040,9 @@ local Settings = {
 	ChargeDisplay = "both",  -- slot 4 charge: "ring", "percent" or "both"
 	ChargeRingColor = {tint = "5AE332", alpha = 1},  -- slot 4 charge ring color (alpha = Color Picker Alpha slider)
 	ChargeRingBrightness = 100,  -- slot 4 charge ring brightness, 25..200%
+	ChargeReadySound = "none",   -- sound when the slot 4 H.K.M. becomes fully charged ("none" = off)
+	ChargeReadyRepeatInCombat = false,  -- repeat the charge ready sound while in combat and slot 4 is full
+	ChargeReadyRepeatDelay = 10,        -- seconds between repeats, 5..60
 	ChargesMultiDeployTurret = 0,   -- Skill Charges: 0 = Auto, 1 = Off, 2-6 = custom max charges
 }
 
@@ -2142,6 +2145,38 @@ end
 -- brightness of the slot 4 charge ring: below 100% fades it, above 100% makes it glow brighter
 InterfaceOptions.AddSlider({id = "ActionBarChargeRingBrightness", label = "Charge ring brightness", default = Settings.ChargeRingBrightness, min = 25, max = 200, inc = 5, suffix = "%", subtab = {"Skill Slots"},
 	tooltip = "Below 100% the charge ring fades. Above 100% extra copies of the ring are drawn on top so it glows brighter."})
+-- sound played once when the slot 4 H.K.M. charge reaches 100% (same sounds as the chat notifications)
+InterfaceOptions.AddChoiceMenu({id = "ActionBarChargeReadySound", label = "Charge ready sound", default = Settings.ChargeReadySound, subtab = {"Skill Slots"},
+	tooltip = "Plays a sound once when the slot 4 H.K.M. charge becomes full (100%). None = no sound. Picking a sound plays it once so you can hear it."})
+InterfaceOptions.AddChoiceEntry({menuId = "ActionBarChargeReadySound", val = "none", label = "None", subtab = {"Skill Slots"}})
+InterfaceOptions.AddChoiceEntry({menuId = "ActionBarChargeReadySound", val = "Play_SFX_UI_WhisperTickle", label = "Whisper Tickle", subtab = {"Skill Slots"}})
+InterfaceOptions.AddChoiceEntry({menuId = "ActionBarChargeReadySound", val = "Play_SFX_UI_GeneralAnnouncement", label = "General Announcement", subtab = {"Skill Slots"}})
+InterfaceOptions.AddChoiceEntry({menuId = "ActionBarChargeReadySound", val = "Play_UI_Login_Click", label = "Login Click", subtab = {"Skill Slots"}})
+InterfaceOptions.AddChoiceEntry({menuId = "ActionBarChargeReadySound", val = "Play_SFX_UI_Loot_Abilities", label = "Loot Abilities", subtab = {"Skill Slots"}})
+InterfaceOptions.AddChoiceEntry({menuId = "ActionBarChargeReadySound", val = "Play_SFX_UI_AbilitySelect03_v4", label = "Ability Select", subtab = {"Skill Slots"}})
+	-- more built-in chimes, ability, SIN, reward and alert sounds (all used by the ARES-35 UI)
+	InterfaceOptions.AddChoiceEntry({menuId = "ActionBarChargeReadySound", val = "Play_ui_abilities_cooldown_complete", label = "Ability Cooldown Complete", subtab = {"Skill Slots"}})
+	InterfaceOptions.AddChoiceEntry({menuId = "ActionBarChargeReadySound", val = "Play_UI_Ability_Selection", label = "Ability Selection", subtab = {"Skill Slots"}})
+	InterfaceOptions.AddChoiceEntry({menuId = "ActionBarChargeReadySound", val = "Play_UI_Ability_Trigger", label = "Ability Trigger", subtab = {"Skill Slots"}})
+	InterfaceOptions.AddChoiceEntry({menuId = "ActionBarChargeReadySound", val = "Play_SFX_UI_AbilitySelect01_v4", label = "Ability Select 1", subtab = {"Skill Slots"}})
+	InterfaceOptions.AddChoiceEntry({menuId = "ActionBarChargeReadySound", val = "Play_SFX_UI_Ding", label = "Ding", subtab = {"Skill Slots"}})
+	InterfaceOptions.AddChoiceEntry({menuId = "ActionBarChargeReadySound", val = "Play_SFX_UI_AchievementEarned", label = "Achievement Earned", subtab = {"Skill Slots"}})
+	InterfaceOptions.AddChoiceEntry({menuId = "ActionBarChargeReadySound", val = "Play_SFX_UI_MissionComplete", label = "Mission Complete", subtab = {"Skill Slots"}})
+	InterfaceOptions.AddChoiceEntry({menuId = "ActionBarChargeReadySound", val = "Play_UI_SIN_Acquired", label = "SIN Acquired", subtab = {"Skill Slots"}})
+	InterfaceOptions.AddChoiceEntry({menuId = "ActionBarChargeReadySound", val = "Play_Release02", label = "SIN Alert Cleared", subtab = {"Skill Slots"}})
+	InterfaceOptions.AddChoiceEntry({menuId = "ActionBarChargeReadySound", val = "Play_SFX_UI_FriendOnline", label = "Friend Online", subtab = {"Skill Slots"}})
+	InterfaceOptions.AddChoiceEntry({menuId = "ActionBarChargeReadySound", val = "Play_UI_RewardNotification", label = "Reward Notification", subtab = {"Skill Slots"}})
+	InterfaceOptions.AddChoiceEntry({menuId = "ActionBarChargeReadySound", val = "Play_UI_RewardsAward", label = "Reward Award", subtab = {"Skill Slots"}})
+	InterfaceOptions.AddChoiceEntry({menuId = "ActionBarChargeReadySound", val = "Play_UI_DailyRewardsScreen_RewardGranted", label = "Daily Reward", subtab = {"Skill Slots"}})
+	InterfaceOptions.AddChoiceEntry({menuId = "ActionBarChargeReadySound", val = "Play_UI_XPReward", label = "XP Reward", subtab = {"Skill Slots"}})
+	InterfaceOptions.AddChoiceEntry({menuId = "ActionBarChargeReadySound", val = "Play_SFX_UI_Loot_PowerUp", label = "Loot Power Up", subtab = {"Skill Slots"}})
+	InterfaceOptions.AddChoiceEntry({menuId = "ActionBarChargeReadySound", val = "Play_SFX_UI_TipPopUp", label = "Tip Pop Up", subtab = {"Skill Slots"}})
+	InterfaceOptions.AddChoiceEntry({menuId = "ActionBarChargeReadySound", val = "Play_UI_NavWheel_Countdown_Finish", label = "Countdown Finished", subtab = {"Skill Slots"}})
+-- repeat the charge ready sound while in combat (off by default) and how often
+InterfaceOptions.AddCheckBox({id = "ActionBarChargeReadyRepeatInCombat", label = "Repeat charge sound in combat", default = Settings.ChargeReadyRepeatInCombat, subtab = {"Skill Slots"},
+	tooltip = "While you are in combat and the slot 4 H.K.M. is full (100%), play the Charge ready sound again every few seconds. Needs a Charge ready sound other than None. Combat means you dealt or took damage in the last 15 seconds."})
+InterfaceOptions.AddSlider({id = "ActionBarChargeReadyRepeatDelay", label = "Charge sound repeat delay (s)", default = Settings.ChargeReadyRepeatDelay, min = 5, max = 60, inc = 1, suffix = " s", subtab = {"Skill Slots"},
+	tooltip = "Seconds between repeats of the charge ready sound while in combat with the H.K.M. full. Only used when Repeat charge sound in combat is on."})
 -- Reset button (made from a tick box, because this client has no option buttons)
 InterfaceOptions.AddCheckBox({id = "ResetActionBarPos", label = "Reset position and scale", default = false, subtab = {"Skill Slots"},
 	tooltip = "Tick this box to put all 5 skill slots back where they started, at 100% size. Click it again to untick it; every click resets."})
@@ -2161,6 +2196,9 @@ local OPTION_NAMES = {
 	ActionBarChargeDisplay = "ChargeDisplay",
 	ActionBarChargeRingColor = "ChargeRingColor",
 	ActionBarChargeRingBrightness = "ChargeRingBrightness",
+	ActionBarChargeReadySound = "ChargeReadySound",
+	ActionBarChargeReadyRepeatInCombat = "ChargeReadyRepeatInCombat",
+	ActionBarChargeReadyRepeatDelay = "ChargeReadyRepeatDelay",
 	ActionBarChargesMultiDeployTurret = "ChargesMultiDeployTurret",
 }
 
@@ -3176,9 +3214,201 @@ local function fullChargePct(pct)
 	return pct
 end
 
+-- Charge ready sound: play the chosen sound once when the slot 4 H.K.M. charge goes
+-- from not full to full (100%). chargeReady = { sounds = known sounds, wasFull = last
+-- known state (nil = not known yet), synced = the saved option has been received }.
+-- The first reading after loading (or after slot 4 stops being an H.K.M.) only
+-- remembers the state, so /reloadui with a full charge never plays the sound.
+local chargeReady = {
+	sounds = {
+		Play_SFX_UI_WhisperTickle = true, Play_SFX_UI_GeneralAnnouncement = true,
+		Play_UI_Login_Click = true, Play_SFX_UI_Loot_Abilities = true,
+		Play_SFX_UI_AbilitySelect03_v4 = true,
+		Play_ui_abilities_cooldown_complete = true,
+		Play_UI_Ability_Selection = true,
+		Play_UI_Ability_Trigger = true,
+		Play_SFX_UI_AbilitySelect01_v4 = true,
+		Play_SFX_UI_Ding = true,
+		Play_SFX_UI_AchievementEarned = true,
+		Play_SFX_UI_MissionComplete = true,
+		Play_UI_SIN_Acquired = true,
+		Play_Release02 = true,
+		Play_SFX_UI_FriendOnline = true,
+		Play_UI_RewardNotification = true,
+		Play_UI_RewardsAward = true,
+		Play_UI_DailyRewardsScreen_RewardGranted = true,
+		Play_UI_XPReward = true,
+		Play_SFX_UI_Loot_PowerUp = true,
+		Play_SFX_UI_TipPopUp = true,
+		Play_UI_NavWheel_Countdown_Finish = true,
+	},
+	wasFull = nil,
+	settleUntil = nil,   -- no sound until this client time (lets the charge state settle after loading)
+	synced = false,
+	gotValue = false,
+	lastPlay = nil,        -- client time when the charge ready sound last played (ready ping or repeat)
+	repeatFrom = nil,      -- when no ping played yet: time the repeat conditions became true
+	lastCombat = nil,      -- client time of the last damage dealt or taken
+	loadedAt = nil,        -- client time of the first H.K.M. reading (start of the reload grace)
+	isFull = false,        -- slot 4 is an H.K.M. and its charge is shown as 100%
+	armed = true,          -- ready ping allowed; disarmed after it fires until the H.K.M. is used
+	lastAnySound = nil,    -- client time (s) when the charge sound last played for any reason
+	repeatDue = nil,       -- client time (s) when the independent repeat timer may play next
+}
+
+local playChargeReadySound   -- set below
+-- Hard minimum gap between two charge sounds (ready ping or repeat), in seconds.
+local CHARGE_SOUND_MIN_GAP = 2
+-- The ready ping is armed again only when the H.K.M. was really used: the game reports
+-- the super charge near 0 (about 0.05) right after use. Small dips while full never re-arm it.
+local CHARGE_REARM_BELOW = 50
+
+-- Play the charge sound, unless another charge sound played less than CHARGE_SOUND_MIN_GAP ago.
+local function playChargeSoundGuarded(sound, t)
+	if chargeReady.lastAnySound ~= nil and t ~= nil and t - chargeReady.lastAnySound < CHARGE_SOUND_MIN_GAP then
+		return false
+	end
+	if not playChargeReadySound(sound) then return false end
+	chargeReady.lastAnySound = t
+	return true
+end
+
+local CHARGE_READY_SETTLE = 2   -- seconds after the first H.K.M. reading with no sound
+-- Seconds. System.GetClientTime() is the game clock in MILLISECONDS in ARES-35, so
+-- divide by 1000 (the old version compared milliseconds with seconds, which made the
+-- 2 s settle window, the 15 s combat window and the repeat delay 1000x too short).
+local function chargeReadyNow()
+	if System ~= nil and System.GetClientTime ~= nil then
+		local t = tonumber(System.GetClientTime())
+		if t ~= nil then return t / 1000 end
+	end
+	return nil
+end
+
+-- Combat tracker (ARES-35 has no Player.IsInCombat). Like the stock ActivityDirector,
+-- combat is "damage dealt or taken in the last 15 seconds".
+local CHARGE_COMBAT_SECONDS = 15
+
+local function noteCombat()
+	local t = chargeReadyNow()
+	if t ~= nil then chargeReady.lastCombat = t end
+end
+
+local function inCombatNow(t)
+	if t == nil or chargeReady.lastCombat == nil then return false end
+	-- not during the first 2 seconds after loading
+	if chargeReady.loadedAt ~= nil and t - chargeReady.loadedAt <= CHARGE_READY_SETTLE then return false end
+	local since = t - chargeReady.lastCombat
+	return since >= 0 and since <= CHARGE_COMBAT_SECONDS
+end
+
+-- Repeat the charge ready sound while: repeat is on, a sound is chosen, slot 4 is full,
+-- and the player is in combat. Repeats are counted from the last time the sound played.
+local function checkChargeRepeat()
+	local t = chargeReadyNow()
+	if t == nil then return end
+	local sound = Settings.ChargeReadySound
+	local on = Settings.ChargeReadyRepeatInCombat == true and type(sound) == "string" and chargeReady.sounds[sound] == true
+	if not on or not chargeReady.isFull or not inCombatNow(t) then
+		chargeReady.repeatFrom = nil
+		chargeReady.repeatDue = nil
+		return
+	end
+	if chargeReady.settleUntil ~= nil and t < chargeReady.settleUntil then return end
+	local delay = tonumber(Settings.ChargeReadyRepeatDelay) or 10
+	if delay < 5 then delay = 5 end
+	if delay > 60 then delay = 60 end
+	-- own schedule: the next repeat is due "delay" seconds after the last charge sound.
+	-- Combat hits never touch this schedule; they only refresh the combat timestamp.
+	if chargeReady.repeatDue == nil then
+		local base = chargeReady.lastPlay
+		if base == nil then
+			-- no ready ping played (for example reloaded while full): count from now
+			if chargeReady.repeatFrom == nil then chargeReady.repeatFrom = t end
+			base = chargeReady.repeatFrom
+		end
+		chargeReady.repeatDue = base + delay
+	end
+	if t < chargeReady.repeatDue then return end
+	-- hard timestamp check: never sooner than "delay" seconds after the last sound
+	if chargeReady.lastAnySound ~= nil and t - chargeReady.lastAnySound < delay then return end
+	if playChargeSoundGuarded(sound, t) then
+		chargeReady.lastPlay = t
+		chargeReady.repeatFrom = nil
+		chargeReady.repeatDue = t + delay
+	end
+end
+
+playChargeReadySound = function(sound)
+	if type(sound) ~= "string" or not chargeReady.sounds[sound] then return false end
+	if System == nil or System.PlaySound == nil then return false end
+	System.PlaySound(sound)
+	debugLog("charge ready sound: " .. sound)
+	return true
+end
+
+-- full = true/false for the H.K.M. charge shown on slot 4, or nil when slot 4 is not an H.K.M.
+-- raw = the last super charge amount the game reported (0-100), used for the re-arm check.
+local function checkChargeReady(full, raw)
+	if full == nil then
+		chargeReady.wasFull = nil
+		chargeReady.isFull = false
+		return
+	end
+	full = full == true
+	chargeReady.isFull = full
+	-- the H.K.M. was used (charge fell near 0): allow the ready ping again
+	if raw ~= nil and raw < CHARGE_REARM_BELOW and not full then chargeReady.armed = true end
+	local was = chargeReady.wasFull
+	chargeReady.wasFull = full
+	-- right after loading (or after slot 4 becomes an H.K.M. again) the game can report
+	-- the charge as not full for a moment before the real state arrives. Keep following
+	-- the state during this short settle time, but never play the sound.
+	local now = chargeReadyNow()
+	if now ~= nil then
+		if chargeReady.loadedAt == nil then chargeReady.loadedAt = now end
+		if was == nil or chargeReady.settleUntil == nil then
+			chargeReady.settleUntil = now + CHARGE_READY_SETTLE
+			checkChargeRepeat()
+			return
+		end
+		if now < chargeReady.settleUntil then checkChargeRepeat() return end
+	end
+	if was == false and full then
+		if chargeReady.armed then
+			chargeReady.armed = false
+			if playChargeSoundGuarded(Settings.ChargeReadySound, chargeReadyNow()) then
+				chargeReady.lastPlay = chargeReadyNow()
+				chargeReady.repeatDue = nil
+			end
+		end
+	end
+	if full and was ~= false then chargeReady.armed = false end
+	checkChargeRepeat()
+end
+
+-- Combat events (bound in InfoBucket.xml)
+-- Took damage: ignore heals (negative damage or type "health_buff"), like stock IncomingHitFeedback
+function ActionBarOnTookHit(args)
+	if type(args) == "table" then
+		local dmg = tonumber(args.damage)
+		if (dmg ~= nil and dmg <= 0) or args.type == "health_buff" then return end
+	end
+	noteCombat()
+end
+
+-- Hit a target (ON_HIT_TARGET_PREDICT, the event the stock ActivityDirector uses, and ON_HIT_TARGET_CONFIRM)
+function ActionBarOnHitTarget(args)
+	noteCombat()
+end
+
+function ActionBarOnVehicleTookHit(args)
+	noteCombat()
+end
+
 local function drawChargeRing()
 	local SLOT = slots[4]
-	if not SLOT or not SLOT.CHARGE_RING then return end
+	if not SLOT or not SLOT.CHARGE_RING then checkChargeReady(nil) return end
 	local charge = nil
 	if Player.GetWeaponCharge then
 		charge = Player.GetWeaponCharge(Player.GetWeaponMode() == 1)
@@ -3212,6 +3442,7 @@ local function drawChargeRing()
 		end
 	end
 	if not active then
+		checkChargeReady(nil)
 		hideChargeRing(SLOT)
 		if SLOT.CHARGE_RING_BG then SLOT.CHARGE_RING_BG:Show(false) end   -- no H.K.M. in slot 4
 		showPercent(SLOT, false)
@@ -3232,6 +3463,7 @@ local function drawChargeRing()
 	local _, fullTextColor = chargeRingColors()
 	SLOT.PCT:SetTextColor(pct >= 0.999 and fullTextColor or "#FFFFFF")
 	local full = pct >= 0.999
+	if super then checkChargeReady(full, superCharge) else checkChargeReady(nil) end
 	-- dark track: shown whenever the ring is enabled and slot 4 is an H.K.M., even at 0%
 	if SLOT.CHARGE_RING_BG then SLOT.CHARGE_RING_BG:Show(showRing and super ~= nil) end
 	drawChargeRingFrame(SLOT, pct, showRing, full)
@@ -3338,6 +3570,7 @@ end
 local function onOption(id, value)
 	if OPTION_NAMES[id] then id = OPTION_NAMES[id] end
 	if id == "__LOADED" then
+		chargeReady.synced = true   -- saved options (incl. the charge ready sound) have been sent
 		debugLog("options loaded")
 		updateVisibility()
 		rehideStockSoon("options loaded")
@@ -3349,6 +3582,27 @@ local function onOption(id, value)
 		local shown = toBool(value)
 		debugLog("interface options shown: " .. tostring(shown))
 		if not shown then rehideStockSoon("interface options closed") end
+		return
+	end
+	if id == "ChargeReadyRepeatInCombat" then
+		Settings.ChargeReadyRepeatInCombat = toBool(value)
+		checkChargeRepeat()
+		return
+	end
+	if id == "ChargeReadyRepeatDelay" then
+		Settings.ChargeReadyRepeatDelay = math.max(5, math.min(60, math.floor((tonumber(value) or 10) + 0.5)))
+		return
+	end
+	if id == "ChargeReadySound" then
+		if type(value) ~= "string" or (value ~= "none" and not chargeReady.sounds[value]) then
+			value = "none"
+		end
+		local changed = Settings.ChargeReadySound ~= value
+		local firstTime = not chargeReady.gotValue   -- the saved value sent while loading
+		chargeReady.gotValue = true
+		Settings.ChargeReadySound = value
+		-- preview the picked sound once, but not for the saved value sent while loading
+		if chargeReady.synced and not firstTime and changed then playChargeReadySound(value) end
 		return
 	end
 	if Settings[id] == nil then return end

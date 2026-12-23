@@ -56,6 +56,11 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 		<Event name="ON_WEAPON_CHARGEUP_CHANGED" bind="ActionBarOnWeaponChargeChanged"/>
 		<Event name="ON_WEAPON_MODE_CHANGED" bind="ActionBarOnWeaponChargeChanged"/>
 		<Event name="ON_SUPERCHARGE_CHANGED" bind="ActionBarOnSuperChargeChanged"/>
+		<!-- Charge ready sound: combat tracking (damage taken / dealt) -->
+		<Event name="ON_TOOK_HIT" bind="ActionBarOnTookHit"/>
+		<Event name="ON_HIT_TARGET_PREDICT" bind="ActionBarOnHitTarget"/>
+		<Event name="ON_HIT_TARGET_CONFIRM" bind="ActionBarOnHitTarget"/>
+		<Event name="ON_VEHICLE_TOOK_HIT" bind="ActionBarOnVehicleTookHit"/>
 		<Event name="MY_VEHICLE_MODE_SHOW" bind="ActionBarOnVehicleModeShow"/>
 		<Event name="ON_INPUT_MODE_CHANGED" bind="ActionBarOnInputModeChanged"/>
 		<Event name="ON_SPECTATOR_MODE" bind="ActionBarOnSpectatorMode"/>

@@ -81,9 +81,12 @@ UI.Thumper =
 	ShowMapMarkers = true,   -- plain map markers (world map + radar) for the thumpers shown
 	Markers = {},            -- tostring(thumper id) -> { mk = map marker, bound = "pos"/"entity", x, y }
 	MarkerSerial = 0,        -- makes every marker id unique, even after /reloadui
-	FrameHeight = 198,       -- full height of the ThumperInfo frame in the XML
-	RowHeight = 64,          -- height of one thumper row in the XML
-	BarWidth = 148,          -- width of the health and capacity bars in pixels
+	FrameHeight = 270,       -- full height of the ThumperInfo frame in the XML (16px top pad + 3*80px rows + 14px bottom pad)
+	RowHeight = 80,          -- height of one thumper row in the XML (owner line + thumper line + bars)
+	TopPad = 16,             -- top padding so row 1 owner name sits inside SoftPanel's solid dark area
+	BottomPad = 14,          -- bottom padding so the last row's progress bar sits inside SoftPanel's solid dark area
+	BarWidth = 132,          -- width of the capacity (progress) bar in pixels
+	HpBarWidth = 176,        -- width of the health bar in pixels (reaches close to the 100% text)
 	ArrowSign = 1,           -- 1 = arrow turns clockwise when the thumper is to the right; flip to -1 if it turns the wrong way
 	LayoutShown = false,     -- true while layout mode is on
 	List = {},               -- thumper id -> { id = ..., seen = ... } for every thumper in range
@@ -94,24 +97,114 @@ local NextThumperNumber = 0
 
 -- Which kind of thumper is this?
 -- "mine", "squad", "hostile" or "other" (another player's thumper)
-function UI.Thumper.GetKind(info)
+-- Also returns the owner's name for a squadmate's or another player's thumper,
+-- but only when the game can confirm who the owner is right now (see below).
+-- Follows Node's Companion 1.1 rules: never guess an owner from the nearest
+-- character, an old label, the tier or an unchecked name, and never remember
+-- an owner from an earlier refresh.
+function UI.Thumper.GetKind(info, thumperId)
 	if info.hostile or info.damageable then
-		return "hostile"
+		return "hostile", nil
 	end
-	if info.ownerId ~= nil then
-		if UI.Thumper.SameId(info.ownerId, Player.GetTargetId()) then
-			return "mine"
-		end
-		local roster = Squad.GetRoster()
-		if roster ~= nil and roster.members ~= nil then
-			for _, member in pairs(roster.members) do
-				if UI.Thumper.SameId(member.entityId, info.ownerId) then
-					return "squad"
-				end
+	local ownerId = info.ownerId
+	-- no owner, or the thumper pointing at itself: owner unknown
+	if ownerId == nil or UI.Thumper.SameId(ownerId, thumperId) then
+		return "other", nil
+	end
+	if UI.Thumper.SameId(ownerId, Player.GetTargetId()) then
+		return "mine", UI.Thumper.CleanName(Player.GetInfo())
+	end
+
+	-- is the owner one of my squadmates? (the squad list gives their name)
+	local squadName = nil
+	local roster = Squad.GetRoster()
+	if roster ~= nil and roster.members ~= nil then
+		for _, member in pairs(roster.members) do
+			if member ~= nil and UI.Thumper.SameId(member.entityId, ownerId) then
+				squadName = member.name
+				break
 			end
 		end
 	end
-	return "other"
+
+	-- look the owner up, but only if the game says that player is available now.
+	-- (called directly: the game's UI Lua has no pcall)
+	local ownerInfo = nil
+	if Game.IsTargetAvailable ~= nil then
+		local av = Game.IsTargetAvailable(ownerId)
+		if av ~= nil and av ~= false then
+			ownerInfo = Game.GetTargetInfo(ownerId)
+		end
+	end
+	local ownerName = UI.Thumper.VerifiedPlayerName(ownerInfo)
+
+	if squadName ~= nil then
+		-- if the game also shows the owner right now, the names must match
+		if ownerInfo ~= nil and (ownerName == nil or type(squadName) ~= "string"
+			or string.lower(ownerName) ~= string.lower(squadName)) then
+			return "other", nil
+		end
+		return "squad", UI.Thumper.CleanName(squadName)
+	end
+
+	-- another player: only show the name if the game confirmed it is a real,
+	-- friendly player who is here right now, and it is not me
+	if ownerName ~= nil then
+		local myName = Player.GetInfo()
+		if type(myName) ~= "string" or string.lower(myName) ~= string.lower(ownerName) then
+			return "other", ownerName
+		end
+	end
+	return "other", nil
+end
+
+-- A usable player name, or nil (must be text with something in it, no spaces
+-- at the start or end, not a slash command, no odd characters)
+function UI.Thumper.CleanName(s)
+	if type(s) ~= "string" or #s == 0 or #s > 96 then
+		return nil
+	end
+	if string.find(s, "^%s") or string.find(s, "%s$") or string.sub(s, 1, 1) == "/" then
+		return nil
+	end
+	if string.find(s, "%c") or string.find(s, "<", 1, true) or string.find(s, ">", 1, true) then
+		return nil
+	end
+	return s
+end
+
+-- Checks the info the game gives for a thumper's owner.
+-- Returns the player's name only if it is a real player character that is
+-- here now: not an NPC, not hostile, not a deployable, with a name and a battleframe.
+function UI.Thumper.VerifiedPlayerName(u)
+	if type(u) ~= "table" or u.type ~= "character" then
+		return nil
+	end
+	if u.isNpc or u.hostile or u.deployableType ~= nil then
+		return nil
+	end
+	if type(u.battleframe) ~= "string" or string.find(u.battleframe, "%S") == nil then
+		return nil
+	end
+	return UI.Thumper.CleanName(u.name)
+end
+
+-- Top line of a row: "MOOM" becomes "MOOM's". A name that already ends in
+-- 's or 'S is left as it is. No name gives "" (never just "'s").
+function UI.Thumper.Possessive(ownerName)
+	if type(ownerName) ~= "string" or ownerName == "" then
+		return ""
+	end
+	local ending = string.sub(ownerName, -2)
+	if ending == "'s" or ending == "'S" then
+		return ownerName
+	end
+	return ownerName .. "'s"
+end
+
+-- Map markers are one line, so they show "Bob's Thumper" when the owner is known
+function UI.Thumper.OwnerLabel(ownerName)
+	return ownerName .. "'s Thumper"
 end
 
 -- Are two entity ids the same? (the game sometimes gives ids as numbers and
@@ -273,35 +366,38 @@ function UI.Thumper.Read(entry)
 	if info == nil then
 		return nil
 	end
-	local kind = UI.Thumper.GetKind(info)
-	-- Keep the owner label stable. Once we know it is mine, a squadmate's or
-	-- hostile, keep that if the game later stops telling us the owner
-	-- (kind becomes "other"), for example while the thumper is packing.
-	if kind == "other" and entry.kind ~= nil then
-		kind = entry.kind
-	elseif kind == "squad" and entry.kind == "mine" then
-		-- a thumper that was mine stays mine
-		kind = "mine"
-	elseif kind ~= "other" then
-		entry.kind = kind
-	end
-	-- Keep the tier stable: remember the last tier the name told us
-	local tier = UI.Thumper.GetTier(info.thumper_name)
-	if tier ~= nil then
-		entry.tier = tier
-	end
+	-- Only what the game tells us right now: no remembered owner or tier
+	local kind, ownerName = UI.Thumper.GetKind(info, entry.id)
 	if kind == "other" and not UI.Thumper.ShowOthers then
 		return nil
 	end
 
 	local data = { id = entry.id, seen = entry.seen, kind = kind }
 
-	-- Short name, like "Personal Stock" or "Squad T2".
-	-- Other players' thumpers are just called "Thumper".
+	-- Top line of the row: the owner's player name with 's ("MOOM's"), only
+	-- when the owner is known. My own thumper shows "Your".
+	-- Empty ("") when the owner is unknown or not confirmed.
 	if kind == "mine" then
-		data.name = UI.Thumper.ShortName(info.thumper_name, kind, entry.tier)
+		data.owner = "Your"
+	else
+		data.owner = UI.Thumper.Possessive(ownerName)
+	end
+
+	-- Second line of the row: the thumper name itself.
+	-- Short name for my own thumpers, like "P2" or "S1".
+	-- A squadmate's or another player's thumper is just called "Thumper".
+	if kind == "mine" then
+		data.name = UI.Thumper.ShortName(info.thumper_name, kind, nil)
 	else
 		data.name = "Thumper"
+	end
+
+	-- Map marker title (one line): "Bob's Thumper" when the owner is known,
+	-- otherwise the thumper name
+	if ownerName ~= nil then
+		data.markerName = UI.Thumper.OwnerLabel(ownerName)
+	else
+		data.markerName = data.name
 	end
 
 	-- Health (a percentage, the game does not give the real numbers)
@@ -332,7 +428,7 @@ end
 
 -- Shows or hides the bits of one row
 function UI.Thumper.ShowRow(comp, n, show, showBars)
-	local ids = { "ThumperName", "ThumperDist", "ThumperArrow", "ThumperHpText", "ThumperCapText" }
+	local ids = { "ThumperOwner", "ThumperName", "ThumperDist", "ThumperArrow", "ThumperHpText", "ThumperCapText" }
 	for _, base in ipairs(ids) do
 		Component.GetWidget(base .. n):Show(show)
 	end
@@ -356,6 +452,19 @@ function UI.Thumper.FillRow(comp, n, d)
 	nameLabel:SetText(d.name)
 	nameLabel:SetTextColor(nameColour:toRGB())
 
+	-- Owner's player name on the line above, in the same colour as the thumper name
+	local ownerLabel = Component.GetWidget("ThumperOwner" .. n)
+	if ownerLabel ~= nil then
+		local ownerText = d.owner or ""
+		if d.kind == "mine" then
+			ownerText = "Your"
+		else
+			ownerText = UI.Thumper.Possessive(ownerText)
+		end
+		ownerLabel:SetText(ownerText)
+		ownerLabel:SetTextColor(nameColour:toRGB())
+	end
+
 	-- Distance on the right of the name
 	local distLabel = Component.GetWidget("ThumperDist" .. n)
 	if UI.Thumper.ShowDistance and d.distance ~= nil then
@@ -367,8 +476,8 @@ function UI.Thumper.FillRow(comp, n, d)
 	-- Health bar and %
 	local hp = math.max(0, math.min(1, d.health or 0))
 	local hpColour = HealthTextColor(hp)
-	UI.Thumper.HpFill[n] = math.floor(hp * UI.Thumper.BarWidth + 0.5)
-	UI.Thumper.SetMaskFill("ThumperHpBar" .. n, UI.Thumper.HpFill[n], 32 + (n - 1) * UI.Thumper.RowHeight)
+	UI.Thumper.HpFill[n] = math.floor(hp * UI.Thumper.HpBarWidth + 0.5)
+	UI.Thumper.SetMaskFill("ThumperHpBar" .. n, UI.Thumper.HpFill[n], 63 + (n - 1) * UI.Thumper.RowHeight)
 	Component.GetWidget("ThumperHpBar" .. n):SetParam("tint", hpColour:toRGB())
 	local hpText = Component.GetWidget("ThumperHpText" .. n)
 	hpText:SetText(math.floor(hp * 100 + 0.5) .. "%")
@@ -377,7 +486,7 @@ function UI.Thumper.FillRow(comp, n, d)
 	-- Capacity bar and % (or the state, if it is not thumping yet / any more)
 	local cap = math.max(0, math.min(1, d.capacity or 0))
 	UI.Thumper.CapFill[n] = math.floor(cap * UI.Thumper.BarWidth + 0.5)
-	UI.Thumper.SetMaskFill("ThumperCapBar" .. n, UI.Thumper.CapFill[n], 51 + (n - 1) * UI.Thumper.RowHeight)
+	UI.Thumper.SetMaskFill("ThumperCapBar" .. n, UI.Thumper.CapFill[n], 82 + (n - 1) * UI.Thumper.RowHeight)
 	local capText = Component.GetWidget("ThumperCapText" .. n)
 	-- While landing, packing or leaving, hide the capacity bar (and its backing)
 	-- so the status text is easy to read. Show it again while thumping.
@@ -426,9 +535,9 @@ end
 -- In layout mode, show example thumpers so the panel can be found and moved
 function UI.Thumper.PreviewRows()
 	local all = {
-		{ name = "P2", kind = "mine", health = 1.0, capacity = 0.40, state = "thumping", seconds = 179, distance = 5, angle = 0 },
-		{ name = "Thumper", kind = "squad", health = 0.85, capacity = 0.65, state = "thumping", seconds = 95, distance = 120, angle = 90 },
-		{ name = "Thumper", kind = "other", health = 0.6, capacity = 0.3, state = "thumping", seconds = 60, distance = 200, angle = 200 },
+		{ name = "P2", owner = "You", kind = "mine", health = 1.0, capacity = 0.40, state = "thumping", seconds = 179, distance = 5, angle = 0 },
+		{ name = "Thumper", owner = "Squadmate", kind = "squad", health = 0.85, capacity = 0.65, state = "thumping", seconds = 95, distance = 120, angle = 90 },
+		{ name = "Thumper", owner = "Player", kind = "other", health = 0.6, capacity = 0.3, state = "thumping", seconds = 60, distance = 200, angle = 200 },
 	}
 	local rows = {}
 	for n = 1, math.max(1, math.min(3, UI.Thumper.MaxShown or 3)) do
@@ -451,11 +560,7 @@ function UI.Thumper.Refresh()
 			local d = UI.Thumper.Read(entry)
 			if d ~= nil and d.tooFar then
 				entry.missing = (entry.missing or 0) + 1
-				if entry.missing >= UI.Thumper.MissingLimit then
-					-- forget the remembered tier and owner too
-					entry.tier = nil
-					entry.kind = nil
-				end
+				-- (too far for MissingLimit refreshes in a row: stop showing it)
 			elseif d ~= nil then
 				entry.missing = 0
 			end
@@ -499,7 +604,7 @@ function UI.Thumper.Refresh()
 	-- In the HUD Editor keep the full height, the same as the editor box.
 	local height = UI.Thumper.FrameHeight
 	if count > 0 and not UI.Thumper.LayoutShown then
-		height = count * UI.Thumper.RowHeight + 6
+		height = UI.Thumper.TopPad + count * UI.Thumper.RowHeight + UI.Thumper.BottomPad
 	end
 	UI.Thumper.SetHeightKeepTop(comp, height)
 	UI.Thumper.UpdateMaskScale()
@@ -583,7 +688,7 @@ function UI.Thumper.UpdateMarker(d)
 	end
 	UI.Thumper.PlaceMarker(m, d.id)
 	mk:GetIcon():SetParam("tint", UI.Thumper.MarkerColour[d.kind] or "#FFFFFF")
-	mk:SetTitle(d.name or "Thumper")
+	mk:SetTitle(d.markerName or d.name or "Thumper")
 	-- subtitle: capacity % (or Landing / Packing / Leaving), plus health %,
 	-- for example "58% | HP 100%" or "Landing | HP 100%"
 	local sub = ""
@@ -666,8 +771,8 @@ end
 -- Re-place the bar fills of every thumper row for the current frame height
 function UI.Thumper.UpdateMaskScale()
 	for n = 1, 3 do
-		UI.Thumper.SetMaskFill("ThumperHpBar" .. n, UI.Thumper.HpFill[n] or 0, 32 + (n - 1) * UI.Thumper.RowHeight)
-		UI.Thumper.SetMaskFill("ThumperCapBar" .. n, UI.Thumper.CapFill[n] or 0, 51 + (n - 1) * UI.Thumper.RowHeight)
+		UI.Thumper.SetMaskFill("ThumperHpBar" .. n, UI.Thumper.HpFill[n] or 0, 63 + (n - 1) * UI.Thumper.RowHeight)
+		UI.Thumper.SetMaskFill("ThumperCapBar" .. n, UI.Thumper.CapFill[n] or 0, 82 + (n - 1) * UI.Thumper.RowHeight)
 	end
 end
 
