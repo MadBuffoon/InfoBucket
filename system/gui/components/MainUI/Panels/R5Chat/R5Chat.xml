@@ -70,6 +70,8 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 		<Event name="ON_ENTER_ENCOUNTER_PROXY"		bind="IBChat_OnEnterEncounterProxy"/>
 		<Event name="ON_ENCOUNTER_UPDATE"			bind="IBChat_OnEncounterUpdate"/>
 		<Event name="ON_ENCOUNTER_UI_UPDATED"		bind="IBChat_OnEncounterUiUpdated"/>
+		<!-- Better Chat: ARES mission descriptions, to spot world bosses in Share -->
+		<Event name="ON_ENCOUNTER_INFO"				bind="IBChat_OnEncounterInfo"/>
 	</Events>
 
 	<Textures>
@@ -1153,7 +1155,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 			<OnEscape bind="IBChat_OnCopyNameClose"/>
 		</PanelFrame>
 		<!-- Better Chat: Default Chat Settings popup (top-right gear button) -->
-		<PanelFrame name="IBChatSettingsFrame" dimensions="left:20; top:20; width:316; height:382" depth="-40" topmost="true" visible="false">
+		<PanelFrame name="IBChatSettingsFrame" dimensions="left:20; top:20; width:316; height:408" depth="-40" topmost="true" visible="false">
 			<Children>
 				<StillArt dimensions="dock:fill" style="texture:colors; region:black; tint:#0A0F14; alpha:0.97; eatsmice:false"/>
 				<StillArt dimensions="left:0; right:100%; top:0; height:26" style="texture:colors; region:white; tint:#2D5F86; alpha:0.95; eatsmice:false"/>
@@ -1301,7 +1303,22 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 						<FocusBox tag="ScanRange+" dimensions="dock:fill"><Events><OnMouseUp bind="IBChat_OnSettingsClick"/></Events></FocusBox>
 					</Group>
 				</Group>
-<Group id="IBChatSettingsReset" dimensions="left:10; right:100%-10; top:352; height:24">
+				<!-- Better Chat: World Event Range for Share to Chat (5-100 m, steps of 5, default 30 m) -->
+				<Group id="IBChatSetEventRange" dimensions="left:10; right:100%-10; top:346; height:22">
+					<Text id="IBChatSetEventRangeLabel" dimensions="left:0; width:168; top:0; height:100%" style="font:Demi_10; halign:left; valign:center; color:#FFFFFF; drop-shadow:true; eatsmice:false">World Event Range</Text>
+					<Group dimensions="left:174; width:24; top:1; height:20">
+						<StillArt dimensions="dock:fill" style="texture:colors; region:white; tint:#2D5F86; alpha:0.9; eatsmice:false"/>
+						<Text id="IBChatSetEventRangeMinusText" dimensions="dock:fill" style="font:Demi_11; halign:center; valign:center; color:#FFFFFF; drop-shadow:true; eatsmice:false">-</Text>
+						<FocusBox tag="EventRange-" dimensions="dock:fill"><Events><OnMouseUp bind="IBChat_OnSettingsClick"/></Events></FocusBox>
+					</Group>
+					<Text id="IBChatSetEventRangeValue" dimensions="left:200; width:70; top:0; height:100%" style="font:Demi_10; halign:center; valign:center; color:#FFE08A; drop-shadow:true; eatsmice:false"/>
+					<Group dimensions="left:272; width:24; top:1; height:20">
+						<StillArt dimensions="dock:fill" style="texture:colors; region:white; tint:#2D5F86; alpha:0.9; eatsmice:false"/>
+						<Text id="IBChatSetEventRangePlusText" dimensions="dock:fill" style="font:Demi_11; halign:center; valign:center; color:#FFFFFF; drop-shadow:true; eatsmice:false">+</Text>
+						<FocusBox tag="EventRange+" dimensions="dock:fill"><Events><OnMouseUp bind="IBChat_OnSettingsClick"/></Events></FocusBox>
+					</Group>
+				</Group>
+<Group id="IBChatSettingsReset" dimensions="left:10; right:100%-10; top:378; height:24">
 					<StillArt dimensions="dock:fill" style="texture:colors; region:white; tint:#1C2A38; alpha:0.95; eatsmice:false"/>
 					<Text id="IBChatSettingsResetText" dimensions="dock:fill" style="font:Demi_10; halign:center; valign:center; color:#FFFFFF; drop-shadow:true; eatsmice:false">Reset All Chat Settings</Text>
 					<FocusBox tag="Reset" dimensions="dock:fill"><Events><OnMouseUp bind="IBChat_OnSettingsClick"/></Events></FocusBox>

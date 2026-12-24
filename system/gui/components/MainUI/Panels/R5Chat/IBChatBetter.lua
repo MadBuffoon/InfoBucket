@@ -30,6 +30,13 @@ IBCHAT_BETTER = {
 	SCAN_RANGE_MAX = 20,
 	SCAN_RANGE_STEP = 1,
 	SCAN_RANGE_DEFAULT = 15,
+	eventRange = 30,             -- "World Event Range" setting, meters (5..100 in steps of 5, default 30)
+	EVENT_RANGE_MIN = 5,
+	EVENT_RANGE_MAX = 100,
+	EVENT_RANGE_STEP = 5,
+	EVENT_RANGE_DEFAULT = 30,
+	EVENT_RANGE_KEY = "Option-slider:IBChatOptEventRange",   -- same saved-setting name style as the other slider rows
+	eventRangeLoaded = false,
 	lootQuality = {},            -- itemTypeId -> { q = CY quality, at = ms } remembered from scans
 	bagSnap = {},                -- itemTypeId -> { [quality] = totalQty } for reward bag-delta lookup
 	LOOT_QUALITY_MS = 1800000,   -- remember scan qualities for 30 min (thumpers take a while)
@@ -88,6 +95,55 @@ end
 
 function IBCHAT_BETTER.ScanRange()
 	return IBCHAT_BETTER.ClampScanRange(IBCHAT_BETTER.scanRange)
+end
+
+-- Keep the World Event Range a multiple of 5 from 5 to 100.
+-- Anything missing or not a number goes back to the default (30).
+function IBCHAT_BETTER.ClampEventRange(v)
+	local n = IBCHAT_BETTER.ParseNum(v)
+	if n == nil then return IBCHAT_BETTER.EVENT_RANGE_DEFAULT end
+	local step = IBCHAT_BETTER.EVENT_RANGE_STEP
+	n = math.floor(n / step + 0.5) * step
+	if n < IBCHAT_BETTER.EVENT_RANGE_MIN then n = IBCHAT_BETTER.EVENT_RANGE_MIN end
+	if n > IBCHAT_BETTER.EVENT_RANGE_MAX then n = IBCHAT_BETTER.EVENT_RANGE_MAX end
+	return n
+end
+
+-- Read the saved World Event Range once (after /reloadui or a game restart).
+-- It is saved with the same key style the gear popup uses for its other sliders.
+function IBCHAT_BETTER.LoadEventRange()
+	if IBCHAT_BETTER.eventRangeLoaded then return end
+	IBCHAT_BETTER.eventRangeLoaded = true
+	if Component ~= nil and type(Component.GetSetting) == "function" then
+		local saved = Component.GetSetting(IBCHAT_BETTER.EVENT_RANGE_KEY)
+		if saved ~= nil then IBCHAT_BETTER.eventRange = IBCHAT_BETTER.ClampEventRange(saved) end
+	end
+end
+
+-- Current World Event Range in meters.
+function IBCHAT_BETTER.EventRange()
+	IBCHAT_BETTER.LoadEventRange()
+	return IBCHAT_BETTER.ClampEventRange(IBCHAT_BETTER.eventRange)
+end
+
+-- Save a new World Event Range (nil or the default removes the saved value).
+function IBCHAT_BETTER.SetEventRange(v)
+	local n = IBCHAT_BETTER.ClampEventRange(v)
+	IBCHAT_BETTER.eventRangeLoaded = true
+	IBCHAT_BETTER.eventRange = n
+	if Component ~= nil and type(Component.SaveSetting) == "function" then
+		if n == IBCHAT_BETTER.EVENT_RANGE_DEFAULT then
+			Component.SaveSetting(IBCHAT_BETTER.EVENT_RANGE_KEY, nil)
+		else
+			Component.SaveSetting(IBCHAT_BETTER.EVENT_RANGE_KEY, n)
+		end
+	end
+	return n
+end
+
+-- "Reset All Chat Settings" was clicked: go back to 30 m and forget the saved value.
+function IBCHAT_BETTER.ResetEventRange()
+	IBCHAT_BETTER.SetEventRange(IBCHAT_BETTER.EVENT_RANGE_DEFAULT)
 end
 
 function IBCHAT_BETTER.Bool(v, default)
@@ -273,7 +329,7 @@ end
 -- Feature 1: In-Chat Default Chat Settings Popup
 -- --------------------------------------------------------------------------
 IBCHAT_BETTER.SETTINGS_W = 316
-IBCHAT_BETTER.SETTINGS_H = 382   -- one extra row: Scan Hammer Range
+IBCHAT_BETTER.SETTINGS_H = 408   -- extra rows: Scan Hammer Range and World Event Range
 
 IBCHAT_BETTER.SETTINGS_ROWS = {
 	{ id = "Font",       optId = "IBChatOptFont",       label = "Font Size",           kind = "slider", field = "font",       min = 10, max = 18,  step = 1,  default = 11,   suffix = "" },
@@ -288,6 +344,9 @@ IBCHAT_BETTER.SETTINGS_ROWS = {
 	{ id = "Unread",     optId = "IBChatOptUnread",     label = "Unread Highlights",   kind = "check",  field = "unread",     default = false, onText = "On",      offText = "Off" },
 	{ id = "History",    optId = "IBChatOptHistory",    label = "Save History",        kind = "check",  field = "history",    default = true,  onText = "On",      offText = "Off" },
 	{ id = "ScanRange",  optId = "IBChatOptScanRange",  label = "Scan Hammer Range",   kind = "slider", field = "scanRange",  min = 5,  max = 20,  step = 1,  default = 15,   suffix = "m" },
+	-- World Event Range lives only in IBChatBetter (saved under its own key), so it
+	-- is handled separately from the rows above in the click handler.
+	{ id = "EventRange", optId = "IBChatOptEventRange", label = "World Event Range",   kind = "slider", field = "eventRange", min = 5,  max = 100, step = 5,  default = 30,   suffix = "m", own = true },
 }
 
 function IBCHAT_BETTER.SaveOption(row, val)
@@ -306,6 +365,11 @@ function IBCHAT_BETTER.SetSettingValue(optId, val)
 		if r.optId == optId then row = r; break end
 	end
 	if row == nil then return end
+	if row.own then
+		IBCHAT_BETTER.SetEventRange(val)
+		if IBCHAT_BETTER.settingsOpen then IBCHAT_BETTER.RefreshSettingsPopup() end
+		return
+	end
 	IBCHAT_BETTER.SaveOption(row, val)
 	if IBChat_OnChatSetting ~= nil then
 		IBChat_OnChatSetting(optId, val)
@@ -324,6 +388,7 @@ function IBCHAT_BETTER.RefreshSettingsPopup()
 		local p = "IBChatSet" .. row.id
 		IBCHAT_BETTER_SetText(p .. "Label", row.label, "#FFFFFF")
 		local v = cur[row.field]
+		if row.own then v = IBCHAT_BETTER.EventRange() end
 		if v == nil then v = row.default end
 		if row.kind == "slider" then
 			local text = tostring(v) .. (row.suffix or "")
@@ -383,6 +448,7 @@ function IBChat_OnSettingsClick(args)
 	if tag == "Reset" then
 		if IBCHAT_BETTER.CloseMenu ~= nil then IBCHAT_BETTER.CloseMenu() end
 		if IBCHAT_RESET ~= nil and IBCHAT_RESET.All ~= nil then IBCHAT_RESET.All() end
+		IBCHAT_BETTER.ResetEventRange()
 		return
 	end
 	local cur = IBCHAT_BETTER.GetDefaultSettings ~= nil and IBCHAT_BETTER.GetDefaultSettings() or {}
@@ -391,6 +457,7 @@ function IBChat_OnSettingsClick(args)
 		for _, row in ipairs(IBCHAT_BETTER.SETTINGS_ROWS) do
 			if row.id == id and row.kind == "slider" then
 				local v = IBCHAT_BETTER.ParseNum(cur[row.field])
+				if row.own then v = IBCHAT_BETTER.EventRange() end
 				if v == nil then v = row.default end
 				v = v + ((dir == "+") and row.step or -row.step)
 				if v < row.min then v = row.min end
@@ -473,6 +540,7 @@ end
 -- carry a quality value, so the scan report is where the number comes from.
 IBCHAT_BETTER.CY_SAVE_KEY = "IBChatCY_v1"
 IBCHAT_BETTER.CY_MAX_SAVED = 64
+IBCHAT_BETTER.cyLoaded = false            -- saved CY qualities read once per UI load
 
 -- Persist the resolved CY quality table (bounded to 64 newest entries) so
 -- known CY numbers and tier colors survive /reloadui.
@@ -500,7 +568,11 @@ function IBCHAT_BETTER.PersistLootQualities()
 end
 
 -- Reload persisted CY qualities on component load / after /reloadui.
+-- Read the saved CY qualities once. Lines that are damaged are skipped.
+-- A quality already known in this session is not overwritten.
 function IBCHAT_BETTER.LoadSavedQualities()
+	if IBCHAT_BETTER.cyLoaded then return end
+	IBCHAT_BETTER.cyLoaded = true
 	if Component == nil or type(Component.GetSetting) ~= "function" then return end
 	local saved = Component.GetSetting(IBCHAT_BETTER.CY_SAVE_KEY)
 	if type(saved) ~= "string" or saved == "" then return end
@@ -508,9 +580,9 @@ function IBCHAT_BETTER.LoadSavedQualities()
 	local count = 0
 	for line in string.gmatch(saved, "[^\r\n]+") do
 		if count >= IBCHAT_BETTER.CY_MAX_SAVED then break end
-		local sid, qStr, tier = string.match(line, "^([^=]+)=(%d+),?(.*)$")
+		local sid, qStr, tier = string.match(line, "^(%d+)=(%d+),?(%a*)$")
 		local q = tonumber(qStr)
-		if sid and q and q > 0 then
+		if sid and q and q > 0 and IBCHAT_BETTER.lootQuality[sid] == nil then
 			local qi = math.floor(q + 0.5)
 			local t = (tier and tier ~= "") and tier or IBCHAT_BETTER.QualityTier(qi)
 			IBCHAT_BETTER.lootQuality[sid] = {
@@ -564,8 +636,15 @@ end
 -- Quality remembered from a recent scan, bag delta, or persisted CY cache.
 function IBCHAT_BETTER.LookupLootQuality(itemTypeId)
 	if itemTypeId == nil then return nil end
+	IBCHAT_BETTER.LoadSavedQualities()
 	local e = IBCHAT_BETTER.lootQuality[tostring(itemTypeId)]
 	if type(e) ~= "table" then return nil end
+	-- remembered qualities are only used for 30 minutes (LOOT_QUALITY_MS)
+	local now = IBCHAT_BETTER_NowMs()
+	if now > 0 and (now - (e.at or 0)) > IBCHAT_BETTER.LOOT_QUALITY_MS then
+		IBCHAT_BETTER.lootQuality[tostring(itemTypeId)] = nil
+		return nil
+	end
 	return e.q
 end
 
@@ -829,7 +908,107 @@ function IBCHAT_BETTER.GetNearbyScan()
 	}
 end
 
+-- World boss events: the map marker title is only "ARES Mission: Threat Level N".
+-- The mission card's description ("World boss: a Hisser Queen is starting a colony ...")
+-- comes from the encounter's public info: ask with Encounter.RequestPublicInfo(encounterId),
+-- and the answer arrives as ON_ENCOUNTER_INFO (args.encounter, args.data.description).
+-- Answers are cached here by encounter id (IBChat_OnEncounterInfo fills the cache).
+IBCHAT_BETTER.bossDesc = {}      -- [encounterId string] = description text
+IBCHAT_BETTER.bossAsked = {}     -- [encounterId string] = true once asked
+IBCHAT_BETTER.bossEnc = {}       -- [encounterId string] = encounter id as the game gave it
+
+-- Encounter id of a map marker (from the marker list entry or the marker info).
+function IBCHAT_BETTER.MarkerEncounterId(pair, info)
+	local enc = nil
+	if type(pair) == "table" and pair.encounterId ~= nil then enc = pair.encounterId end
+	if enc == nil and type(info) == "table" and info.encounter ~= nil then enc = info.encounter end
+	if enc == nil then return nil end
+	local key = tostring(enc)
+	-- "nil" / empty / 0 = marker without a real encounter (asking would log an error)
+	if key == "" or key == "nil" or tonumber(key) == 0 then return nil end
+	IBCHAT_BETTER.bossEnc[key] = enc
+	return key
+end
+
+-- Ask the game for an ARES mission's public info once.
+function IBCHAT_BETTER.AskEncounterDesc(key)
+	if key == nil or IBCHAT_BETTER.bossDesc[key] ~= nil or IBCHAT_BETTER.bossAsked[key] then return end
+	if Encounter == nil or Encounter.RequestPublicInfo == nil then return end
+	IBCHAT_BETTER.bossAsked[key] = true
+	Encounter.RequestPublicInfo(IBCHAT_BETTER.bossEnc[key] or key)
+end
+
+-- If the description says "World boss", return "World Boss <name>" (e.g. "World Boss Hisser Queen").
+-- Returns nil when the description is not about a world boss.
+--   "World boss: a Hisser Queen is starting a colony ..."  -> "World Boss Hisser Queen"
+--   "World boss: an Ancient Aranha has appeared ..."       -> "World Boss Ancient Aranha"
+--   "World boss: the Brood Mother ..."                     -> "World Boss Brood Mother"
+--   no clear name                                          -> "World Boss"
+function IBCHAT_BETTER.WorldBossName(desc)
+	if type(desc) ~= "string" then return nil end
+	-- ignore colour codes like #RRGGBB
+	local clean = string.gsub(desc, "#%x%x%x%x%x%x", "")
+	local low = string.lower(clean)
+	local _, e = string.find(low, "world boss", 1, true)
+	if e == nil then
+		_, e = string.find(low, "world%-boss")
+	end
+	if e == nil then return nil end
+	local rest = string.sub(clean, e + 1)
+	-- a name only follows "world boss" when a ":" or "-" separates it
+	if string.find(rest, "^%s*[:%-]") == nil then return "World Boss" end
+	-- text after "world boss", dropping ":" / "-" / spaces
+	rest = string.gsub(rest, "^[%s:%-%.,]+", "")
+	-- drop a leading article
+	local rl = string.lower(rest)
+	for _, art in ipairs({ "a ", "an ", "the " }) do
+		if string.sub(rl, 1, string.len(art)) == art then
+			rest = string.sub(rest, string.len(art) + 1)
+			break
+		end
+	end
+	-- the name ends where a verb or punctuation starts
+	local stop = nil
+	local rl2 = " " .. string.lower(rest)
+	for _, v in ipairs({ " is ", " has ", " have ", " are ", " was ", " will ", " appears ", " appeared ", " begins ", " started ", " starts ", " arrived ", " arrives ", " landed ", " spawned ", " awakens ", " awakes " }) do
+		local vs = string.find(rl2, v, 1, true)
+		if vs ~= nil and (stop == nil or vs < stop) then stop = vs end
+	end
+	for _, p in ipairs({ "%.", ",", "!", "%?", ";", ":", "%(", "%-" }) do
+		local ps = string.find(rest, p)
+		if ps ~= nil and (stop == nil or ps < stop) then stop = ps end
+	end
+	local name = rest
+	if stop ~= nil then name = string.sub(rest, 1, stop - 1) end
+	name = IBCHAT_BETTER_Trim(name)
+	-- a clean name: not empty, not too long, at most 5 words
+	local words = 0
+	for _ in string.gmatch(name, "%S+") do words = words + 1 end
+	if name == "" or string.len(name) > 40 or words > 5 then
+		return "World Boss"
+	end
+	return "World Boss " .. name
+end
+
+-- Called by ON_ENCOUNTER_INFO (bound in the chat XML).
+function IBChat_OnEncounterInfo(args)
+	if type(args) ~= "table" or args.encounter == nil then return end
+	local key = tostring(args.encounter)
+	local desc = ""
+	if type(args.data) == "table" and type(args.data.description) == "string" then
+		desc = args.data.description
+	end
+	IBCHAT_BETTER.bossDesc[key] = desc
+	-- if the Share popup is open, update the nearest event name right away
+	if IBCHAT_BETTER.shareOpen == true and IBCHAT_BETTER.shareState ~= nil then
+		IBCHAT_BETTER.shareState.event = IBCHAT_BETTER.GetNearestEvent()
+		IBCHAT_BETTER.RefreshSharePopup()
+	end
+end
+
 -- Find the nearest world event / encounter map marker using ARES-35's MapMarker API.
+-- Only markers within the "World Event Range" setting (default 30 m) count.
+-- Before this setting existed there was no distance limit at all.
 function IBCHAT_BETTER.GetNearestEvent()
 	if Game == nil or Game.GetMapMarkerList == nil or Game.GetMapMarkerInfo == nil then return nil end
 	local pos = nil
@@ -839,10 +1018,12 @@ function IBCHAT_BETTER.GetNearestEvent()
 	if type(list) ~= "table" then return nil end
 
 	local best, bestD = nil, nil
+	local maxD = IBCHAT_BETTER.EventRange()
 	for _, pair in pairs(list) do
 		local markerId = type(pair) == "table" and pair.markerId or pair
 		if markerId ~= nil then
 			local info = Game.GetMapMarkerInfo(markerId)
+			local encKey = IBCHAT_BETTER.MarkerEncounterId(pair, info)
 			if type(info) == "table" and type(info.x) == "number" and type(info.y) == "number"
 				and type(info.ToolTip) == "string" and info.ToolTip ~= "" then
 				-- First line only (strip hints like "\nUse a Sonic Detonator")
@@ -853,15 +1034,21 @@ function IBCHAT_BETTER.GetNearestEvent()
 				local isScan = (low == "resource scan") or (string.find(low, "scan report", 1, true) ~= nil)
 				-- Surface Deposits are small resource spots, not world events: skip them.
 				local isDeposit = string.find(low, "surface deposit", 1, true) ~= nil
-				if name ~= "" and not isScan and not isDeposit then
+				-- Objective Containers and Thumper Parts are clutter, not world events: keep them out of Share.
+				-- Match the whole title only (not marker type 66), so "Crashed Thumper" can still be shared.
+				local isObjContainer = (low == "objective container")
+				local isThumperPart = (low == "thumper part")
+				if name ~= "" and not isScan and not isDeposit and not isObjContainer and not isThumperPart then
 					local dx = info.x - pos.x
 					local dy = info.y - pos.y
 					local d = math.sqrt(dx * dx + dy * dy)
-					if bestD == nil or d < bestD then
+					-- too far away for the World Event Range: ignore this marker
+					if d <= maxD and (bestD == nil or d < bestD) then
 						bestD = d
 						best = {
 							markerId = markerId,
 							name = name,
+							encKey = encKey,
 							x = math.floor(info.x + 0.5),
 							y = math.floor(info.y + 0.5),
 							dist = math.floor(d + 0.5),
@@ -869,6 +1056,16 @@ function IBCHAT_BETTER.GetNearestEvent()
 					end
 				end
 			end
+		end
+	end
+	-- World boss: an "ARES Mission" marker can be a world boss; its description tells.
+	if best ~= nil and best.encKey ~= nil and string.find(string.lower(best.name), "ares mission", 1, true) ~= nil then
+		local desc = IBCHAT_BETTER.bossDesc[best.encKey]
+		if desc == nil then
+			IBCHAT_BETTER.AskEncounterDesc(best.encKey)
+		else
+			local boss = IBCHAT_BETTER.WorldBossName(desc)
+			if boss ~= nil then best.name = boss end
 		end
 	end
 	return best
@@ -1068,7 +1265,7 @@ function IBCHAT_BETTER.RefreshSharePopup()
 		if evRow ~= nil then evRow:Show(false) end
 		if evEmpty ~= nil then
 			evEmpty:SetDims("left:14; right:100%-10; top:" .. y .. "; height:18")
-			evEmpty:SetText("No active event marker found")
+			evEmpty:SetText("No nearby world event (within " .. IBCHAT_BETTER.EventRange() .. "m)")
 			if evEmpty.SetTextColor ~= nil then evEmpty:SetTextColor("#808890") end
 			evEmpty:Show(true)
 		end
@@ -2545,7 +2742,17 @@ function IBCHAT_BETTER.RequestBag(kind)
 	B.startedAt = IBCHAT_BETTER.BagNowMs()
 	-- forceQueue = true: still get a fresh reply if another fetch is pending
 	WebCache.Request(url, true)
+	-- Safety net: if the bag reply never arrives, check after TIMEOUT seconds
+	-- and give up on it, so a lost reply cannot block later lookups.
+	IBCHAT_BETTER.BagLater(IBCHAT_BETTER.OnBagTimeoutCheck, B.TIMEOUT + 0.5)
 	return true
+end
+
+-- Runs a little after a bag fetch's timeout. If that fetch is still waiting,
+-- BagBusy clears it (and, for a reward lookup, retries or drops it).
+-- A reply that already arrived cleared inFlight, so this then does nothing.
+function IBCHAT_BETTER.OnBagTimeoutCheck()
+	IBCHAT_BETTER.BagBusy()
 end
 
 function IBCHAT_BETTER.BagBusy()
@@ -2661,13 +2868,14 @@ function IBCHAT_BETTER.OnDiffTimer()
 	end
 end
 
--- Which quality stack of this resource grew? exact amount first, then the
--- largest gain, then the only stack there is.
+-- Which quality stack of this resource grew?
+-- Only answer when the result is clear; an ambiguous result is left alone so
+-- the line never shows a guessed quality (it keeps showing "[CY]").
 function IBCHAT_BETTER.DiffQuality(sid, qty, curMap, prevMap, used)
 	local cur = curMap[sid]
 	if type(cur) ~= "table" then return nil end
 	local prev = prevMap[sid]
-	local bestQ, bestGain, exactQ = nil, 0, nil
+	local bestQ, exactQ, exactCount, grewCount = nil, nil, 0, 0
 	local soleQ, stackCount = nil, 0
 	for q, total in pairs(cur) do
 		stackCount = stackCount + 1
@@ -2676,16 +2884,25 @@ function IBCHAT_BETTER.DiffQuality(sid, qty, curMap, prevMap, used)
 		local taken = (used[sid] ~= nil and used[sid][q]) or 0
 		local gain = total - oldQty - taken
 		if gain > 0 then
+			grewCount = grewCount + 1
+			bestQ = q
 			if qty ~= nil and qty > 0 and math.abs(gain - qty) < 0.5 then
+				exactCount = exactCount + 1
 				exactQ = q
-			end
-			if gain > bestGain then
-				bestGain = gain
-				bestQ = q
 			end
 		end
 	end
-	local pick = exactQ or bestQ
+	-- Safety: only answer when the result is clear.
+	--   * exactly one stack grew by the rewarded amount -> that stack
+	--   * no exact match, but only one stack grew at all -> that stack
+	--   * anything else (several stacks grew, none or several by the exact
+	--     amount) is ambiguous -> no answer, the line keeps showing "[CY]"
+	local pick = nil
+	if exactCount == 1 then
+		pick = exactQ
+	elseif exactCount == 0 and grewCount == 1 then
+		pick = bestQ
+	end
 	if pick == nil and stackCount == 1 and soleQ ~= nil and type(prev) ~= "table" then
 		-- no baseline for this resource, but only one quality exists now
 		pick = soleQ
@@ -2731,6 +2948,10 @@ function IBCHAT_BETTER.ResolvePendingDiffs(curMap)
 	B.pending = keep
 	if changed and IBCHAT_BETTER.RedrawLootLines ~= nil then
 		IBCHAT_BETTER.RedrawLootLines()
+		-- RedrawLootLines already schedules a history save about 2 s later.
+		-- Save right away as well, so the rewritten "[CY-###]" lines are in the
+		-- saved chat log even if the UI reloads before that timer runs.
+		if type(IBCHAT_SaveHistory) == "function" then IBCHAT_SaveHistory() end
 	end
 	if #keep > 0 then IBCHAT_BETTER.ScheduleDiff(B.RETRY_DELAY) end
 end

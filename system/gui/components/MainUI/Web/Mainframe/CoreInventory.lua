@@ -2789,6 +2789,9 @@ function CI_OnLinkInChat()
 	end
 	if Component and type(Component.PostMessage) == "function" then
 		Component.PostMessage("R5Chat:Main", "OnInsertItemLink", link);
+		if type(Component.GenerateEvent) == "function" then
+			Component.GenerateEvent("IBCHAT_INSERT_ITEM_LINK", { link = link });
+		end
 		CI_SetStatus("Linked in chat: " .. CI_Str(it.name or ""), CI_COLOR.STATUS_OK);
 	else
 		CI_SetStatus("Chat is not available.", CI_COLOR.STATUS_WARN);
