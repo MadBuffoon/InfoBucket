@@ -25,6 +25,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 		<Event name="ON_RESOURCENODE_INFO_CHANGED"   bind="OnThumperInfoChanged"/>
 		<Event name="ON_SQUAD_ROSTER_UPDATE"         bind="OnThumperSquadUpdate"/>
 		<Event name="ON_PRE_RELOADUI"                bind="OnPreReloadUI"/>
+		<Event name="ON_WORLD_MAP_TOGGLED"           bind="IBThumper_OnWorldMapToggled"/>
 		<Event name="IB_MIGRATE_READY"               bind="IBThumper_OnMigrateReady"/>
 		<Event name="IB_MIGRATE_DATA"                bind="IBThumper_OnMigrateData"/>
 	</Events>
@@ -37,6 +38,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 			<Region name="panel" top="0" bottom="64" left="0" right="128"/>
 		</Texture>
 		<Texture name="ThumperArrow" src="./textures/ThumperArrow.png"/>
+		<Texture name="ThumperMapRing" src="./textures/ThumperMapRing.png"/>
 	</Textures>
 
 	<Styles>
