@@ -26,6 +26,13 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 
 		<Event name="ON_ENCOUNTER_INFO"		bind="IBM_OnEncounterInfo" />
 		<Event name="ON_ENCOUNTER_UI_UPDATED"	bind="IBM_OnEncounterUiUpdated" />
+
+		<!-- Hide Current Activities bar: remember activity updates so they can be restored -->
+		<Event name="MY_MISSION_ACTIVITY_TRACKER_UPDATE"	bind="IBM_OnMissionActivityUpdate" />
+		<Event name="MY_MISSION_ACTIVITY_TRACKER_DELETE"	bind="IBM_OnMissionActivityDelete" />
+		<Event name="MY_ACTIVITY_TRACKER_UPDATE"	bind="IBM_OnActivityUpdate" />
+		<Event name="MY_ACTIVITY_TRACKER_DELETE"	bind="IBM_OnActivityDelete" />
+		<Event name="MY_ACTIVITY_TRACKER_CLEAR"	bind="IBM_OnActivityClear" />
 	</Events>
 
 	<!-- Same bundled textures as the Thumper Monitor and the Squad panel (copied into this addon). -->

@@ -80,6 +80,7 @@ local IBM = {
 	OPT_SLIDER_MAX = "Option-slider:MaxMissions",
 	OPT_CHECK_SHOW = "Option-checkbox:ShowTracker",
 	SETTING_RADIUS = "ibm_radius",
+	SETTING_HIDE_ACTIVITIES = "ibm_hide_activities",   -- Hide Current Activities bar (default on)
 	SETTING_DESC = "ibm_descriptions",   -- v0.2.2: saved descriptions by encounter id
 	MAX_SAVED_DESC = 60,
 	OPT_SLIDER_RADIUS = "Option-slider:SubRadius",
@@ -168,6 +169,17 @@ local IBM = {
 	hudSinvironment = false,
 	hudReasonsKnown = false,
 	radius = 80,
+
+	-- Hide stock Current Activities bar (standalone clear trick)
+	hideActivities = true,    -- "Hide Current Activities bar" option (default on)
+	actCache = {},            -- key (typeName_id) -> { event = original event name, json = raw JSON }
+	actOrder = {},            -- keys in the order they were first seen (replay order)
+	actSelfClears = 0,        -- how many MY_ACTIVITY_TRACKER_CLEAR events we sent ourselves and still expect back
+	actSelfClearTick = 0,     -- tick when we last sent our own clear
+	actReplaying = false,     -- true while we send cached updates back (ignore them in our listener)
+	actClearPending = false,  -- true while a delayed re-clear is waiting
+	actClearGen = 0,          -- bumped to cancel a waiting re-clear
+	actStartApplied = false,  -- startup clear done once
 
 	-- v0.2.0 runtime state
 	descCache = {},     -- encounterId string -> description (kept even if the info arrived early)
@@ -699,6 +711,14 @@ function IBM.LoadSettings()
 	if savedRadius ~= nil and tonumber(savedRadius) ~= nil then
 		IBM.radius = IBM.ClampRadius(savedRadius)
 	end
+	-- Hide Current Activities bar, default ON. Only an explicit saved "off" turns it off.
+	local savedHideAct = Component.GetSetting(IBM.SETTING_HIDE_ACTIVITIES)
+	if savedHideAct == false or savedHideAct == "false" or savedHideAct == 0 then
+		IBM.hideActivities = false
+	else
+		IBM.hideActivities = true
+	end
+
 	-- v0.2.2: descriptions saved before the last /reloadui come straight back.
 	IBM.LoadLook()
 	local savedDesc = Component.GetSetting(IBM.SETTING_DESC)
@@ -2515,6 +2535,8 @@ function IBM.OnOptionChanged(id, val)
 				Component.PostMessage(Component.GetInfo() .. ":_Liaison", "ApplyDefaults", "")
 			end
 		end
+	elseif id == "IBMHideActivities" then
+		IBM.SetHideActivities(val == true or val == "true" or val == 1, true)
 	elseif id == "IBMEnabled" then
 		IBM.SetEnabled(val == true or val == "true" or val == 1, true)
 	elseif id == "MaxMissions" then
@@ -2607,6 +2629,14 @@ function IBM.RegisterOptions()
 			id = "IBMEnabled",
 			label = "Enable Infobucket Missions",
 			tooltip = "Master switch. Off hides the mission panel and the cyan waypoint rings and pauses mission updates. On by default.",
+			default = true,
+		}))
+	end
+	if type(InterfaceOptions.AddCheckBox) == "function" then
+		InterfaceOptions.AddCheckBox(withTab(GENERAL, {
+			id = "IBMHideActivities",
+			label = "Hide Current Activities bar",
+			tooltip = "Hides the stock Current Activities bar on the right side of the screen by clearing it (no core edit). While on, the bar's own waypoint arrows are hidden too. Turning it off brings back activities seen since the UI loaded; older ones come back after /reloadui. Same as /ibm activities. On by default.",
 			default = true,
 		}))
 	end
@@ -2839,6 +2869,7 @@ function IBM.Start(where)
 	IBM.pollCountdown = IBM.SCAN_INTERVAL_SECS
 	IBM.ScheduleTick()
 	IBM.ScheduleArrowTick()
+	IBM.ApplyHideActivitiesAtStart()
 	if IBM.enabled then
 		IBM.UpdateProgress()
 		IBM.RefreshUI()
@@ -3076,6 +3107,172 @@ function IBM.SetRings(on)
 	IBM.SyncRings()
 end
 
+-- ---------------------------------------------------------------------------
+-- Hide the stock right-side "CURRENT ACTIVITIES" bar (no core edit)
+-- ---------------------------------------------------------------------------
+-- The stock ActivityTracker (right side of the screen) has no hide switch.
+-- The one event only it listens to is MY_ACTIVITY_TRACKER_CLEAR, which empties
+-- its list and hides the bar. So while "Hide Current Activities bar" is on we:
+--   1. send MY_ACTIVITY_TRACKER_CLEAR once to hide the bar,
+--   2. remember (cache) every activity update the game sends, and
+--   3. shortly after any new update (which makes the bar show again) send
+--      MY_ACTIVITY_TRACKER_CLEAR again.
+-- When the option is turned off we send the cached updates back, so the bar
+-- shows those activities again.
+-- Limits: activities that were already on the bar before this addon loaded are
+-- not in the cache, so they only come back after /reloadui or a new update.
+-- Clearing the bar also removes the tracker's own waypoint arrows.
+
+IBM.ACT_CLEAR_DELAY = 0.08          -- seconds to wait before re-clearing after an update
+IBM.ACT_SELF_CLEAR_WINDOW = 2       -- our own clear must come back within this many 1-second ticks
+
+-- Read an activity table out of a JSON string (the game provides jsontotable).
+function IBM.ActivityFromJson(json)
+	if type(json) == "table" then return json end
+	if type(json) ~= "string" or json == "" then return nil end
+	if type(jsontotable) ~= "function" then return nil end
+	local t = jsontotable(json)
+	if type(t) == "table" then return t end
+	return nil
+end
+
+-- Same key the stock ActivityTracker uses: typeName .. "_" .. id
+function IBM.ActivityKey(activity)
+	if type(activity) ~= "table" then return nil end
+	if activity.typeName == nil or activity.id == nil then return nil end
+	return tostring(activity.typeName) .. "_" .. tostring(activity.id)
+end
+
+-- Remember one update. eventName is the event it came from, so we can replay it later.
+function IBM.CacheActivity(eventName, json)
+	local key = IBM.ActivityKey(IBM.ActivityFromJson(json))
+	if key == nil or type(json) ~= "string" then return end
+	if IBM.actCache[key] == nil then
+		table.insert(IBM.actOrder, key)
+	end
+	IBM.actCache[key] = { event = eventName, json = json }
+end
+
+function IBM.ForgetActivity(activity)
+	local key = IBM.ActivityKey(activity)
+	if key == nil or IBM.actCache[key] == nil then return end
+	IBM.actCache[key] = nil
+	for i, k in ipairs(IBM.actOrder) do
+		if k == key then
+			table.remove(IBM.actOrder, i)
+			break
+		end
+	end
+end
+
+function IBM.ClearActivityCache()
+	IBM.actCache = {}
+	IBM.actOrder = {}
+end
+
+-- Send MY_ACTIVITY_TRACKER_CLEAR. Our own listener also hears this event, so we
+-- count it first; when it comes back we know it was ours and keep the cache.
+function IBM.SendActivityClear()
+	if type(Component) ~= "table" or type(Component.GenerateEvent) ~= "function" then return end
+	IBM.actSelfClears = IBM.actSelfClears + 1
+	IBM.actSelfClearTick = IBM.tickCount
+	Component.GenerateEvent("MY_ACTIVITY_TRACKER_CLEAR", {})
+end
+
+-- Wait a moment, then clear once. Several updates in a row share one clear.
+function IBM.ScheduleActivityClear()
+	if IBM.actClearPending then return end
+	if type(callback) ~= "function" then
+		IBM.SendActivityClear()
+		return
+	end
+	IBM.actClearPending = true
+	IBM.actClearGen = IBM.actClearGen + 1
+	local gen = IBM.actClearGen
+	callback(function()
+		if gen ~= IBM.actClearGen then return end
+		IBM.actClearPending = false
+		if IBM.hideActivities then IBM.SendActivityClear() end
+	end, nil, IBM.ACT_CLEAR_DELAY)
+end
+
+function IBM.CancelActivityClear()
+	IBM.actClearGen = IBM.actClearGen + 1
+	IBM.actClearPending = false
+end
+
+-- Send every cached update back with its original event name.
+function IBM.ReplayActivities()
+	if type(Component) ~= "table" or type(Component.GenerateEvent) ~= "function" then return end
+	IBM.actReplaying = true
+	for _, key in ipairs(IBM.actOrder) do
+		local entry = IBM.actCache[key]
+		if entry ~= nil then
+			Component.GenerateEvent(entry.event, { json = entry.json })
+		end
+	end
+	IBM.actReplaying = false
+end
+
+-- Turn the hide option on or off (from the checkbox or /ibm activities).
+function IBM.SetHideActivities(on, save)
+	on = on and true or false
+	local changed = (on ~= IBM.hideActivities)
+	IBM.hideActivities = on
+	if save and type(Component) == "table" and type(Component.SaveSetting) == "function" then
+		Component.SaveSetting(IBM.SETTING_HIDE_ACTIVITIES, on)
+		-- keep the options checkbox in step when /ibm activities changed it
+		Component.SaveSetting("Option-checkbox:IBMHideActivities", on)
+		if changed and type(Component.PostMessage) == "function" and type(Component.GetInfo) == "function" then
+			Component.PostMessage(Component.GetInfo() .. ":_Liaison", "SetOption", tostring({ id = "IBMHideActivities", value = on }))
+		end
+	end
+	if not changed then return end
+	if on then
+		IBM.SendActivityClear()
+	else
+		IBM.CancelActivityClear()
+		IBM.ReplayActivities()
+	end
+end
+
+-- Called once at startup. If the saved option is on, hide the bar.
+function IBM.ApplyHideActivitiesAtStart()
+	if IBM.actStartApplied then return end
+	IBM.actStartApplied = true
+	if IBM.hideActivities then IBM.SendActivityClear() end
+end
+
+-- MY_MISSION_ACTIVITY_TRACKER_UPDATE / MY_ACTIVITY_TRACKER_UPDATE
+function IBM.OnActivityUpdate(eventName, args)
+	if IBM.actReplaying then return end
+	if type(args) ~= "table" then return end
+	IBM.CacheActivity(eventName, args.json)
+	if IBM.hideActivities then IBM.ScheduleActivityClear() end
+end
+
+-- MY_MISSION_ACTIVITY_TRACKER_DELETE sends typeName/id directly;
+-- MY_ACTIVITY_TRACKER_DELETE sends them inside args.json.
+function IBM.OnActivityDelete(args, usesJson)
+	if type(args) ~= "table" then return end
+	local activity = args
+	if usesJson then activity = IBM.ActivityFromJson(args.json) end
+	IBM.ForgetActivity(activity)
+end
+
+-- MY_ACTIVITY_TRACKER_CLEAR (for example a zone change). Ignore our own clears.
+function IBM.OnActivityClear(args)
+	if IBM.actSelfClears > 0 then
+		-- If our clear never came back, do not keep swallowing real clears forever.
+		if (IBM.tickCount - IBM.actSelfClearTick) <= IBM.ACT_SELF_CLEAR_WINDOW then
+			IBM.actSelfClears = IBM.actSelfClears - 1
+			return
+		end
+		IBM.actSelfClears = 0
+	end
+	IBM.ClearActivityCache()
+end
+
 function IBM_OnComponentLoad(args)
 	IBM.Start("component load")
 end
@@ -3112,6 +3309,7 @@ function IBM_OnHudShow(args)
 end
 
 function IBM_OnPreReloadUI(args)
+	IBM.CancelActivityClear()   -- no leftover re-clear fires during reload
 	-- Bump generation so no leftover 1-second callback fires during reload.
 	IBM.tickGen = IBM.tickGen + 1
 	IBM.tickScheduled = false
@@ -3221,6 +3419,27 @@ function IBM_OnEncounterInfo(args)
 	IBM.RefreshUI()
 end
 
+-- Stock Current Activities bar events (see the hide section above).
+function IBM_OnMissionActivityUpdate(args)
+	IBM.OnActivityUpdate("MY_MISSION_ACTIVITY_TRACKER_UPDATE", args)
+end
+
+function IBM_OnActivityUpdate(args)
+	IBM.OnActivityUpdate("MY_ACTIVITY_TRACKER_UPDATE", args)
+end
+
+function IBM_OnMissionActivityDelete(args)
+	IBM.OnActivityDelete(args, false)
+end
+
+function IBM_OnActivityDelete(args)
+	IBM.OnActivityDelete(args, true)
+end
+
+function IBM_OnActivityClear(args)
+	IBM.OnActivityClear(args)
+end
+
 function IBM_OnEncounterUiUpdated(args)
 	-- Keep distances and UI fresh when scoped encounter state updates.
 	if type(args) ~= "table" then return end
@@ -3302,6 +3521,23 @@ function IBM.HandleSlash(args)
 		return
 	end
 
+	if cmd == "activities" or cmd == "activity" then
+		local v = nil
+		if type(val) == "string" then v = string.lower(IBM.OneLine(val)) end
+		if v == "on" or v == "hide" then
+			IBM.SetHideActivities(true, true)
+		elseif v == "off" or v == "show" then
+			IBM.SetHideActivities(false, true)
+		elseif v == nil or v == "" then
+			IBM.SetHideActivities(not IBM.hideActivities, true)
+		else
+			IBM.Chat("Usage: /ibm activities [on|off] (currently " .. (IBM.hideActivities and "hidden" or "shown") .. ")")
+			return
+		end
+		IBM.Chat(IBM.hideActivities and "Current Activities bar hidden." or "Current Activities bar shown.")
+		return
+	end
+
 	if cmd == "reset" then
 		IBM.ResetLook()
 		IBM.Chat("Colors, font sizes, Show descriptions, Show waypoint rings and Priority reset to defaults.")
@@ -3317,7 +3553,7 @@ function IBM.HandleSlash(args)
 		return
 	end
 
-	IBM.Chat("Commands: /ibm (toggle) | /ibm count <1-10> | /ibm radius <20-200> | /ibm scan | /ibm rings | /ibm ringsize <100-350> | /ibm reset")
+	IBM.Chat("Commands: /ibm (toggle) | /ibm count <1-10> | /ibm radius <20-200> | /ibm scan | /ibm rings | /ibm ringsize <100-350> | /ibm activities [on|off] | /ibm reset")
 end
 
 if type(LIB_SLASH) == "table" and type(LIB_SLASH.BindCallback) == "function" then

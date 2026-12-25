@@ -85,7 +85,7 @@ DEPLOYABLES = {
 	TiltCamera = false,  -- Tilt 3D Timers with Camera (false = stay upright, as before)
 	TimerHeight = 0.6,        -- 3D Timer Height (m): how high the 3D timer circle floats above the deployable (0.6 = original)
 	ShowPlus = true,          -- Show Station + (3D Indicator): the big overhead "+" above stations
-	ShowHealingIcon = true,   -- Show Healing Generator Icon (3D Indicators): green circle with a white knife above your Healing Generator
+	ShowHealingIcon = true,   -- Show Healing Generator Icon (3D Indicators): green circle with a white knife above nearby friendly Healing Generators
 	HealingRing = false,       -- Show Range Ring (3D Indicators > Healing Generator): spinning ribbon ring on the ground
 	HealingRingThickness = 0.40, -- Ring Thickness (m): height of the Healing Generator ribbon band
 	HealingRingOffset = 0.00,    -- Ground Offset (m): 0 = current ring height, -1 to +5 m from there
@@ -186,7 +186,18 @@ end
 function DEP_IsHealingRow(row)
 	if row == nil then return false end
 	if tostring(row.ability or "") == "34753" then return true end
+	if tostring(row.typeId or "") == "1018" then return true end
 	return DEP_Contains(row.name, "healing generator") or DEP_Contains(row.typeName, "healing generator")
+end
+
+-- Same check for entity info from the game (any player's Healing Generator).
+-- Matches deployable type id 1018 (confirmed in the live log), source ability
+-- 34753, or "healing generator" in the name / type name.
+function DEP_IsHealingInfo(info)
+	if info == nil then return false end
+	if tostring(info.sourceAbilityId or "") == "34753" then return true end
+	if tostring(info.deployableTypeId or "") == "1018" then return true end
+	return DEP_Contains(info.name, "healing generator") or DEP_Contains(info.deployableType, "healing generator")
 end
 
 local function DEP_FallbackDuration(name, typeName)
@@ -516,6 +527,11 @@ local function DEP_UpdateRow(row)
 		row.liveDuration = liveTotal
 		row.liveExpiry = now + liveRemaining * 1000
 	end
+	-- A live timer with duration 0 is not a real timer: drop it so the fallback / saved duration is used.
+	if row.liveExpiry ~= nil and not (row.liveDuration ~= nil and row.liveDuration > 0) then
+		row.liveExpiry = nil
+		row.liveDuration = nil
+	end
 	-- Auto (Durations subtab at 0): the game's live duration when it reports one, otherwise the stock fallback.
 	if row.liveExpiry ~= nil then
 		duration = row.liveDuration
@@ -543,6 +559,13 @@ local function DEP_UpdateRow(row)
 		row.baseDuration = nil
 		row.overElapsed = nil
 		row.customDur = true
+	end
+	-- Restored after /reloadui: keep the duration saved for this deployable, unless a
+	-- Durations slider value or the game's own live timer is driving it, or it is infinite.
+	if row.savedDuration ~= nil and row.savedDuration > 0 and not row.infinite and custom == nil
+		and row.liveExpiry == nil then
+		row.duration = row.savedDuration
+		row.remaining = math.max(0, row.savedDuration - (now - (row.created or row.firstSeen)) / 1000)
 	end
 	row.seenAlive = true
 	DEP_DUR.Overtime(row, now)
@@ -1056,15 +1079,23 @@ function IBDEP_CACHE.Apply(key, row)
 	saved[skey] = nil
 	saved[key] = nil
 	if IBDEP_CACHE.StillThere(skey) == false then return end
+	-- Duration this deployable was counting down from before /reloadui.
+	-- DEP_UpdateRow uses it when the game gives no live duration and no slider is set,
+	-- so the green countdown continues instead of turning into a blue +elapsed count-up.
+	if entry.duration ~= nil and entry.duration > 0 then
+		row.savedDuration = entry.duration
+	end
 	-- a start time seen in this session (from placing it) is trusted over the saved one
-	if row.spawnKnown and row.created ~= nil and row.created <= entry.start + 500 then return end
-	row.created = entry.start
-	row.spawnKnown = true
+	if not (row.spawnKnown and row.created ~= nil and row.created <= entry.start + 500) then
+		row.created = entry.start
+		row.spawnKnown = true
+	end
 	if (row.ability == nil or row.ability == "") and entry.ability ~= nil and entry.ability ~= "" then
 		row.ability = entry.ability
 	end
 	-- the game's own end time from before the reload (a live report from the game replaces it)
-	if entry.liveEnd ~= nil and entry.liveDuration ~= nil and row.liveExpiry == nil then
+	-- liveDuration 0 means the game gave no real duration; ignore such a saved live timer
+	if entry.liveEnd ~= nil and entry.liveDuration ~= nil and entry.liveDuration > 0 and row.liveExpiry == nil then
 		row.liveExpiry = entry.liveEnd
 		row.liveDuration = entry.liveDuration
 	end
@@ -1111,17 +1142,25 @@ function IBDEP_CACHE.Save()
 		local dist = IBDEP_CACHE.Distance(row.id)
 		local known = row.spawnKnown and row.created ~= nil
 		local liveStart = nil
-		if row.liveExpiry ~= nil and row.liveDuration ~= nil then
+		if row.liveExpiry ~= nil and row.liveDuration ~= nil and row.liveDuration > 0 then
 			liveStart = row.liveExpiry - row.liveDuration * 1000
 		end
 		if (dist == nil or dist <= IBDEP_CACHE.RANGE) and (known or liveStart ~= nil) and not IBDEP_CACHE.IsDead(row.id) then
 			local start = known and row.created or liveStart
+			-- overtime stretches row.duration to the elapsed time; save the real duration instead
+			local saveDur = row.duration
+			if row.overtime and row.baseDuration ~= nil then saveDur = row.baseDuration end
+			-- never save 0 as a duration; keep the duration restored for this deployable instead
+			if (saveDur == nil or saveDur <= 0) and row.savedDuration ~= nil and row.savedDuration > 0 and not row.infinite then
+				saveDur = row.savedDuration
+			end
+			if saveDur ~= nil and saveDur <= 0 then saveDur = nil end
 			table.insert(rows, table.concat({
 				IBDEP_CACHE.Clean(row.id), IBDEP_CACHE.Clean(row.name), IBDEP_CACHE.Clean(row.typeName),
 				IBDEP_CACHE.Clean(row.ability), string.format("%.0f", start),
-				row.duration ~= nil and string.format("%.1f", row.duration) or "",
-				row.liveExpiry ~= nil and string.format("%.0f", row.liveExpiry) or "",
-				row.liveDuration ~= nil and string.format("%.1f", row.liveDuration) or "",
+				saveDur ~= nil and string.format("%.1f", saveDur) or "",
+				(row.liveExpiry ~= nil and row.liveDuration ~= nil and row.liveDuration > 0) and string.format("%.0f", row.liveExpiry) or "",
+				(row.liveDuration ~= nil and row.liveDuration > 0) and string.format("%.1f", row.liveDuration) or "",
 			}, "|"))
 		end
 	end
@@ -1137,8 +1176,8 @@ function IBDEP_CACHE.Save()
 					IBDEP_CACHE.Clean(entry.id), IBDEP_CACHE.Clean(entry.name), IBDEP_CACHE.Clean(entry.typeName),
 					IBDEP_CACHE.Clean(entry.ability), string.format("%.0f", entry.start),
 					entry.duration ~= nil and string.format("%.1f", entry.duration) or "",
-					entry.liveEnd ~= nil and string.format("%.0f", entry.liveEnd) or "",
-					entry.liveDuration ~= nil and string.format("%.1f", entry.liveDuration) or "",
+					(entry.liveEnd ~= nil and entry.liveDuration ~= nil and entry.liveDuration > 0) and string.format("%.0f", entry.liveEnd) or "",
+					(entry.liveDuration ~= nil and entry.liveDuration > 0) and string.format("%.1f", entry.liveDuration) or "",
 				}, "|"))
 			end
 		end
@@ -1462,7 +1501,7 @@ InterfaceOptions.AddCheckBox({subtab = {"3D Indicators"}, id = "DEP_ShowPlus", l
 InterfaceOptions.StopGroup({subtab = {"3D Indicators"}})
 -- Healing Generator: overhead green circle with a white knife, plus the spinning ground ribbon ring.
 InterfaceOptions.StartGroup({subtab = {"3D Indicators"}, label = "Healing Generator"})
-InterfaceOptions.AddCheckBox({subtab = {"3D Indicators"}, id = "DEP_ShowHealingIcon", label = "Show Healing Generator icon", default = true, tooltip = "Show a green circle with a white knife above your Healing Generator, placed like the station +. Turn it off to hide the icon. The timer circle and the ground ring are not affected."})
+InterfaceOptions.AddCheckBox({subtab = {"3D Indicators"}, id = "DEP_ShowHealingIcon", label = "Show Healing Generator icon", default = true, tooltip = "Show a green circle with a white knife above nearby friendly Healing Generators (yours and other players'), placed like the station +. Turn it off to hide the icon. The timer circle and the ground ring are not affected."})
 InterfaceOptions.AddCheckBox({subtab = {"3D Indicators"}, id = "DEP_HealingRing", label = "Show range ring", default = false, tooltip = "Draw the spinning ring on the ground around your Healing Generator, with green + and white knife icons. The ring size follows the live scaled Range of your equipped Healing Generator (5.00 m Tier 1 until that is known). Turn it off to hide the ring. Restock and Supply Stations do not get this ring."})
 InterfaceOptions.AddSlider({subtab = {"3D Indicators"}, id = "DEP_HealingRingThickness", label = "Ring thickness", default = 0.40, min = 0.10, max = 2.00, inc = 0.05, format = "%0.2f", suffix = " m", tooltip = "Height of the Healing Generator ring band, in meters (0.10 to 2.00). Default 0.40 m. Changes show right away."})
 InterfaceOptions.AddSlider({subtab = {"3D Indicators"}, id = "DEP_HealingRingOffset", label = "Ground offset", default = 0, min = -1, max = 5, inc = 0.1, format = "%0.1f", suffix = " m", tooltip = "Moves the Healing Generator ring up or down from its current height, in meters (-1.00 to 5.00). 0.00 m is the current height. Changes show right away."})
@@ -1861,6 +1900,7 @@ end
 DEP_WF = {
 	markers = {},     -- key -> marker
 	restocks = {},    -- key -> entity id of friendly Restock Stations nearby
+	healings = {},    -- key -> entity id of friendly Healing Generators nearby (any player)
 	scale = 1,
 }
 
@@ -2202,6 +2242,24 @@ function DEP_WF.ScanRestocks()
 	DEP_WF.restocks = found
 end
 
+-- Find friendly Healing Generators nearby (yours and other players'), the same way
+-- ScanRestocks finds friendly stations. Hostile ones are skipped.
+function DEP_WF.ScanHealing()
+	local found = {}
+	if Game.GetAvailableTargets ~= nil and Game.GetTargetInfo ~= nil then
+		for _, entityId in pairs(Game.GetAvailableTargets() or {}) do
+			local info = Game.GetTargetInfo(entityId)
+			if info ~= nil and not info.hostile and DEP_IsHealingInfo(info) then
+				local status = Game.GetTargetStatus ~= nil and Game.GetTargetStatus(entityId) or nil
+				if status == nil or status.state ~= "dead" then
+					found[tostring(entityId)] = entityId
+				end
+			end
+		end
+	end
+	DEP_WF.healings = found
+end
+
 -- 3D UI Max Range: hide a 3D frame when the player is farther than Range3D meters
 -- from it, and show it again when the player comes back. The frame stays alive,
 -- so its timer keeps counting while hidden.
@@ -2248,9 +2306,10 @@ function DEP_WF.ApplyRangeAll()
 	end
 end
 
-function DEP_WF.Update(tag, entityId, row, restock)
+function DEP_WF.Update(tag, entityId, row, restock, healOnly)
 	local showCircle = row ~= nil and DEPLOYABLES.Circles ~= false
-	local heal = DEP_IsHealingRow(row) and not restock
+	-- healOnly: another player's friendly Healing Generator, knife icon only (no timer circle)
+	local heal = (DEP_IsHealingRow(row) and not restock) or (healOnly == true and row == nil)
 	local healOn = heal and DEPLOYABLES.ShowHealingIcon ~= false
 	if not showCircle and not restock and not healOn then
 		DEP_WF.Remove(tag)
@@ -2409,6 +2468,7 @@ function DEP_WF.SyncAll()
 		return
 	end
 	DEP_WF.ScanRestocks()
+	DEP_WF.ScanHealing()
 	local want = {}
 	for key, row in pairs(DEPLOYABLES.List) do
 		if row.id ~= nil then
@@ -2419,13 +2479,18 @@ function DEP_WF.SyncAll()
 		if want[key] == nil then want[key] = { id = entityId } end
 		want[key].restock = true
 	end
+	-- other players' friendly Healing Generators: knife icon only. Your own tracked
+	-- Healing Generator already has its marker (timer circle + knife), so it is not added twice.
+	for key, entityId in pairs(DEP_WF.healings) do
+		if want[key] == nil then want[key] = { id = entityId, healOnly = true } end
+	end
 	local gone = {}
 	for tag in pairs(DEP_WF.markers) do
 		if want[tag] == nil then table.insert(gone, tag) end
 	end
 	for _, tag in ipairs(gone) do DEP_WF.Remove(tag) end
 	for tag, w in pairs(want) do
-		DEP_WF.Update(tag, w.id, w.row, w.restock == true)
+		DEP_WF.Update(tag, w.id, w.row, w.restock == true, w.healOnly == true)
 	end
 	if DEP_TR ~= nil then DEP_TR.SyncAll() end   -- range test ring follows the player
 	if DEP_FB ~= nil then DEP_FB.SyncAll() end   -- Fortify bolts + countdowns on your deployables
@@ -3048,7 +3113,82 @@ function DEP_HG.Scan()
 			end
 		end
 	end
+	-- other players' friendly Healing Generators (same scan as the knife icon):
+	-- ring only, never a timer circle. Ones already tracked as yours keep your ring.
+	DEP_HG.others = {}
+	if DEP_WF ~= nil and DEP_WF.ScanHealing ~= nil then
+		DEP_WF.ScanHealing()
+		for key, entityId in pairs(DEP_WF.healings or {}) do
+			if found[key] == nil and DEPLOYABLES.List[key] == nil then
+				found[key] = entityId
+				DEP_HG.others[key] = true
+			end
+		end
+	end
 	DEP_HG.stations = found
+end
+
+-- Range of another player's Healing Generator.
+-- Looks for a range/radius field on the entity info or status (also inside a nested
+-- stats / stats_list table), then on the source ability info (Player.GetAbilityInfo /
+-- Game.GetAbilityInfo with sourceAbilityId) and the item info (Game.GetItemInfoByType
+-- with itemTypeId / itemId / deployableTypeId). The other player's module is not
+-- available through lib_WebCache (that only has your own loadout). When nothing
+-- plausible is found the Tier 1 default (5.00 m) is used.
+DEP_HG.RANGE_FIELDS = { "range", "radius", "Range", "Radius", "aoe", "aoeRadius", "effectRadius", "effect_radius" }
+DEP_HG.RANGE_NESTED = { "stats", "stats_list", "statsList" }
+
+-- First plausible range field in table t. Returns value, field path or nil.
+function DEP_HG.RangeIn(t, prefix)
+	if type(t) ~= "table" then return nil end
+	for _, f in ipairs(DEP_HG.RANGE_FIELDS) do
+		local v = tonumber(t[f])
+		if v ~= nil and v >= DEP_HG.RADIUS_MIN and v <= DEP_HG.RADIUS_MAX then
+			return v, prefix .. "." .. f
+		end
+	end
+	for _, n in ipairs(DEP_HG.RANGE_NESTED) do
+		local sub = t[n]
+		if type(sub) == "table" then
+			for _, f in ipairs(DEP_HG.RANGE_FIELDS) do
+				local v = tonumber(sub[f])
+				if v ~= nil and v >= DEP_HG.RADIUS_MIN and v <= DEP_HG.RADIUS_MAX then
+					return v, prefix .. "." .. n .. "." .. f
+				end
+			end
+		end
+	end
+	return nil
+end
+
+function DEP_HG.OtherRange(entityId)
+	local info = (type(Game.GetTargetInfo) == "function") and Game.GetTargetInfo(entityId) or nil
+	local status = (type(Game.GetTargetStatus) == "function") and Game.GetTargetStatus(entityId) or nil
+	local v, path = DEP_HG.RangeIn(info, "info")
+	if v ~= nil then return v, "api:" .. path end
+	v, path = DEP_HG.RangeIn(status, "status")
+	if v ~= nil then return v, "api:" .. path end
+	local abId = type(info) == "table" and info.sourceAbilityId or nil
+	if abId ~= nil then
+		if Player ~= nil and type(Player.GetAbilityInfo) == "function" then
+			v, path = DEP_HG.RangeIn(Player.GetAbilityInfo(abId), "Player.GetAbilityInfo")
+			if v ~= nil then return v, "ability:" .. path end
+		end
+		if type(Game.GetAbilityInfo) == "function" then
+			v, path = DEP_HG.RangeIn(Game.GetAbilityInfo(abId), "Game.GetAbilityInfo")
+			if v ~= nil then return v, "ability:" .. path end
+		end
+	end
+	if type(info) == "table" and type(Game.GetItemInfoByType) == "function" then
+		for _, f in ipairs({ "itemTypeId", "itemId", "deployableTypeId" }) do
+			local it = info[f]
+			if it ~= nil then
+				v, path = DEP_HG.RangeIn(Game.GetItemInfoByType(it), "Game.GetItemInfoByType(" .. f .. ")")
+				if v ~= nil then return v, "item:" .. path end
+			end
+		end
+	end
+	return DEP_HG.RADIUS_DEFAULT, "default:" .. string.format("%.2f", DEP_HG.RADIUS_DEFAULT)
 end
 
 -- Put one panel on the circle: angle a (radians), yaw (degrees), radius.
@@ -3076,11 +3216,20 @@ function DEP_HG.PlacePanel(P, a, yaw, radius, z, dur)
 	P.ANCHOR:SetParam("rotation", {axis={x=0, y=0, z=1}, angle=yaw})
 end
 
+-- Radius of one ring: your own Healing Generators use your module Range (or Tier 1),
+-- other players' Healing Generators use their own detected range or Tier 1.
+function DEP_HG.RingRadius(R)
+	if R ~= nil and R.OTHER then
+		return R.RADIUS or DEP_HG.RADIUS_DEFAULT, R.RANGE_SOURCE or "default"
+	end
+	return DEP_HG.Radius()
+end
+
 -- Move every panel of a ring to its place for the ring's current base angle.
 function DEP_HG.Layout(R, baseOverride, dur)
 	if R == nil or R.PARTS == nil then return end
 	local n = DEP_HG.PANELS
-	local radius = DEP_HG.Radius()
+	local radius = DEP_HG.RingRadius(R)
 	-- band bottom sits at the lift height
 	local z = DEP_HG.Offset() + DEP_HG.Band() * 0.5
 	local base = baseOverride or R.BASE or 0
@@ -3238,8 +3387,9 @@ function DEP_HG.MakePanel(R, extra, wpx, hpx)
 	return P
 end
 
-function DEP_HG.Create(tag, entityId)
-	local R = { tag = tag, entityId = entityId, PARTS = {}, BASE = 0 }
+function DEP_HG.Create(tag, entityId, other)
+	local R = { tag = tag, entityId = entityId, PARTS = {}, BASE = 0, OTHER = other == true }
+	if R.OTHER then R.RADIUS, R.RANGE_SOURCE = DEP_HG.OtherRange(entityId) end
 	DEP_HG.rings[tag] = R
 	DEP_HG.BuildPanels(R)
 	DEP_HG.Apply(R)
@@ -3252,7 +3402,7 @@ end
 function DEP_HG.BuildPanels(R)
 	DEP_HG.ClearPanels(R)
 	local n = DEP_HG.PANELS
-	local radius = DEP_HG.Radius()
+	local radius = DEP_HG.RingRadius(R)
 	local texPpm = DEP_HG.TEX_PX_PER_M or 64
 	local wpx = 2 * radius * math.tan(math.pi / n) * texPpm
 	local hpx = DEP_HG.Band() * texPpm
@@ -3315,7 +3465,7 @@ end
 -- Radius, colour and opacity.
 function DEP_HG.Apply(R)
 	if R == nil then return end
-	if R.RADIUS_BUILT ~= DEP_HG.Radius() or R.BAND_BUILT ~= DEP_HG.Band() then DEP_HG.BuildPanels(R) end
+	if R.RADIUS_BUILT ~= DEP_HG.RingRadius(R) or R.BAND_BUILT ~= DEP_HG.Band() then DEP_HG.BuildPanels(R) end
 	DEP_HG.Layout(R)
 	for _, P in ipairs(R.PARTS) do
 		if P.FILL ~= nil then
@@ -3372,8 +3522,22 @@ function DEP_HG.SyncAll()
 	end
 	for _, tag in ipairs(gone) do DEP_HG.Remove(tag) end
 	for tag, entityId in pairs(DEP_HG.stations) do
-		if DEP_HG.rings[tag] == nil then
-			DEP_HG.Create(tag, entityId)
+		local R = DEP_HG.rings[tag]
+		local other = DEP_HG.others ~= nil and DEP_HG.others[tag] == true
+		if R ~= nil and (R.OTHER == true) ~= other then
+			-- an unowned generator became tracked as yours (or the other way): rebuild once
+			DEP_HG.Remove(tag)
+			R = nil
+		end
+		if R == nil then
+			R = DEP_HG.Create(tag, entityId, other)
+		end
+		if other then
+			local r, source = DEP_HG.OtherRange(entityId)
+			if R.RADIUS ~= r or R.RANGE_SOURCE ~= source then
+				R.RADIUS, R.RANGE_SOURCE = r, source
+				DEP_HG.Apply(R)
+			end
 		end
 	end
 	for _, R in pairs(DEP_HG.rings) do
