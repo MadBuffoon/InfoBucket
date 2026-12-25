@@ -11,6 +11,7 @@ require "lib/lib_ToolTip";
 require "lib/lib_MultiArt";
 require "lib/lib_Callback2";
 require "lib/lib_math";
+require "lib/lib_WebCache";
 end
 
 local message;
@@ -260,8 +261,102 @@ local LastTargetName = ""
 local LastTargetTitle = ""
 
 
+-- Cyrillic / unsupported-character font fallback for the target name (from Core Action Bar)
+-- TargetName uses Eurostile Bold (Bold_19), which has no Cyrillic (same glyph
+-- coverage as Eurostile Demi). When the target name has a character Bold cannot
+-- draw, the whole TargetName widget switches to Ubuntu Medium 18 (there is no
+-- Ubuntu Bold 19), and switches back to Bold_19 for a supported name.
+-- Firefall sets the font per widget, not per letter. Self-contained: does not
+-- depend on Core Chat. One table, so no extra top-level locals are used.
+IB_FONTFB = {
+	bold = "Bold_19",
+	ubuntu = "UbuntuMedium_18",
+	current = "Bold_19",
+}
+-- Extra characters Bold can draw, besides ASCII 0x20-0x7E and Latin-1 0xA0-0xFF.
+IB_FONTFB.extra = {
+	[0x131] = true, [0x141] = true, [0x142] = true, [0x152] = true, [0x153] = true,
+	[0x160] = true, [0x161] = true, [0x178] = true, [0x17D] = true, [0x17E] = true,
+	[0x192] = true, [0x2C6] = true, [0x2C7] = true, [0x2C9] = true,
+	[0x2D8] = true, [0x2D9] = true, [0x2DA] = true, [0x2DB] = true, [0x2DC] = true, [0x2DD] = true,
+	[0x3A9] = true, [0x3BC] = true, [0x3C0] = true,
+	[0x2010] = true, [0x2013] = true, [0x2014] = true,
+	[0x2018] = true, [0x2019] = true, [0x201A] = true,
+	[0x201C] = true, [0x201D] = true, [0x201E] = true,
+	[0x2020] = true, [0x2021] = true, [0x2022] = true, [0x2026] = true,
+	[0x2030] = true, [0x2039] = true, [0x203A] = true, [0x2044] = true,
+	[0x20AC] = true, [0x2113] = true, [0x2122] = true, [0x2126] = true, [0x212E] = true,
+	[0x2202] = true, [0x2206] = true, [0x220F] = true, [0x2211] = true, [0x2212] = true,
+	[0x2215] = true, [0x2219] = true, [0x221A] = true, [0x221E] = true, [0x222B] = true,
+	[0x2248] = true, [0x2260] = true, [0x2264] = true, [0x2265] = true,
+	[0x2460] = true, [0x25CA] = true, [0xFB01] = true, [0xFB02] = true,
+}
+
+function IB_FONTFB.Supported(cp)
+	if cp == nil then return false; end
+	if cp < 0x20 then return true; end
+	if cp >= 0x20 and cp <= 0x7E then return true; end
+	if cp >= 0xA0 and cp <= 0xFF then return true; end
+	return IB_FONTFB.extra[cp] == true;
+end
+
+-- True when text has a character Eurostile Bold cannot draw.
+function IB_FONTFB.Needs(text)
+	if type(text) ~= "string" or text == "" then return false; end
+	local i = 1;
+	local n = string.len(text);
+	while i <= n do
+		local b1 = string.byte(text, i);
+		if b1 < 0x80 then
+			if b1 == 0x7F then return true; end
+			i = i + 1;
+		else
+			local cp, len = nil, 1;
+			local b2 = string.byte(text, i + 1);
+			local b3 = string.byte(text, i + 2);
+			local b4 = string.byte(text, i + 3);
+			if b1 >= 0xC2 and b1 <= 0xDF and b2 ~= nil and b2 >= 0x80 and b2 <= 0xBF then
+				cp = (b1 - 0xC0) * 64 + (b2 - 0x80);
+				len = 2;
+			elseif b1 >= 0xE0 and b1 <= 0xEF and b2 ~= nil and b3 ~= nil
+				and b2 >= 0x80 and b2 <= 0xBF and b3 >= 0x80 and b3 <= 0xBF then
+				cp = (b1 - 0xE0) * 4096 + (b2 - 0x80) * 64 + (b3 - 0x80);
+				len = 3;
+			elseif b1 >= 0xF0 and b1 <= 0xF4 and b2 ~= nil and b3 ~= nil and b4 ~= nil
+				and b2 >= 0x80 and b2 <= 0xBF and b3 >= 0x80 and b3 <= 0xBF and b4 >= 0x80 and b4 <= 0xBF then
+				cp = (b1 - 0xF0) * 262144 + (b2 - 0x80) * 4096 + (b3 - 0x80) * 64 + (b4 - 0x80);
+				len = 4;
+			end
+			if cp == nil or not IB_FONTFB.Supported(cp) then return true; end
+			i = i + len;
+		end
+	end
+	return false;
+end
+
+-- Font TargetName should use for this name.
+function IB_FONTFB.Pick(text)
+	if IB_FONTFB.Needs(text) then return IB_FONTFB.ubuntu; end
+	return IB_FONTFB.bold;
+end
+
+-- Switch TargetName's font only when it changes. SetFont can clear a widget's
+-- text, so call this BEFORE setting the text. Returns the font now in use.
+function IB_FONTFB.Apply(widget, text)
+	local font = IB_FONTFB.Pick(text);
+	if widget == nil or widget.SetFont == nil then return IB_FONTFB.current; end
+	if IB_FONTFB.current ~= font then
+		widget:SetFont(font);
+		IB_FONTFB.current = font;
+	end
+	return font;
+end
+
 function RefreshTargetText()
-	UI.Target.Name:SetText(FitText(LastTargetName, "Bold_19", TARGET_NAME_WIDTH))
+	-- Dynamic fallback: Cyrillic/unsupported name -> UbuntuMedium_18, else Bold_19.
+	-- Font is set before the text, and the width fit measures with that same font.
+	local nameFont = IB_FONTFB.Apply(UI.Target.Name, LastTargetName)
+	UI.Target.Name:SetText(FitText(LastTargetName, nameFont, TARGET_NAME_WIDTH))
 	UI.Target.Title:SetText(FitText(LastTargetTitle, "UbuntuBold_13", TARGET_TITLE_WIDTH))
 end
 
@@ -310,87 +405,98 @@ InterfaceOptions.NotifyOnDisplay(true)
 InterfaceOptions.NotifyOnLoaded(true)
  
 --## General
--- The Enable InfoBucket master switch was removed: sections are turned on/off
--- with the Show / Hide Sections tick boxes below. InfoBucket itself is always on.
-InterfaceOptions.StartGroup({label = "General", subtab = {"General"}})
+-- "Enable Infobucket" master switch (Dec 25, 2026): off hides all 5 hub sections
+-- (Health, Ammo, Energy, Target, Skill Slots) and pauses their updates. The old
+-- "ENABLED" saved value is still ignored (see OnMessageOption.ENABLED).
+-- Subsections follow the Core Action Bar settings layout (Dec 25, 2026).
+InterfaceOptions.StartGroup({label = "Display", subtab = {"General"}})
+InterfaceOptions.AddCheckBox({id="InfobucketEnabled", label="Enable Infobucket", default=true, subtab = {"General"},
+	tooltip = "Turns all of Infobucket on or off: health, ammo, energy, target info and skill slots. Your other settings are kept while it is off."})
 InterfaceOptions.AddCheckBox({id="ShortNumbers", label="Shorten big numbers (12.3K, 1.2M)", default=true, subtab = {"General"}})
 InterfaceOptions.AddSlider({id="BackGroundOpacity", label="Background darkness", default=100, min = 10, max = 100, inc = 5, suffix = "%", subtab = {"General"}})
-	-- Stock HUD: hide the base game's own health and energy displays (both off by default)
+	InterfaceOptions.AddCheckBox({id="GeneralReloadUiButton", label="Show Reload UI button on ESC menu", default=true, subtab = {"General"},
+		tooltip = "Shows a Reload UI button near the bottom center of the screen while the ESC / Dashboard menu is open. Clicking it reloads the UI, same as /reloadui."})
+InterfaceOptions.StopGroup({subtab = {"General"}})
+InterfaceOptions.StartGroup({label = "Stock HUD Bars", subtab = {"General"}})
 	InterfaceOptions.AddCheckBox({id="HideStockHealth", label="Hide the stock health bar", default=false, subtab = {"General"},
 		tooltip = "Hides the base game's health number on the bottom bar (and the stock Health Bar, if you turned that on). The bottom bar also holds the abilities, so they hide with it."})
 	InterfaceOptions.AddCheckBox({id="HideStockEnergy", label="Hide the stock energy bar", default=false, subtab = {"General"},
 		tooltip = "Hides the base game's energy bar (the arc beside your crosshair)."})
-	-- Reset button (made from a tick box, because this client has no option buttons)
+InterfaceOptions.StopGroup({subtab = {"General"}})
+InterfaceOptions.StartGroup({label = "Reset", subtab = {"General"}})
 	InterfaceOptions.AddCheckBox({id="ResetAllPos", label="Reset all positions and scales", default=false, subtab = {"General"},
 		tooltip = "Tick this box to put every InfoBucket frame back where it started, at 100% size. Click it again to untick it; every click resets."})
-	InterfaceOptions.AddCheckBox({id="GeneralReloadUiButton", label="Show Reload UI button on ESC menu", default=true, subtab = {"General"},
-		tooltip = "Shows a Reload UI button near the bottom center of the screen while the ESC / Dashboard menu is open. Clicking it reloads the UI, same as /reloadui."})
 InterfaceOptions.StopGroup({subtab = {"General"}})
 -- Chat settings are not added here: InfoBucket Chat has its own options entry.
-InterfaceOptions.StartGroup({label = "Show / Hide Sections", subtab = {"General"}})
-	InterfaceOptions.AddCheckBox({id="GeneralToggleHealth", label="Show health", default=true, subtab = {"General"},
-		tooltip = "Turns the Health section on or off. Same as \"Show health\" in the Health tab."})
-	InterfaceOptions.AddCheckBox({id="GeneralToggleAmmo", label="Show ammo", default=true, subtab = {"General"},
-		tooltip = "Turns the Ammo section on or off. Same as \"Show ammo\" in the Ammo tab."})
-	InterfaceOptions.AddCheckBox({id="GeneralToggleEnergy", label="Show energy", default=true, subtab = {"General"},
-		tooltip = "Turns the Energy section on or off. Same as \"Show energy\" in the Energy tab."})
-	InterfaceOptions.AddCheckBox({id="GeneralToggleTarget", label="Show target info", default=true, subtab = {"General"},
-		tooltip = "Turns the Target section on or off. Same as \"Show target info\" in the Target tab."})
-	InterfaceOptions.AddCheckBox({id="GeneralToggleSkillSlots", label="Show skill slots", default=true, subtab = {"General"},
-		tooltip = "Turns the Skill Slots on or off. Same as \"Show skill slots\" in the Skill Slots tab."})
-InterfaceOptions.StopGroup({subtab = {"General"}})	-- closes Show / Hide Sections
+-- The "Show / Hide Sections" group was removed (Dec 25, 2026): each section's own
+-- subtab already has its "Show ..." tick box.
 
 --## Health
 InterfaceOptions.StartGroup({id="HealthEnabled", label="Show health", checkbox = true, default=true, subtab = {"Health"}})
 InterfaceOptions.AddCheckBox({id="HealthBackGround", label="Show background", default=true, subtab = {"Health"}})
+InterfaceOptions.AddCheckBox({id="HealthVehicle", label="Show while in a vehicle", default=true, subtab = {"Health"}})
+	InterfaceOptions.AddCheckBox({id="ResetHealthPos", label="Reset position and scale", default=false, subtab = {"Health"}, tooltip = "Tick this box to put this frame back where it started, at 100% size. Click it again to untick it; every click resets."})
+InterfaceOptions.StopGroup({subtab = {"Health"}})
+InterfaceOptions.StartGroup({label="Fade", subtab = {"Health"}})
 InterfaceOptions.AddCheckBox({id="HealthHided", label="Fade out when health is full", default=false, subtab = {"Health"}})
 InterfaceOptions.AddSlider({id="HealthDelay", label="Wait before fading", default=1, min = 0, max = 10, inc = 0.5, suffix = "s", subtab = {"Health"}})
-InterfaceOptions.AddCheckBox({id="HealthVehicle", label="Show while in a vehicle", default=true, subtab = {"Health"}})
+InterfaceOptions.StopGroup({subtab = {"Health"}})
+InterfaceOptions.StartGroup({label="Low Health Colors", subtab = {"Health"}})
 InterfaceOptions.AddSlider({id="HealthWarnYellow", label="Turn yellow below", default=60, min = 0, max = 100, inc = 5, suffix = "%", subtab = {"Health"}})
 InterfaceOptions.AddSlider({id="HealthWarnOrange", label="Turn orange below", default=30, min = 0, max = 100, inc = 5, suffix = "%", subtab = {"Health"}})
 InterfaceOptions.AddSlider({id="HealthWarnRed", label="Turn red below", default=15, min = 0, max = 100, inc = 5, suffix = "%", subtab = {"Health"}})
-	-- Reset button (made from a tick box, because this client has no option buttons)
-	InterfaceOptions.AddCheckBox({id="ResetHealthPos", label="Reset position and scale", default=false, subtab = {"Health"}, tooltip = "Tick this box to put this frame back where it started, at 100% size. Click it again to untick it; every click resets."})
 InterfaceOptions.StopGroup({subtab = {"Health"}})
 --## Ammo
 InterfaceOptions.StartGroup({id="AmmoEnabled", label="Show ammo", checkbox = true, default=true, subtab = {"Ammo"}})
 InterfaceOptions.AddCheckBox({id="AmmoBackGround", label="Show background", default=true, subtab = {"Ammo"}})
+InterfaceOptions.AddCheckBox({id="AmmoVehicle", label="Show while in a vehicle", default=true, subtab = {"Ammo"}})
+	InterfaceOptions.AddCheckBox({id="ResetAmmoPos", label="Reset position and scale", default=false, subtab = {"Ammo"}, tooltip = "Tick this box to put this frame back where it started, at 100% size. Click it again to untick it; every click resets."})
+InterfaceOptions.StopGroup({subtab = {"Ammo"}})
+InterfaceOptions.StartGroup({label="Fade", subtab = {"Ammo"}})
 InterfaceOptions.AddCheckBox({id="AmmoHide", label="Fade out when ammo is full", default=false, subtab = {"Ammo"}})
 InterfaceOptions.AddSlider({id="DelayTimeAmmo", label="Wait before fading", default=1, min = 0, max = 10, inc = 0.5, suffix = "s", subtab = {"Ammo"}})
-InterfaceOptions.AddCheckBox({id="AmmoVehicle", label="Show while in a vehicle", default=true, subtab = {"Ammo"}})
+InterfaceOptions.StopGroup({subtab = {"Ammo"}})
+InterfaceOptions.StartGroup({label="Low Ammo Colors", subtab = {"Ammo"}})
 InterfaceOptions.AddSlider({id="AmmoWarnOrange", label="Turn orange below", default=30, min = 0, max = 100, inc = 5, suffix = "%", subtab = {"Ammo"}})
 InterfaceOptions.AddSlider({id="AmmoWarnRed", label="Turn red below", default=15, min = 0, max = 100, inc = 5, suffix = "%", subtab = {"Ammo"}})
-	-- Reset button (made from a tick box, because this client has no option buttons)
-	InterfaceOptions.AddCheckBox({id="ResetAmmoPos", label="Reset position and scale", default=false, subtab = {"Ammo"}, tooltip = "Tick this box to put this frame back where it started, at 100% size. Click it again to untick it; every click resets."})
 InterfaceOptions.StopGroup({subtab = {"Ammo"}})
 --## Energy
 InterfaceOptions.StartGroup({id="EnergyEnabled", label="Show energy", checkbox = true, default=true, subtab = {"Energy"}})
 InterfaceOptions.AddCheckBox({id="EnergyBackGround", label="Show background", default=true, subtab = {"Energy"}})
+InterfaceOptions.AddCheckBox({id="EnergyVehicle", label="Show while in a vehicle", default=true, subtab = {"Energy"}})
+	InterfaceOptions.AddCheckBox({id="ResetEnergyPos", label="Reset position and scale", default=false, subtab = {"Energy"}, tooltip = "Tick this box to put this frame back where it started, at 100% size. Click it again to untick it; every click resets."})
+InterfaceOptions.StopGroup({subtab = {"Energy"}})
+InterfaceOptions.StartGroup({label="Fade", subtab = {"Energy"}})
 InterfaceOptions.AddCheckBox({id="EnergyHide", label="Fade out when energy is full", default=true, subtab = {"Energy"}})
 InterfaceOptions.AddSlider({id="EnergyDelay", label="Wait before fading", default=1, min = 0, max = 10, inc = 0.5, suffix = "s", subtab = {"Energy"}})
-InterfaceOptions.AddCheckBox({id="EnergyVehicle", label="Show while in a vehicle", default=true, subtab = {"Energy"}})
-	-- Reset button (made from a tick box, because this client has no option buttons)
-	InterfaceOptions.AddCheckBox({id="ResetEnergyPos", label="Reset position and scale", default=false, subtab = {"Energy"}, tooltip = "Tick this box to put this frame back where it started, at 100% size. Click it again to untick it; every click resets."})
 InterfaceOptions.StopGroup({subtab = {"Energy"}})
 --## Target
 InterfaceOptions.StartGroup({id="TargetEnabled", label="Show target info", checkbox = true, default=true, subtab = {"Target"}})
 InterfaceOptions.AddCheckBox({id="TargetBackGround", label="Show background", default=true, subtab = {"Target"}})
+InterfaceOptions.AddCheckBox({id="TargetVehicle", label="Show while in a vehicle", default=false, subtab = {"Target"}})
+InterfaceOptions.AddCheckBox({id="ResetTargetPos", label="Reset position and scale", default=false, subtab = {"Target"}, tooltip = "Tick this box to put this frame back where it started, at 100% size. Click it again to untick it; every click resets."})
+InterfaceOptions.StopGroup({subtab = {"Target"}})
+InterfaceOptions.StartGroup({label="Fade", subtab = {"Target"}})
 InterfaceOptions.AddCheckBox({id="TargetHide", label="Fade out when there is no target", default=true, subtab = {"Target"}})
 InterfaceOptions.AddSlider({id="TargetDelay", label="Wait before fading", default=1, min = 0, max = 10, inc = 0.5, suffix = "s", subtab = {"Target"}})
-InterfaceOptions.AddSlider({id="TargetHold", label="Keep last target (seconds)", default=3, min = 0, max = 10, inc = 0.5, suffix = "s", subtab = {"Target"}})
-InterfaceOptions.AddCheckBox({id="TargetVehicle", label="Show while in a vehicle", default=false, subtab = {"Target"}})
+InterfaceOptions.AddSlider({id="TargetHold", label="Keep last target", default=3, min = 0, max = 10, inc = 0.5, suffix = "s", subtab = {"Target"}})
+InterfaceOptions.StopGroup({subtab = {"Target"}})
+InterfaceOptions.StartGroup({label="Which Targets", subtab = {"Target"}})
 InterfaceOptions.AddCheckBox({id="TargetHostile", label="Show hostile targets", default=true, subtab = {"Target"}, tooltip = "Enemies: hostile creatures, hostile NPCs and hostile deployables."})
 InterfaceOptions.AddCheckBox({id="TargetSquad", label="Show squad members", default=true, subtab = {"Target"}, tooltip = "Players in your squad."})
 InterfaceOptions.AddCheckBox({id="TargetPLAYER", label="Show other players", default=true, subtab = {"Target"}, tooltip = "Friendly players who are not in your squad."})
 InterfaceOptions.AddCheckBox({id="TargetFriendlyNPC", label="Show friendly NPCs", default=true, subtab = {"Target"}, tooltip = "Town NPCs, vendors and mission givers."})
 InterfaceOptions.AddCheckBox({id="TargetOther", label="Show deployables and other targets", default=true, subtab = {"Target"}, tooltip = "Everything else: friendly deployables, thumpers, vehicles, turrets and neutral wildlife."})
+InterfaceOptions.StopGroup({subtab = {"Target"}})
+InterfaceOptions.StartGroup({label="Extra Info", subtab = {"Target"}})
 InterfaceOptions.AddCheckBox({id="TargetShowBattleframe", label="Show target battleframe", default=false, subtab = {"Target"}, tooltip = "Shows a player's battleframe type, for example Engineer or Biotech."})
-InterfaceOptions.AddCheckBox({id="TargetShowTitle", label="Show target title", default=true, subtab = {"Target"}, tooltip = "Shows the target's title, for example Master Chef or Classified Tech Vendor. Titles were always shown before, so this starts on."})
+InterfaceOptions.AddCheckBox({id="TargetShowTitle", label="Show target title", default=true, subtab = {"Target"}, tooltip = "Shows the target's title, for example Master Chef or Classified Tech Vendor."})
 InterfaceOptions.AddCheckBox({id="TargetShowDistance", label="Show target distance", default=false, subtab = {"Target"}, tooltip = "Shows how far away the target is, for example 33m."})
 InterfaceOptions.AddSlider({id="TargetMaxDistance", label="Max target distance", default=100, min = 0, max = 300, inc = 5, suffix = "m", subtab = {"Target"}, tooltip = "Hides targets farther away than this distance. Set it to 0 for no limit."})
-	-- Reset button (made from a tick box, because this client has no option buttons)
-	InterfaceOptions.AddCheckBox({id="TargetDebug", label="Debug mode (write target info to console.log)", default=false, subtab = {"Target"}, tooltip = "When on, every new target writes all the info the game gives about it to console.log, marked [IB-TARGET-DEBUG]."})
-InterfaceOptions.AddCheckBox({id="ResetTargetPos", label="Reset position and scale", default=false, subtab = {"Target"}, tooltip = "Tick this box to put this frame back where it started, at 100% size. Click it again to untick it; every click resets."})
+InterfaceOptions.StopGroup({subtab = {"Target"}})
+
+InterfaceOptions.StartGroup({label="Debug", subtab = {"Target"}})
+InterfaceOptions.AddCheckBox({id="TargetDebug", label="Debug log", default=false, subtab = {"Target"}, tooltip = "When on, every new target writes all the info the game gives about it to console.log, marked [IB-TARGET-DEBUG]."})
 InterfaceOptions.StopGroup({subtab = {"Target"}})
 
 end
@@ -509,10 +615,22 @@ UI.General.UpdateVisibility =
 --## Enabled
 OnMessageOption.ENABLED =
 	function (message)
-		-- Enable InfoBucket was removed: ignore any old saved value, always stay on
-		UI.General.Enabled = true
-		UI.General.UpdateVisibility()
+		-- The old "ENABLED" saved value is ignored: the master switch is "InfobucketEnabled"
+		-- (a new id, so an old saved "off" can never turn Infobucket off by surprise).
 	end	
+
+--## Enable Infobucket (master switch, General tab, Dec 25, 2026)
+local function IBHubToBool(v)
+	return not (v == false or v == "false" or v == 0 or v == "0")
+end
+OnMessageOption.InfobucketEnabled =
+	function (message)
+		UI.General.Enabled = IBHubToBool(message)
+		-- Health, Ammo, Energy and Target: each section still follows its own "Show ..." tick box
+		UI.General.UpdateVisibility()
+		-- Skill Slots
+		if IBHubUpdateSkillSlots ~= nil then IBHubUpdateSkillSlots() end
+	end
 	
 	
 --## Health
@@ -1134,6 +1252,7 @@ function ClearAndHideTargetFrame()   -- global: the HUD Editor preview (later in
 	LastTargetName = ""
 	LastTargetTitle = ""
 	UI.Target.Name:SetText("")
+	IB_FONTFB.Apply(UI.Target.Name, "")   -- back to Bold_19 for the next target
 	UI.Target.Title:SetText("")
 	UI.Target.Level:SetText("")
 	UI.Target.HP:SetText("")
@@ -2044,6 +2163,13 @@ local Settings = {
 	ChargeReadyRepeatInCombat = false,  -- repeat the charge ready sound while in combat and slot 4 is full
 	ChargeReadyRepeatDelay = 10,        -- seconds between repeats, 5..60
 	ChargesMultiDeployTurret = 0,   -- Skill Charges: 0 = Auto, 1 = Off, 2-6 = custom max charges
+	HkmReadyRed = true,             -- slot 4 H.K.M. ring + percent turn red at 100% ready
+	BuffTimerFortify = true,        -- Fortify countdown in the Fortify slot
+	BuffTimerColor = {tint = "00C9FF", alpha = 1},          -- Fortify countdown color
+	BuffTimerNecrosis = true,       -- Necrosis countdown in the Necrosis slot
+	NecrosisTimerColor = {tint = "CAFF00", alpha = 1},      -- Necrosis countdown color
+	BuffTimerPoisonTrail = true,    -- Poison Trail countdown in the Poison Trail slot
+	PoisonTrailTimerColor = {tint = "CAFF00", alpha = 1},   -- Poison Trail countdown color
 }
 
 local KEY_LABELS = {[187] = "=", [189] = "-", [220] = "\\"}
@@ -2096,12 +2222,22 @@ local function keyLabel(code)
 end
 
 -- Text for a key code: the game's own name if we can get it, else our table.
+-- Labels the game returns for a key that is not bound (compared trimmed + uppercase)
+local UNBOUND_KEY_LABELS = {
+	["NONE"] = true, ["UNBOUND"] = true, ["UNASSIGNED"] = true, ["UNKNOWN"] = true, ["N/A"] = true,
+}
+
 local function bindLabel(code)
 	code = tonumber(code)
 	if not code or code <= 0 then return nil end
 	if System and System.GetKeycodeString and not KEY_LABELS[code] then
 		local name = System.GetKeycodeString(code)
-		if type(name) == "string" and name ~= "" then return name end
+		if type(name) == "string" then
+			local trimmed = string.upper((string.gsub(name, "^%s*(.-)%s*$", "%1")))
+			-- Unbound keys come back as "None"; treat them as unbound so the slot number shows
+			if trimmed ~= "" and not UNBOUND_KEY_LABELS[trimmed] then return name end
+			return nil
+		end
 	end
 	return keyLabel(code)
 end
@@ -2112,6 +2248,8 @@ local function spectatingNow()
 end
 
 local function playable()
+	-- "Enable Infobucket" master switch (General tab): off hides the skill slots too
+	if UI and UI.General and UI.General.Enabled == false then return false end
 	return Settings.Enabled and ready and inZone and hudVisible and not inVehicle
 		and not spectatingNow() and Player.IsReady()
 end
@@ -2130,8 +2268,16 @@ end
 -- Skill slots section in InfoBucket's Interface options (ActionBar prefix keeps the ids unique)
 InterfaceOptions.StartGroup({id = "ActionBarEnabled", label = "Show skill slots", checkbox = true, default = Settings.Enabled, subtab = {"Skill Slots"}})
 InterfaceOptions.AddCheckBox({id = "ActionBarHideStock", label = "Hide the stock bottom bar and charge bar", default = Settings.HideStock, subtab = {"Skill Slots"},
-	tooltip = "Also hides the other widgets on the stock bottom bar: health, ammo and energy. Turn this off to bring them back."})
-InterfaceOptions.AddCheckBox({id = "ActionBarDebug", label = "Debug log (console.log)", default = Settings.Debug, subtab = {"Skill Slots"}})
+	tooltip = "Hides the base game's bottom bar (abilities, health and ammo) and the stock charge bar while the skill slots are shown. Turn this off to bring them back. The General tab also has separate 'Hide the stock health bar' and 'Hide the stock energy bar' options."})
+-- Reset button (made from a tick box, because this client has no option buttons)
+InterfaceOptions.AddCheckBox({id = "ResetActionBarPos", label = "Reset position and scale", default = false, subtab = {"Skill Slots"},
+	tooltip = "Tick this box to put all 5 skill slots back where they started, at 100% size. Click it again to untick it; every click resets."})
+InterfaceOptions.StopGroup({subtab = {"Skill Slots"}})
+
+-- Slot 4 Charge Ring (Core Action Bar layout)
+InterfaceOptions.StartGroup({label = "Slot 4 Charge Ring", subtab = {"Skill Slots"}})
+InterfaceOptions.AddCheckBox({id = "ActionBarHkmReadyRed", label = "Red H.K.M. ring at 100%", default = Settings.HkmReadyRed, subtab = {"Skill Slots"},
+	tooltip = "When on, slot 4 turns red at 100% ready. When off, it uses the brightened ring color."})
 -- slot 4 (H.K.M.) charge: show the green ring, the percent, or both
 InterfaceOptions.AddChoiceMenu({id = "ActionBarChargeDisplay", label = "Slot 4 charge display", default = Settings.ChargeDisplay, subtab = {"Skill Slots"}})
 InterfaceOptions.AddChoiceEntry({menuId = "ActionBarChargeDisplay", val = "ring", label = "Charge Ring", subtab = {"Skill Slots"}})
@@ -2145,6 +2291,10 @@ end
 -- brightness of the slot 4 charge ring: below 100% fades it, above 100% makes it glow brighter
 InterfaceOptions.AddSlider({id = "ActionBarChargeRingBrightness", label = "Charge ring brightness", default = Settings.ChargeRingBrightness, min = 25, max = 200, inc = 5, suffix = "%", subtab = {"Skill Slots"},
 	tooltip = "Below 100% the charge ring fades. Above 100% extra copies of the ring are drawn on top so it glows brighter."})
+InterfaceOptions.StopGroup({subtab = {"Skill Slots"}})
+
+-- Charge ready sounds (slot 4 H.K.M.)
+InterfaceOptions.StartGroup({label = "Charge Ready Sound", subtab = {"Skill Slots"}})
 -- sound played once when the slot 4 H.K.M. charge reaches 100% (same sounds as the chat notifications)
 InterfaceOptions.AddChoiceMenu({id = "ActionBarChargeReadySound", label = "Charge ready sound", default = Settings.ChargeReadySound, subtab = {"Skill Slots"},
 	tooltip = "Plays a sound once when the slot 4 H.K.M. charge becomes full (100%). None = no sound. Picking a sound plays it once so you can hear it."})
@@ -2177,15 +2327,45 @@ InterfaceOptions.AddCheckBox({id = "ActionBarChargeReadyRepeatInCombat", label =
 	tooltip = "While you are in combat and the slot 4 H.K.M. is full (100%), play the Charge ready sound again every few seconds. Needs a Charge ready sound other than None. Combat means you dealt or took damage in the last 15 seconds."})
 InterfaceOptions.AddSlider({id = "ActionBarChargeReadyRepeatDelay", label = "Charge sound repeat delay (s)", default = Settings.ChargeReadyRepeatDelay, min = 5, max = 60, inc = 1, suffix = " s", subtab = {"Skill Slots"},
 	tooltip = "Seconds between repeats of the charge ready sound while in combat with the H.K.M. full. Only used when Repeat charge sound in combat is on."})
--- Reset button (made from a tick box, because this client has no option buttons)
-InterfaceOptions.AddCheckBox({id = "ResetActionBarPos", label = "Reset position and scale", default = false, subtab = {"Skill Slots"},
-	tooltip = "Tick this box to put all 5 skill slots back where they started, at 100% size. Click it again to untick it; every click resets."})
 InterfaceOptions.StopGroup({subtab = {"Skill Slots"}})
 
 -- Skill Charges: max charges for each skill (all tiers of the skill together)
 InterfaceOptions.StartGroup({label = "Skill Charges", subtab = {"Skill Slots"}})
 InterfaceOptions.AddSlider({id = "ActionBarChargesMultiDeployTurret", label = "Multi Deploy Turret", default = 0, min = 0, max = 6, inc = 1, subtab = {"Skill Slots"},
-	tooltip = "How many charges Multi Deploy Turret has (all tiers: base, I, II, III...). 0 = Auto (3 for base/I/II, 4 for III+), 1 = Off, 2-6 = Custom max charges."})
+	tooltip = "How many charges Multi Deploy Turret has (all tiers: base, I, II, III...). 0 = Auto (3 on every tier), 1 = Off, 2-6 = Custom max charges."})
+InterfaceOptions.StopGroup({subtab = {"Skill Slots"}})
+
+-- One subsection per timed skill (Core Action Bar layout). Each has its own on/off toggle and countdown color.
+InterfaceOptions.StartGroup({label = "Fortify", subtab = {"Skill Slots"}})
+InterfaceOptions.AddCheckBox({id = "ActionBarBuffTimerFortify", label = "Show Fortify countdown", default = Settings.BuffTimerFortify, subtab = {"Skill Slots"},
+	tooltip = "Shows the Fortify buff countdown in the middle of the Fortify skill slot."})
+if InterfaceOptions.AddColorPicker then
+	InterfaceOptions.AddColorPicker({id = "ActionBarBuffTimerColor", label = "Fortify countdown color", default = {tint = "00C9FF", alpha = 1}, subtab = {"Skill Slots"},
+		tooltip = "Color of the Fortify buff countdown shown in the middle of the Fortify skill slot."})
+end
+InterfaceOptions.StopGroup({subtab = {"Skill Slots"}})
+
+InterfaceOptions.StartGroup({label = "Necrosis", subtab = {"Skill Slots"}})
+InterfaceOptions.AddCheckBox({id = "ActionBarBuffTimerNecrosis", label = "Show Necrosis countdown", default = Settings.BuffTimerNecrosis, subtab = {"Skill Slots"},
+	tooltip = "Shows the Necrosis duration countdown in the middle of the Necrosis skill slot."})
+if InterfaceOptions.AddColorPicker then
+	InterfaceOptions.AddColorPicker({id = "ActionBarNecrosisTimerColor", label = "Necrosis countdown color", default = {tint = "CAFF00", alpha = 1}, subtab = {"Skill Slots"},
+		tooltip = "Color of the Necrosis duration countdown shown in the middle of the Necrosis skill slot."})
+end
+InterfaceOptions.StopGroup({subtab = {"Skill Slots"}})
+
+InterfaceOptions.StartGroup({label = "Poison Trail", subtab = {"Skill Slots"}})
+InterfaceOptions.AddCheckBox({id = "ActionBarBuffTimerPoisonTrail", label = "Show Poison Trail countdown", default = Settings.BuffTimerPoisonTrail, subtab = {"Skill Slots"},
+	tooltip = "Shows the Poison Trail duration countdown in the middle of the Poison Trail skill slot."})
+if InterfaceOptions.AddColorPicker then
+	InterfaceOptions.AddColorPicker({id = "ActionBarPoisonTrailTimerColor", label = "Poison Trail countdown color", default = {tint = "CAFF00", alpha = 1}, subtab = {"Skill Slots"},
+		tooltip = "Color of the Poison Trail duration countdown shown in the middle of the Poison Trail skill slot."})
+end
+InterfaceOptions.StopGroup({subtab = {"Skill Slots"}})
+
+-- Debug log, kept at the bottom of the Skill Slots tab
+InterfaceOptions.StartGroup({label = "Debug", subtab = {"Skill Slots"}})
+InterfaceOptions.AddCheckBox({id = "ActionBarDebug", label = "Debug log", default = Settings.Debug, subtab = {"Skill Slots"}})
 InterfaceOptions.StopGroup({subtab = {"Skill Slots"}})
 
 -- Option ids in InfoBucket -> the names the InfoActionBar code uses
@@ -2200,6 +2380,13 @@ local OPTION_NAMES = {
 	ActionBarChargeReadyRepeatInCombat = "ChargeReadyRepeatInCombat",
 	ActionBarChargeReadyRepeatDelay = "ChargeReadyRepeatDelay",
 	ActionBarChargesMultiDeployTurret = "ChargesMultiDeployTurret",
+	ActionBarHkmReadyRed = "HkmReadyRed",
+	ActionBarBuffTimerFortify = "BuffTimerFortify",
+	ActionBarBuffTimerColor = "BuffTimerColor",
+	ActionBarBuffTimerNecrosis = "BuffTimerNecrosis",
+	ActionBarNecrosisTimerColor = "NecrosisTimerColor",
+	ActionBarBuffTimerPoisonTrail = "BuffTimerPoisonTrail",
+	ActionBarPoisonTrailTimerColor = "PoisonTrailTimerColor",
 }
 
 -- ----------------------------------------------------------------------------
@@ -2230,6 +2417,10 @@ local function makeSlot(index)
 		CHROME = focus:GetChild("chrome"),
 		-- the selection ring is drawn 3 times on top of itself to look brighter
 		CHOSEN = { focus:GetChild("chosen"), focus:GetChild("chosen2"), focus:GetChild("chosen3") },
+		BUFF_TEXT = focus:GetChild("buff_text"),   -- Fortify / Necrosis / Poison Trail countdown
+		BUFF_OUTLINE = {
+			focus:GetChild("buff_o1"), focus:GetChild("buff_o2"), focus:GetChild("buff_o3"), focus:GetChild("buff_o4"),
+		},
 		CD_TEXT = focus:GetChild("cd_text"),
 		CD_OUTLINE = {                         -- black copies behind the cooldown countdown
 			focus:GetChild("cd_o1"), focus:GetChild("cd_o2"), focus:GetChild("cd_o3"), focus:GetChild("cd_o4"),
@@ -2414,12 +2605,24 @@ local MULTI_CHARGE_NAMES = {
 -- Skill name without its tier: "Multi Deploy Turret III" -> "Multi Deploy Turret"
 -- (removes a trailing roman numeral I, II, III, IV, V ... after a space)
 local ROMAN = { I = 1, II = 2, III = 3, IV = 4, V = 5, VI = 6 }
+-- Item/ability names can carry quality or colour markers such as "^Q" / "^CY"
+-- (e.g. "Multi Turret IV^Q"); strip them before matching the name (Core Action Bar).
+local function cleanSkillName(name)
+	if name == nil then return nil end
+	local s = tostring(name):gsub("%^%a%a?", "")
+	return (s:gsub("%s+$", ""))
+end
+
 local function skillBaseName(name)
 	if name == nil then return nil end
-	local s = tostring(name):gsub("%s+$", "")
+	local s = cleanSkillName(name)
+	local numHead = string.match(s, "^(.-)%s+%d+$")
 	local head, tier = string.match(s, "^(.-)%s+(%a+)$")
 	if head ~= nil and ROMAN[string.upper(tier)] ~= nil and head ~= "" then
 		return head
+	end
+	if numHead ~= nil and numHead ~= "" then
+		return numHead
 	end
 	return s
 end
@@ -2427,7 +2630,7 @@ end
 -- Tier number from the name: no numeral = 0, I = 1, II = 2, III = 3 ...
 local function skillTier(name)
 	if name == nil then return 0 end
-	local tier = string.match(tostring(name):gsub("%s+$", ""), "%s+(%a+)$")
+	local tier = string.match(cleanSkillName(name), "%s+(%a+)$")
 	return (tier and ROMAN[string.upper(tier)]) or 0
 end
 
@@ -2435,8 +2638,8 @@ end
 local function autoCharges(name)
 	if name == nil then return nil end
 	if string.lower(skillBaseName(name)) == "multi deploy turret" then
-		if skillTier(name) >= 3 then return 4 end   -- III, IV ...
-		return 3                                   -- base, I, II
+		-- Live test (Dec 24, 2026): Multi Deploy Turret holds 3 charges on every tier, even Tier IV.
+		return 3
 	end
 	return nil
 end
@@ -2638,13 +2841,13 @@ local function maxCharges(abilityId, name, slot)
 	if not isMulti then return nil end
 	local api = apiMaxCharges(abilityId)
 	if api then return api end
-	local cap = attributeCap(itemInfo)
-	if cap then return cap end
+	-- Item attribute caps are no longer used for Auto: Core Action Bar settled on
+	-- 3 charges for Multi Deploy Turret on every tier (live test Dec 24, 2026).
 	-- Auto tier: Roman numeral on the item name first, then the ability name.
 	local tier = skillTier(itemName)
 	if tier == 0 then tier = skillTier(abilityName or name) end
-	if tier >= 3 then return 4 end   -- III, IV ...
-	return 3                         -- base, I, II
+	-- Auto is always 3 charges on every tier (Core Action Bar, live test Dec 24, 2026).
+	return 3
 end
 
 -- Seconds. System.GetClientTime() is the game clock in milliseconds and keeps moving.
@@ -3078,6 +3281,7 @@ end
 -- Charge ring colors. The chosen color is used while charging; when full the ring
 -- uses a brighter version (35% closer to white), or the old #A6FF6B for the default green.
 local CHARGE_DEFAULT_TINT = "5AE332"
+local HKM_READY_RED = "#FF4040"   -- slot 4 ring + percent at 100% ready (Core Action Bar)
 
 -- Turn a number 0-255 into two hex digits (no string.format, so it works the same everywhere)
 local HEX_DIGITS = "0123456789ABCDEF"
@@ -3164,6 +3368,8 @@ local function drawChargeRingFrame(SLOT, pct, showRing, full)
 	if frame > 100 then frame = 100 end
 	ring:SetRegion("c" .. frame)
 	local chargingColor, fullColor = chargeRingColors()
+	-- Red H.K.M. ring at 100% ready (Core Action Bar), unless turned off in Skill Slots
+	if Settings.HkmReadyRed then fullColor = HKM_READY_RED end
 	local tint = full and fullColor or chargingColor
 	ring:SetParam("tint", tint)
 	local alpha, boost = chargeRingBrightness()
@@ -3461,6 +3667,7 @@ local function drawChargeRing()
 	SLOT.pctShown = showPct
 	placePercent(SLOT)
 	local _, fullTextColor = chargeRingColors()
+	if Settings.HkmReadyRed then fullTextColor = HKM_READY_RED end
 	SLOT.PCT:SetTextColor(pct >= 0.999 and fullTextColor or "#FFFFFF")
 	local full = pct >= 0.999
 	if super then checkChargeReady(full, superCharge) else checkChargeReady(nil) end
@@ -3469,11 +3676,792 @@ local function drawChargeRing()
 	drawChargeRingFrame(SLOT, pct, showRing, full)
 end
 
+
+-- ----------------------------------------------------------------------------
+-- BUFF / EFFECT DURATION COUNTDOWNS (ported from Core Action Bar, pre-3D-HUD, Dec 25, 2026)
+-- Fortify, Necrosis and Poison Trail: centered countdown in their skill slot.
+-- Real scaled duration from garage_slot + gear_items (GarageScaled); the server
+-- state_dur_total wins for Poison Trail. Each skill has its own toggle + color.
+-- ----------------------------------------------------------------------------
+local B = {}
+
+local function setBuffOutlineText(textWidget, outlineList, text, show, colorHex)
+	if textWidget then
+		textWidget:SetText(text or "")
+		if colorHex then textWidget:SetTextColor(colorHex) end
+		textWidget:Show(show)
+	end
+	if outlineList then
+		for _, w in ipairs(outlineList) do
+			w:SetText(text or "")
+			w:Show(show)
+		end
+	end
+end
+
+-- /iab buff output: chat message plus console.log (same as Core Action Bar)
+local function Tell(text)
+	Component.GenerateEvent("MY_SYSTEM_MESSAGE", {text = "[InfoActionBar] " .. tostring(text)})
+	log("[InfoActionBar] " .. tostring(text))
+end
+-- ------------------------------------------
+-- BUFF / EFFECT DURATION COUNTDOWNS (cast-time, centered in the skill slot)
+-- Fortify, Necrosis and Poison Trail each show a countdown (whole seconds, rounded
+-- up, like the game's cooldown numbers) in the middle of their slot from the moment
+-- ON_ABILITY_USED fires until the effect runs out. The length is read from that
+-- copy's own rolled stat, so every tier / quality uses its real value.
+-- All three share one data-driven table (B.BUFF_TIMER_SPECS) and the same code; to add
+-- another timed skill, add one line to B.BUFF_TIMER_SPECS.
+-- Each skill has its own on/off toggle and color (Skill Slots > Fortify / Necrosis /
+-- Poison Trail). Fortify keeps its original option id ActionBarBuffTimerColor.
+-- If the duration stat cannot be found, nothing is shown and a console.log line
+-- lists the keys that were found, so the real field can be identified in one go.
+-- ------------------------------------------
+B.buffTimers = {};        -- [slot] = { abilityId, itemId, endTime, duration, spec, startedAt }
+B.buffLastLookup = {};
+B.buffLastState = {};
+B.buffServerDuration = {}; -- [abilityId] = last server state_dur_total for that skill      -- [slot] = last ON_ABILITY_STATE duration seen
+B.buffColorCache = nil;
+
+-- base = skill name without tier, lower case. label = normalized stat label (letters only).
+B.BUFF_TIMER_SPECS = {
+	{ key = "fortify",     base = "fortify",      label = "buffduration", statName = "Buff Duration",
+	  title = "Fortify",      toggle = "BuffTimerFortify",     color = "BuffTimerColor" },
+	{ key = "necrosis",    base = "necrosis",     label = "duration",     statName = "Duration",
+	  title = "Necrosis",     toggle = "BuffTimerNecrosis",    color = "NecrosisTimerColor" },
+	{ key = "poisontrail", base = "poison trail", label = "duration",     statName = "Duration",
+	  title = "Poison Trail", toggle = "BuffTimerPoisonTrail", color = "PoisonTrailTimerColor" },
+};
+
+-- Which timed skill is this name? "Necrosis", "Necrosis IV", "Poison Trail II^Q",
+-- "^CYFortify III" ... The tier is stripped first, so the base name must match exactly
+-- ("Fortifier" or "Snare Duration" style extras never match).
+function B.BuffSpecForName(name)
+	local s = skillBaseName(name);
+	if s == nil then return nil; end
+	s = string.lower(s);
+	s = string.gsub(s, "^%s+", "");
+	s = string.gsub(s, "%s+", " ");
+	for _, spec in ipairs(B.BUFF_TIMER_SPECS) do
+		if s == spec.base then return spec; end
+	end
+	return nil;
+end
+
+function B.IsFortifyName(name)
+	local spec = B.BuffSpecForName(name);
+	return spec ~= nil and spec.key == "fortify";
+end
+
+function B.NormalizeStatLabel(label)
+	if label == nil then return nil; end
+	local s = string.lower(tostring(label));
+	s = string.gsub(s, "%^%a%a?", "");
+	s = string.gsub(s, "[^%a]", "");
+	return s;
+end
+
+function B.IsBuffDurationLabel(label)
+	return B.NormalizeStatLabel(label) == "buffduration";
+end
+
+-- Turn a stat value into seconds. Values above 600 are treated as milliseconds.
+function B.BuffSecondsFromValue(v)
+	if type(v) == "table" then
+		v = v.value or v.Value or v.val or v.amount;
+	end
+	local n = tonumber(v);
+	if n == nil and type(v) == "string" then
+		n = tonumber(string.match(v, "[%d%.]+"));
+	end
+	if n == nil or n <= 0 then return nil; end
+	if n > 600 then n = n / 1000; end
+	return n;
+end
+
+B.BUFF_CONTAINER_KEYS = { "stats", "attributes", "attribute_modifiers", "attributeModifiers", "modifiers", "requirements" };
+B.BUFF_DIRECT_KEYS = { "buffDuration", "buff_duration", "buffduration", "BuffDuration" };
+B.BUFF_ENTRY_LABEL_KEYS = { "display_name", "name", "label", "displayName", "stat", "attribute", "key" };
+
+-- Search one table (and its stat containers) for the spec's stat label.
+-- Labels are compared whole after normalizing ("Snare Duration" -> "snareduration"),
+-- so a plain "Duration" lookup never picks up "Snare Duration" or "Buff Duration".
+function B.FindBuffDurationIn(t, depth, spec)
+	if type(t) ~= "table" then return nil, nil; end
+	depth = depth or 0;
+	local want = (spec and spec.label) or "buffduration";
+	if want == "buffduration" then
+		for _, k in ipairs(B.BUFF_DIRECT_KEYS) do
+			local n = B.BuffSecondsFromValue(t[k]);
+			if n then return n, k; end
+		end
+	end
+	-- dictionary keyed by label, or array of {name/display_name/label, value}
+	for k, v in pairs(t) do
+		if type(k) == "string" and B.NormalizeStatLabel(k) == want then
+			local n = B.BuffSecondsFromValue(v);
+			if n then return n, k; end
+		end
+		if type(v) == "table" then
+			for _, lk in ipairs(B.BUFF_ENTRY_LABEL_KEYS) do
+				if v[lk] ~= nil and B.NormalizeStatLabel(v[lk]) == want then
+					local n = B.BuffSecondsFromValue(v.value or v.Value or v.val or v.amount);
+					if n then return n, tostring(v[lk]); end
+				end
+			end
+		end
+	end
+	if depth < 2 then
+		for _, ck in ipairs(B.BUFF_CONTAINER_KEYS) do
+			local sub = t[ck];
+			if type(sub) == "table" then
+				local n, where = B.FindBuffDurationIn(sub, depth + 1, spec);
+				if n then return n, ck .. "." .. tostring(where); end
+			end
+		end
+	end
+	return nil, nil;
+end
+
+function B.TableKeysText(t)
+	if type(t) ~= "table" then return tostring(t); end
+	local keys = {};
+	for k, v in pairs(t) do
+		local s = tostring(k);
+		if type(v) == "table" then
+			local sub = {};
+			for sk in pairs(v) do
+				sub[#sub + 1] = tostring(sk);
+				if #sub >= 12 then break; end
+			end
+			table.sort(sub);
+			s = s .. "{" .. table.concat(sub, ",") .. "}";
+		end
+		keys[#keys + 1] = s;
+		if #keys >= 30 then break; end
+	end
+	table.sort(keys);
+	return table.concat(keys, ",");
+end
+
+-- Returns slotInfo, slot index for a skill slot holding abilityId
+function B.FindSkillSlotForAbility(abilityId, hintIndex)
+	if not Player or not Player.GetAbilities then return nil, nil; end
+	local all = Player.GetAbilities();
+	local slotted = type(all) == "table" and all.slotted or nil;
+	if type(slotted) ~= "table" then return nil, nil; end
+	local want = tonumber(abilityId) or abilityId;
+	hintIndex = tonumber(hintIndex);
+	if hintIndex and hintIndex >= 1 and hintIndex <= 4 then
+		local s = slotted[hintIndex];
+		if type(s) == "table" and s.abilityId and (tonumber(s.abilityId) or s.abilityId) == want then
+			return s, hintIndex;
+		end
+	end
+	for i = 1, 4 do
+		local s = slotted[i];
+		if type(s) == "table" and s.abilityId and (tonumber(s.abilityId) or s.abilityId) == want then
+			return s, i;
+		end
+	end
+	return nil, nil;
+end
+
+function B.SafeCall1(fn, arg)
+	if type(fn) ~= "function" or arg == nil then return nil; end
+	local r = fn(arg);
+	if type(r) == "table" then return r; end
+	return nil;
+end
+
+-- Find the equipped ability module copy for this slot in Player.GetCurrentLoadout().
+-- Returns itemInfo, scaledInfoFromModifiers, item_guid, quality.
+function B.FindEquippedAbilityItem(itemTypeId, abilityId)
+	local wantType = tonumber(itemTypeId);
+	local function consider(mod)
+		if type(mod) ~= "table" then return nil; end
+		local sdb = tonumber(mod.item_sdb_id or mod.itemTypeId or mod.sdb_id or mod.item_type_id);
+		local guid = mod.item_guid or mod.item_id or mod.itemId or mod.guid;
+		local match = (wantType ~= nil and sdb == wantType);
+		if not match and abilityId ~= nil and mod.abilityId ~= nil and (tonumber(mod.abilityId) or mod.abilityId) == (tonumber(abilityId) or abilityId) then
+			match = true;
+		end
+		if not match then return nil; end
+		local info = nil;
+		if guid ~= nil and guid ~= 0 then info = B.SafeCall1(Player and Player.GetItemInfo, guid); end
+		if info == nil and type(mod.itemInfo) == "table" then info = mod.itemInfo; end
+		local scaled = nil;
+		local attrMods = mod.attribute_modifiers or mod.attributeModifiers or mod.modifiers;
+		if (type(attrMods) ~= "table" or next(attrMods) == nil) and info then
+			attrMods = info.attribute_modifiers or info.attributeModifiers or info.modifiers;
+		end
+		if type(attrMods) == "table" and next(attrMods) ~= nil and Game and type(Game.GetItemInfoByType) == "function" and sdb then
+			local r = Game.GetItemInfoByType(sdb, attrMods);
+			if type(r) == "table" then scaled = r; end
+		end
+		if info == nil and scaled == nil then return nil; end
+		local quality = mod.quality or (info and info.quality) or nil;
+		return info, scaled, guid, quality;
+	end
+
+	-- Equipped ability modules live in loadout.modules.backpack (stock RemotePaperdoll),
+	-- other modules in loadout.modules.chassis. Check every group; do not stop at a missing one.
+	if Player and type(Player.GetCurrentLoadout) == "function" then
+		local loadout = Player.GetCurrentLoadout();
+		if type(loadout) == "table" then
+			local groups = {};
+			if type(loadout.modules) == "table" then
+				for _, g in pairs(loadout.modules) do
+					if type(g) == "table" then groups[#groups + 1] = g; end
+				end
+			end
+			if type(loadout.items) == "table" then groups[#groups + 1] = loadout.items; end
+			for _, mods in ipairs(groups) do
+				for _, mod in pairs(mods) do
+					local info, scaled, guid, quality = consider(mod);
+					if info or scaled then return info, scaled, guid, quality; end
+				end
+			end
+		end
+	end
+	-- Fallback: the player's item cache (Player.GetItems), matching the item type.
+	if Player and type(Player.GetItems) == "function" then
+		local items = Player.GetItems();
+		if type(items) == "table" then
+			for _, mod in pairs(items) do
+				local info, scaled, guid, quality = consider(mod);
+				if info or scaled then return info, scaled, guid, quality; end
+			end
+		end
+	end
+	return nil, nil, nil, nil;
+end
+
+-- The player's computed stats (Player.GetAllStats().item_attributes) carry the real
+-- equipped values, e.g. designer_name "Poison Trail duration" / "Fortify buff duration"
+-- with current_value (same source the AbilityDurationTimer addon uses). Returns a
+-- table shaped like item attributes so the normal duration search can read it.
+function B.AllStatsDurationTable(spec)
+	if not spec or not Player or type(Player.GetAllStats) ~= "function" then return nil; end
+	local stats = Player.GetAllStats();
+	if type(stats) ~= "table" or type(stats.item_attributes) ~= "table" then return nil; end
+	local base = spec.base;
+	for _, st in pairs(stats.item_attributes) do
+		if type(st) == "table" and st.designer_name ~= nil then
+			local dn = string.lower(tostring(st.designer_name));
+			local head = string.match(dn, "^(.-)%s+duration%s*$") or "";
+				head = string.gsub(head, "%s+buff$", "");
+				head = string.gsub(head, "%s+ability$", "");
+			if head == base and not string.find(dn, "snare", 1, true) then
+				local v = tonumber(st.current_value);
+				if v and v > 0 then
+					return { attributes = { { display_name = spec.statName, value = v } } }, dn;
+				end
+			end
+		end
+	end
+	return nil;
+end
+
+-- Garage-style scaled stats, the same way Core Inventory / the Battleframe Garage get them:
+-- the equipped ability module's gear guid is in the "garage_slot" feed (equipped_slots:
+-- ability slots 1-3 = slot_type_id 7-9, HKM slot 4 = 6). Its attribute_modifiers are in
+-- the "gear_items" feed. Game.GetItemInfoByType(sdb, { {id=, value=}, ... }) then returns
+-- this copy's real scaled stats (Necrosis IV CY-1000 Duration 22.50 instead of base 13.80).
+B.garageFeed = { loadouts = nil, gear = {}, subscribed = false };
+B.SKILL_SLOT_TO_GARAGE_TYPE = { [1] = "7", [2] = "8", [3] = "9", [4] = "6" };
+
+function B.OnGarageSlotFeed(resp, err)
+	if err or type(resp) ~= "table" then return; end
+	B.garageFeed.loadouts = resp;
+end
+
+function B.OnGearItemsFeed(resp, err)
+	if err or type(resp) ~= "table" then return; end
+	local map = {};
+	for _, itm in pairs(resp) do
+		if type(itm) == "table" then
+			local g = itm.item_id or itm.item_guid;
+			if g ~= nil then map[tostring(g)] = itm; end
+		end
+	end
+	B.garageFeed.gear = map;
+end
+
+function B.SubscribeGarageFeeds()
+	if B.garageFeed.subscribed then return; end
+	if not WebCache or type(WebCache.MakeUrl) ~= "function" or type(WebCache.Subscribe) ~= "function" then return; end
+	if not Player or type(Player.GetCharacterId) ~= "function" then return; end
+	local charId = Player.GetCharacterId();
+	if not charId or tostring(charId) == "" then return; end
+	local gUrl = WebCache.MakeUrl("garage_slot", charId);
+	local iUrl = WebCache.MakeUrl("gear_items", charId);
+	if gUrl then
+		WebCache.Subscribe(gUrl, B.OnGarageSlotFeed, false);
+		if type(WebCache.QuickUpdate) == "function" then WebCache.QuickUpdate(gUrl); end
+	end
+	if iUrl then
+		WebCache.Subscribe(iUrl, B.OnGearItemsFeed, false);
+		if type(WebCache.QuickUpdate) == "function" then WebCache.QuickUpdate(iUrl); end
+	end
+	B.garageFeed.subscribed = (gUrl ~= nil);
+end
+
+function B.FormatAttrMods(mods)
+	if type(mods) ~= "table" then return nil; end
+	local attr = {};
+	for k, v in pairs(mods) do
+		if type(v) == "table" then
+			local id = v.id or v.stat_id or v.attribute_id;
+			if id ~= nil and v.value ~= nil then attr[#attr + 1] = { id = id, value = v.value }; end
+		elseif v ~= nil then
+			attr[#attr + 1] = { id = k, value = v };
+		end
+	end
+	if #attr == 0 then return nil; end
+	return attr;
+end
+
+function B.CurrentGarageLoadout()
+	local list = B.garageFeed.loadouts;
+	if type(list) ~= "table" then return nil; end
+	local curId = nil;
+	if Player and type(Player.GetCurrentLoadoutId) == "function" then curId = Player.GetCurrentLoadoutId(); end
+	local first = nil;
+	for _, raw in pairs(list) do
+		if type(raw) == "table" and type(raw.equipped_slots) == "table" then
+			if curId ~= nil and raw.id ~= nil and tostring(raw.id) == tostring(curId) then return raw; end
+			if first == nil and (raw.garage_type == nil or raw.garage_type == "battleframe") then first = raw; end
+		end
+	end
+	return first;
+end
+
+-- Returns scaled item info, guid, quality for the skill in slot (1-4), or nil.
+function B.GarageScaledSkillInfo(slot, itemTypeId)
+	B.SubscribeGarageFeeds();
+	local st = B.SKILL_SLOT_TO_GARAGE_TYPE[tonumber(slot) or -1];
+	if not st then return nil; end
+	local gl = B.CurrentGarageLoadout();
+	if not gl then return nil; end
+	local guid, sdb = nil, nil;
+	for _, es in pairs(gl.equipped_slots) do
+		if type(es) == "table" and tostring(es.slot_type_id) == st then
+			guid = es.item_guid;
+			sdb = es.item_sdb_id or es.sdb_id or es.item_type_id;
+			break;
+		end
+	end
+	if guid == nil or tostring(guid) == "" or tostring(guid) == "0" then return nil; end
+	local rec = B.garageFeed.gear[tostring(guid)];
+	if type(rec) == "table" and (rec.item_sdb_id or rec.sdb_id) then sdb = rec.item_sdb_id or rec.sdb_id; end
+	sdb = tonumber(sdb or itemTypeId);
+	if not sdb or not Game or type(Game.GetItemInfoByType) ~= "function" then return nil, guid; end
+	local attr = type(rec) == "table" and B.FormatAttrMods(rec.attribute_modifiers or rec.attributeModifiers) or nil;
+	if not attr then return nil, guid, type(rec) == "table" and rec.quality or nil; end
+	local info = Game.GetItemInfoByType(sdb, attr);
+	if type(info) ~= "table" then return nil, guid; end
+	return info, guid, rec.quality;
+end
+
+-- Collect every table that could carry this copy's rolled stats, in lookup order.
+function B.GatherFortifySources(slotInfo, abilityId, slot)
+	local list = {};
+	local itemId = type(slotInfo) == "table" and (slotInfo.itemId or slotInfo.item_id) or nil;
+	local itemTypeId = type(slotInfo) == "table" and (slotInfo.itemTypeId or slotInfo.sdbId or slotInfo.item_sdb_id) or nil;
+	local abInfo = B.SafeCall1(Player and Player.GetAbilityInfo, abilityId);
+	local st = B.SafeCall1(Player and Player.GetAbilityState, abilityId);
+	if itemId == nil and abInfo then itemId = abInfo.itemId or abInfo.item_id; end
+	if itemTypeId == nil and abInfo then itemTypeId = abInfo.itemTypeId or abInfo.item_sdb_id; end
+	local itemInfo = B.SafeCall1(Player and Player.GetItemInfo, itemId);
+	if itemTypeId == nil and itemInfo then itemTypeId = itemInfo.item_sdb_id or itemInfo.sdb_id or itemInfo.itemTypeId; end
+	local typeInfo = B.SafeCall1(Game and Game.GetItemInfoByType, itemTypeId);
+
+	-- ARES-35 reports the abilityId as slotInfo.itemId, so Player.GetItemInfo(itemId)
+	-- finds nothing and the lookup used to fall through to the BASE item template from
+	-- Game.GetItemInfoByType (unscaled: Poison Trail IV 8.28 instead of 13.50, Necrosis IV
+	-- 13.80 instead of 22.50). The real equipped copy is in the current loadout's chassis
+	-- modules (item_guid + item_sdb_id), the same place the Garage paperdoll reads it.
+	local equippedInfo, equippedMods, equippedGuid, equippedQuality = B.FindEquippedAbilityItem(itemTypeId, abilityId);
+
+	local garageInfo, garageGuid, garageQuality = B.GarageScaledSkillInfo(slot, itemTypeId);
+	if garageInfo then list[#list + 1] = { name = "GarageScaled", t = garageInfo }; end
+	if type(slotInfo) == "table" then list[#list + 1] = { name = "slot", t = slotInfo }; end
+	if equippedInfo then list[#list + 1] = { name = "EquippedItem", t = equippedInfo }; end
+	if equippedMods then list[#list + 1] = { name = "EquippedItemMods", t = equippedMods }; end
+	if itemInfo then list[#list + 1] = { name = "GetItemInfo", t = itemInfo }; end
+	if abInfo then
+		list[#list + 1] = { name = "GetAbilityInfo", t = abInfo };
+		if type(abInfo.itemInfo) == "table" then list[#list + 1] = { name = "GetAbilityInfo.itemInfo", t = abInfo.itemInfo }; end
+	end
+	if st then list[#list + 1] = { name = "GetAbilityState", t = st }; end
+	if typeInfo then list[#list + 1] = { name = "GetItemInfoByType", t = typeInfo }; end
+	return list, itemId, itemTypeId, abInfo, itemInfo, typeInfo, garageGuid, garageQuality;
+end
+
+-- Which timed skill sits in this slot? Returns the B.BUFF_TIMER_SPECS entry or nil.
+function B.BuffSpecForSlot(slotInfo, abilityId)
+	local list, _, _, abInfo, itemInfo, typeInfo = B.GatherFortifySources(slotInfo, abilityId);
+	local spec = nil;
+	if abInfo then spec = B.BuffSpecForName(abInfo.name); end
+	if not spec and itemInfo then spec = B.BuffSpecForName(itemInfo.name); end
+	if not spec and typeInfo then spec = B.BuffSpecForName(typeInfo.name); end
+	if not spec and type(slotInfo) == "table" then spec = B.BuffSpecForName(slotInfo.name); end
+	if not spec then
+		for i = 1, 4 do
+			if slots[i] and slots[i].abilityId == abilityId then
+				spec = B.BuffSpecForName(slots[i].name);
+				if spec then break; end
+			end
+		end
+	end
+	return spec;
+end
+
+function B.IsFortifySlot(slotInfo, abilityId)
+	local spec = B.BuffSpecForSlot(slotInfo, abilityId);
+	return spec ~= nil and spec.key == "fortify";
+end
+
+-- Look up the rolled duration stat for the timed skill in this slot. Returns seconds or nil.
+function B.ResolveBuffDuration(slot, slotInfo, abilityId, spec)
+	spec = spec or B.BuffSpecForSlot(slotInfo, abilityId) or B.BUFF_TIMER_SPECS[1];
+	local list, itemId, itemTypeId, _, _, _, garageGuid, garageQuality = B.GatherFortifySources(slotInfo, abilityId, slot);
+	-- Player stats first: they already include tier, quality, perks and modules.
+	local allStatsT, allStatsName = B.AllStatsDurationTable(spec);
+	if allStatsT then table.insert(list, 1, { name = "GetAllStats." .. tostring(allStatsName), t = allStatsT }); end
+	local diag = { slot = slot, abilityId = abilityId, itemId = itemId, itemTypeId = itemTypeId, sources = list, spec = spec };
+	local _, _, eqGuid, eqQuality = B.FindEquippedAbilityItem(itemTypeId, abilityId);
+	diag.equippedGuid = eqGuid or garageGuid;
+	diag.equippedQuality = eqQuality or garageQuality;
+	diag.garageGuid = garageGuid;
+	B.buffLastLookup[slot] = diag;
+	for _, src in ipairs(list) do
+		local n, where = B.FindBuffDurationIn(src.t, 0, spec);
+		if n then
+			diag.duration = n;
+			diag.foundIn = src.name .. "." .. tostring(where);
+			return n;
+		end
+	end
+	diag.duration = nil;
+	diag.foundIn = nil;
+	return nil;
+end
+
+function B.BuffLog(text)
+	if log then log("[InfoActionBar] " .. tostring(text)); end
+end
+
+function B.BuffSpecEnabled(spec)
+	if not spec then return false; end
+	return Settings[spec.toggle] ~= false;
+end
+
+-- Turn a color option value (hex string, "#RRGGBB", JSON-ish text or table) into "#RRGGBB".
+function B.BuffColorFromValue(c)
+	if type(c) == "string" and string.find(c, "tint") then
+		local t = string.match(c, '"tint"%s*:%s*"#?(%x+)"');
+		if t then c = t; end
+	end
+	local tint = c;
+	if type(c) == "table" then
+		tint = c.tint or c.Tint or c.color;
+		if tint == nil and tonumber(c.r) and tonumber(c.g) and tonumber(c.b) then
+			local k = (tonumber(c.r) <= 1 and tonumber(c.g) <= 1 and tonumber(c.b) <= 1) and 255 or 1;
+			return "#" .. hexByte(tonumber(c.r) * k) .. hexByte(tonumber(c.g) * k) .. hexByte(tonumber(c.b) * k);
+		end
+	end
+	if type(tint) ~= "string" then return "#FFFFFF"; end
+	tint = string.upper(string.gsub(tint, "[^0-9A-Fa-f]", ""));
+	if string.len(tint) == 8 then tint = string.sub(tint, 3); end
+	if string.len(tint) ~= 6 then return "#FFFFFF"; end
+	local rr = hexPairValue(tint, 1);
+	local gg = hexPairValue(tint, 3);
+	local bb = hexPairValue(tint, 5);
+	if rr == nil or gg == nil or bb == nil then return "#FFFFFF"; end
+	-- Plain <Text> color is a hex string ("#RRGGBB"), the same form the charge
+	-- percent / charge number text uses through setBuffOutlineText.
+	return "#" .. tint;
+end
+
+function B.BuffTimerColor()
+	return B.BuffColorFromValue(Settings.BuffTimerColor);
+end
+
+function B.BuffSpecColor(spec)
+	if not spec then return B.BuffTimerColor(); end
+	return B.BuffColorFromValue(Settings[spec.color]);
+end
+
+function B.BuffTimerColorHex()
+	local c = B.BuffTimerColor();
+	if type(c) == "string" then return c; end
+	return "#" .. hexByte(c.r * 255 + 0.5) .. hexByte(c.g * 255 + 0.5) .. hexByte(c.b * 255 + 0.5);
+end
+
+function B.HideBuffText(SLOT)
+	if not SLOT then return; end
+	if SLOT.BUFF_TEXT then SLOT.BUFF_TEXT:Show(false); end
+	for _, w in ipairs(SLOT.BUFF_OUTLINE or {}) do
+		if w then w:Show(false); end
+	end
+end
+
+-- Poison Trail (and any timed skill with a recharge) shows the normal cooldown number
+-- in the same centered spot. While its countdown runs, the cooldown NUMBER is hidden
+-- but the cooldown sweep / arc keeps going; the number comes back when the countdown ends.
+function B.HideCooldownNumberForBuff(SLOT)
+	if not SLOT then return; end
+	showCooldownText(SLOT, 0);
+	SLOT.buffHidCdText = true;
+end
+
+function B.RestoreCooldownNumberAfterBuff(SLOT)
+	if not SLOT or not SLOT.buffHidCdText then return; end
+	SLOT.buffHidCdText = nil;
+	if SLOT.inCooldown then showCooldownText(SLOT, 1); end
+end
+
+-- Called from ON_ABILITY_USED (args.id = abilityId, args.index = slot)
+function B.OnBuffAbilityUsed(args)
+	if type(args) ~= "table" then return; end
+	local abilityId = args.id or args.abilityId;
+	if abilityId == nil then return; end
+	local slotInfo, slot = B.FindSkillSlotForAbility(abilityId, args.index or args.slot);
+	if not slot then return; end
+	local spec = B.BuffSpecForSlot(slotInfo, abilityId);
+	if not spec then return; end
+	if not B.BuffSpecEnabled(spec) then
+		B.buffTimers[slot] = nil;
+		return;
+	end
+	local duration = B.ResolveBuffDuration(slot, slotInfo, abilityId, spec);
+	-- If the server already sent this skill's real duration just before the use event, keep it.
+	-- A server duration seen on an earlier cast of this skill stays valid for later casts.
+	local ls = B.buffServerDuration[tonumber(abilityId) or abilityId] or B.buffLastState[slot];
+	if ls and (tonumber(ls.abilityId) or ls.abilityId) == (tonumber(abilityId) or abilityId)
+		and ls.duration and ls.duration > 0 then
+		duration = ls.duration;
+	end
+	if not duration then
+		B.buffTimers[slot] = nil;
+		local d = B.buffLastLookup[slot] or {};
+		local parts = {};
+		for _, src in ipairs(d.sources or {}) do
+			parts[#parts + 1] = src.name .. "=[" .. B.TableKeysText(src.t) .. "]";
+		end
+		B.BuffLog(spec.title .. " used in slot " .. tostring(slot) .. " but no " .. spec.statName .. " stat was found. "
+			.. "abilityId=" .. tostring(abilityId) .. " itemId=" .. tostring(d.itemId)
+			.. " itemTypeId=" .. tostring(d.itemTypeId) .. " " .. table.concat(parts, " "));
+		return;
+	end
+	B.buffTimers[slot] = {
+		abilityId = abilityId,
+		itemId = slotInfo and slotInfo.itemId or nil,
+		duration = duration,
+		endTime = now() + duration,
+		startedAt = now(),
+		spec = spec,
+	};
+	debugLog(spec.title .. " buff started in slot " .. tostring(slot) .. " for " .. string.format("%.2f", duration) .. " s");
+	-- Draw right away so the countdown appears on the same frame as the cast
+	if ready then B.DrawBuffTimers((Player and Player.GetAbilities and Player.GetAbilities()) or {}); end
+end
+
+function B.ClearBuffTimers(reason)
+	for i = 1, 4 do
+		B.buffTimers[i] = nil;
+		B.HideBuffText(slots[i]);
+		B.RestoreCooldownNumberAfterBuff(slots[i]);
+	end
+end
+
+-- Draw / refresh the centered countdown for every skill slot (1-4, slot 4 included)
+function B.DrawBuffTimers(allAbilities)
+	local slotted = (type(allAbilities) == "table" and type(allAbilities.slotted) == "table") and allAbilities.slotted or {};
+	local now = now();
+	for i = 1, 4 do
+		local SLOT = slots[i];
+		local bt = B.buffTimers[i];
+		if SLOT then
+			local entry = slotted[i];
+			-- slot emptied or swapped to a different skill: drop the timer
+			if bt and (type(entry) ~= "table" or not entry.abilityId
+				or (tonumber(entry.abilityId) or entry.abilityId) ~= (tonumber(bt.abilityId) or bt.abilityId)) then
+				bt = nil;
+				B.buffTimers[i] = nil;
+			end
+			local left = bt and (bt.endTime - now) or 0;
+			if bt and left <= 0 then
+				bt = nil;
+				B.buffTimers[i] = nil;
+			end
+			-- switched off in options while running
+			if bt and not B.BuffSpecEnabled(bt.spec or B.BUFF_TIMER_SPECS[1]) then
+				bt = nil;
+				B.buffTimers[i] = nil;
+			end
+			if bt then
+				local text = tostring(math.ceil(left - 0.001));
+				-- the cooldown sweep / arc keeps running; only its centered number steps aside
+				if SLOT.inCooldown then B.HideCooldownNumberForBuff(SLOT); end
+				setBuffOutlineText(SLOT.BUFF_TEXT, SLOT.BUFF_OUTLINE, text, true, B.BuffSpecColor(bt.spec or B.BUFF_TIMER_SPECS[1]));
+			else
+				B.HideBuffText(SLOT);
+				B.RestoreCooldownNumberAfterBuff(SLOT);
+			end
+		end
+	end
+end
+
+-- /iab buff : read-only diagnostics
+function B.TellBuffDiagnostics()
+	local now = now();
+	for _, spec in ipairs(B.BUFF_TIMER_SPECS) do
+		Tell(spec.title .. " timer " .. (B.BuffSpecEnabled(spec) and "ON" or "OFF") .. " color=" .. B.BuffSpecColor(spec));
+	end
+	local found = false;
+	local all = (Player and Player.GetAbilities and Player.GetAbilities()) or {};
+	local slotted = type(all) == "table" and type(all.slotted) == "table" and all.slotted or {};
+	for i = 1, 4 do
+		local entry = slotted[i];
+		local spec = (type(entry) == "table" and entry.abilityId) and B.BuffSpecForSlot(entry, entry.abilityId) or nil;
+		if spec then
+			found = true;
+			local dur = B.ResolveBuffDuration(i, entry, entry.abilityId, spec);
+			local d = B.buffLastLookup[i] or {};
+			local bt = B.buffTimers[i];
+			local left = bt and math.max(0, bt.endTime - now) or 0;
+			Tell(spec.title .. " slot " .. tostring(i) .. " abilityId=" .. tostring(entry.abilityId)
+				.. " itemId=" .. tostring(d.itemId) .. " itemTypeId=" .. tostring(d.itemTypeId)
+				.. " " .. spec.statName .. "=" .. (dur and string.format("%.2f", dur) or "NOT FOUND")
+				.. " foundIn=" .. tostring(d.foundIn)
+				.. " equippedGuid=" .. tostring(d.equippedGuid) .. " quality=" .. tostring(d.equippedQuality)
+				.. " active=" .. tostring(bt ~= nil) .. " left=" .. string.format("%.1f", left));
+			for _, src in ipairs(d.sources or {}) do
+				Tell("  " .. src.name .. " keys: " .. B.TableKeysText(src.t));
+				for _, ck in ipairs(B.BUFF_CONTAINER_KEYS) do
+					if type(src.t[ck]) == "table" then
+						Tell("    " .. src.name .. "." .. ck .. ": " .. B.TableKeysText(src.t[ck]));
+						for ek, ev in pairs(src.t[ck]) do
+							if type(ev) == "table" then
+								Tell("      [" .. tostring(ek) .. "] " .. tostring(ev.display_name or ev.name or ev.label or "?")
+									.. " value=" .. tostring(ev.value) .. " format=" .. tostring(ev.format));
+							else
+								Tell("      [" .. tostring(ek) .. "] = " .. tostring(ev));
+							end
+						end
+					end
+				end
+				if src.t.duration ~= nil or src.t.cooldown ~= nil then
+					Tell("    " .. src.name .. " duration=" .. tostring(src.t.duration) .. " cooldown=" .. tostring(src.t.cooldown));
+				end
+			end
+		end
+	end
+	if not found then Tell("No Fortify / Necrosis / Poison Trail skill found in slots 1-4."); end
+	for i = 1, 4 do
+		local ls = B.buffLastState[i];
+		if ls then
+			Tell("  last ON_ABILITY_STATE slot " .. tostring(i) .. " abilityId=" .. tostring(ls.abilityId)
+				.. " state=" .. tostring(ls.state) .. " state_dur_total=" .. string.format("%.2f", ls.duration));
+		end
+	end
+	if Player and type(Player.GetAllStats) == "function" then
+		local stats = Player.GetAllStats();
+		if type(stats) == "table" then
+			Tell("GetAllStats keys: " .. B.TableKeysText(stats));
+			if type(stats.item_attributes) == "table" then
+				for _, st in pairs(stats.item_attributes) do
+					if type(st) == "table" and st.designer_name and string.find(string.lower(tostring(st.designer_name)), "duration", 1, true) then
+						Tell("  item_attributes: " .. tostring(st.designer_name) .. " = " .. tostring(st.current_value));
+					end
+				end
+			end
+		else
+			Tell("Player.GetAllStats returned " .. type(stats));
+		end
+	else
+		Tell("Player.GetAllStats not available.");
+	end
+	if Player and type(Player.GetCurrentLoadout) == "function" then
+		local lo = Player.GetCurrentLoadout();
+		Tell("GetCurrentLoadout keys: " .. B.TableKeysText(lo));
+		if type(lo) == "table" then
+			if type(lo.modules) == "table" then
+				Tell("  loadout.modules: " .. B.TableKeysText(lo.modules));
+				for gk, g in pairs(lo.modules) do
+					if type(g) == "table" then
+						for mk, mod in pairs(g) do
+							if type(mod) == "table" then
+								Tell("    " .. tostring(gk) .. "[" .. tostring(mk) .. "] sdb=" .. tostring(mod.item_sdb_id or mod.itemTypeId)
+									.. " guid=" .. tostring(mod.item_guid or mod.item_id or mod.itemId) .. " slot_idx=" .. tostring(mod.slot_idx)
+									.. " keys=" .. B.TableKeysText(mod));
+							end
+						end
+					end
+				end
+			end
+			if type(lo.items) == "table" then Tell("  loadout.items: " .. B.TableKeysText(lo.items)); end
+		end
+	else
+		Tell("Player.GetCurrentLoadout not available.");
+	end
+	if Player and type(Player.GetStatusEffects) == "function" then
+		local fx = Player.GetStatusEffects();
+		Tell("GetStatusEffects: " .. B.TableKeysText(fx));
+		if type(fx) == "table" then
+			local n = 0;
+			for k, v in pairs(fx) do
+				n = n + 1;
+				if n > 8 then break; end
+				Tell("  effect " .. tostring(k) .. ": " .. B.TableKeysText(v));
+			end
+		end
+	else
+		Tell("Player.GetStatusEffects not available.");
+	end
+end
+
+-- ------------------------------------------
+
+function B.OnBuffAbilityState(args)
+	if type(args) ~= "table" then return; end
+	local dur = tonumber(args.state_dur_total);
+	if dur == nil or dur <= 0 then return; end
+	local abilityId = args.id or args.abilityId;
+	if abilityId == nil then return; end
+	local slotInfo, slot = B.FindSkillSlotForAbility(abilityId, args.index or args.slot);
+	if not slot then return; end
+	local spec = B.BuffSpecForSlot(slotInfo, abilityId);
+	if not spec or not B.BuffSpecEnabled(spec) then return; end
+	local now = now();
+	local bt = B.buffTimers[slot];
+	local same = bt and (tonumber(bt.abilityId) or bt.abilityId) == (tonumber(abilityId) or abilityId);
+	-- only correct a timer that just started (or start one if the stat lookup found nothing)
+	if same and (now - (bt.startedAt or now)) > 3 then return; end
+	if same and bt.fromState then return; end
+	B.buffTimers[slot] = {
+		abilityId = abilityId,
+		itemId = slotInfo and slotInfo.itemId or nil,
+		duration = dur,
+		endTime = now + dur,
+		startedAt = now,
+		spec = spec,
+		fromState = true,
+	};
+	B.buffLastState[slot] = { abilityId = abilityId, duration = dur, state = args.state, at = now };
+	B.buffServerDuration[tonumber(abilityId) or abilityId] = { abilityId = abilityId, duration = dur, at = now };
+	debugLog(spec.title .. " state duration " .. string.format("%.2f", dur) .. " s in slot " .. tostring(slot));
+end
+
 local function drawBar()
 	if not ready then return end
 	drawAbilities()
 	drawCalldown()
 	drawChargeRing()
+	B.DrawBuffTimers(Player.GetAbilities() or {})
 	drawSelected()
 end
 
@@ -3557,12 +4545,16 @@ end
 
 local function updateVisibility()
 	local show = playable()
+	-- Preview tab: "Preview Foot Bar" keeps the skill slots visible even when hidden
+	if IBPreviewFootWanted ~= nil and IBPreviewFootWanted() then show = true end
 	for i = 1, SLOTS do frames[i]:Show(show) end
 	-- hide the stock bar only while ours is showing and you are not really driving
 	setStockHidden(Settings.HideStock and show and not inVehicle)
 	-- the stock Charge Bar follows the same option
 	setChargeBarHidden(Settings.HideStock and show and not inVehicle)
 end
+-- used by the "Enable Infobucket" master switch to show/hide the skill slots
+IBHubUpdateSkillSlots = updateVisibility
 
 -- ----------------------------------------------------------------------------
 -- Option changes
@@ -3610,12 +4602,21 @@ local function onOption(id, value)
 	if id == "ChargeRingColor" and type(value) == "string" and jsontotable ~= nil then
 		value = jsontotable(value) or value
 	end
+	if (id == "BuffTimerColor" or id == "NecrosisTimerColor" or id == "PoisonTrailTimerColor")
+		and type(value) == "string" and jsontotable ~= nil and string.find(value, "tint") then
+		value = jsontotable(value) or value
+	end
 	Settings[id] = value
 	debugLog("option " .. tostring(id) .. " = " .. tostring(value))
 	if id == "Enabled" then updateVisibility() end
 	if id == "HideStock" then updateVisibility() end
 	if id == "Debug" and value then debugLog("debug log on") end
 	if id == "ChargeDisplay" then requestRedraw() end   -- apply the new choice right away
+	if id == "HkmReadyRed" and ready and slots[4] then drawChargeRing() end
+	if id == "BuffTimerFortify" or id == "BuffTimerNecrosis" or id == "BuffTimerPoisonTrail"
+		or id == "BuffTimerColor" or id == "NecrosisTimerColor" or id == "PoisonTrailTimerColor" then
+		if ready then drawBar() end   -- apply countdown toggles / colors right away
+	end
 	if id == "ChargeRingColor" then
 		if ready and slots[4] then drawChargeRing() end   -- recolor the ring right away
 	end
@@ -3658,8 +4659,10 @@ function ActionBarOnComponentLoad()
 
 
 -- Debug tools, only while the Debug log option is on: /iab cmd, /iab cvar, /iab sys
-	LIB_SLASH.BindCallback({slash_list = "iab,infoactionbar", description = "InfoActionBar debug: /iab cmd <text> | cvar <name> [value] | sys", func = function(args)
+	LIB_SLASH.BindCallback({slash_list = "iab,infoactionbar", description = "InfoActionBar: /iab buff | debug: /iab cmd <text> | cvar <name> [value] | sys", func = function(args)
 		local action = string.lower(tostring(args[1] or ""))
+		-- /iab buff: read-only Fortify / Necrosis / Poison Trail duration diagnostics (Core Action Bar)
+		if action == "buff" then B.TellBuffDiagnostics(); return end
 		if not Settings.Debug then tell("Turn on the Debug log option to use /iab"); return end
 		local rest = {}
 		for n = 2, #args do rest[#rest + 1] = tostring(args[n]) end
@@ -3713,6 +4716,7 @@ end
 function ActionBarOnPlayerReady()
 	if not ready then return end
 	resetCharges("player ready")
+	B.SubscribeGarageFeeds()
 	inZone = true
 	drawBar()
 	updateVisibility()
@@ -3725,6 +4729,7 @@ end
 
 function ActionBarOnExitZone()
 	if not ready then return end
+	B.ClearBuffTimers("exit zone")
 	inZone = false
 	updateVisibility()
 end
@@ -3780,6 +4785,13 @@ end
 -- An ability was used (args.id = ability id). Count charges for multi-charge abilities.
 function ActionBarOnAbilityUsed(args)
 	if type(args) == "table" and args.id then countAbilityUse(args.id, args.cooldown, "used event") end
+	B.OnBuffAbilityUsed(args)
+	requestRedraw()
+end
+
+-- ON_ABILITY_STATE: the server's own effect duration (Poison Trail state_dur_total = 14)
+function ActionBarOnAbilityState(args)
+	B.OnBuffAbilityState(args)
 	requestRedraw()
 end
 
@@ -3855,34 +4867,26 @@ end
 end
 
 -- ##########################################################################
--- Show / Hide Sections in the General tab, and HUD Editor boxes
+-- HUD Editor boxes (hide a section's outline box while its tab is off)
 -- ##########################################################################
 do
-	-- section id (the section's own "Show ..." tick box) -> tick box in General
+	-- The old General -> Show / Hide Sections duplicate checkboxes were removed
+	-- during the settings audit, so we only keep HUD Editor box visibility in
+	-- sync with each section's own "Show ..." checkbox.
 	local SECTION_TOGGLES = {
-		{section = "HealthEnabled", general = "GeneralToggleHealth", frames = {UI.Health.Frame}},
-		{section = "AmmoEnabled", general = "GeneralToggleAmmo", frames = {UI.Ammo.Frame}},
-		{section = "EnergyEnabled", general = "GeneralToggleEnergy", frames = {UI.Energy.Frame}},
-		{section = "TargetEnabled", general = "GeneralToggleTarget", frames = {UI.Target.Frame}},
-		{section = "ActionBarEnabled", general = "GeneralToggleSkillSlots",
+		{section = "HealthEnabled", frames = {UI.Health.Frame}},
+		{section = "AmmoEnabled", frames = {UI.Ammo.Frame}},
+		{section = "EnergyEnabled", frames = {UI.Energy.Frame}},
+		{section = "TargetEnabled", frames = {UI.Target.Frame}},
+		{section = "ActionBarEnabled",
 			frames = {Component.GetFrame("ActionBarSlot1"), Component.GetFrame("ActionBarSlot2"),
 				Component.GetFrame("ActionBarSlot3"), Component.GetFrame("ActionBarSlot4"),
 				Component.GetFrame("ActionBarSlot5")}},
 	}
-		local sectionState = {}     -- last known on/off value of each section
-	local togglesLoaded = false -- true after all saved options have been sent
+	local sectionState = {}     -- last known on/off value of each section
 
 	local function toOnOff(value)
 		return value == true or value == "true" or value == 1
-	end
-
-	-- Change another tick box through our own options Liaison. The library only
-	-- acts when the value is different, saves it, and tells us about the change.
-	local function setOptionValue(id, value)
-		local text = "false"
-		if value then text = "true" end
-		Component.PostMessage(Component.GetInfo() .. ":_Liaison", "SetOption",
-			'{"id":"' .. id .. '","value":' .. text .. '}')
 	end
 
 	-- Hide a section's box in the HUD Editor while the section is off.
@@ -3898,51 +4902,23 @@ do
 		end
 	end
 
-	-- the section handlers, so a General tick box can run them directly
-	local sectionHandler = {}
-
 	-- A section's own tick box changed (or was loaded)
 	for _, item in ipairs(SECTION_TOGGLES) do
 		local old = OnMessageOption[item.section]
-		local handler = function(message)
+		OnMessageOption[item.section] = function(message)
 			if old ~= nil then old(message) end
-			-- sections handled outside OnMessageOption (Deployables, Nameplates)
 			if item.apply ~= nil then item.apply(message) end
 			sectionState[item.section] = toOnOff(message)
 			updateEditorBoxes(item)
-			-- Deployables: the HUD Editor box also stays hidden while "Show Deployables List" is off
-			if togglesLoaded then
-				setOptionValue(item.general, sectionState[item.section])
-			end
-		end
-		sectionHandler[item.section] = handler
-		OnMessageOption[item.section] = handler
-	end
-
-	-- A tick box in General -> Show / Hide Sections changed
-	for _, item in ipairs(SECTION_TOGGLES) do
-		OnMessageOption[item.general] = function(message)
-			-- while loading, the section's own saved value decides, not this copy
-			if not togglesLoaded then return end
-			local want = toOnOff(message)
-			if sectionState[item.section] ~= want then
-				-- turn the section on/off right away (show/hide + HUD Editor box)
-				sectionHandler[item.section](want)
-				-- and save it as the section's own setting, so it stays after /reloadui
-				setOptionValue(item.section, want)
-			end
 		end
 	end
 
 	local TogglesOldLoaded = OnMessageOption.__LOADED
 	OnMessageOption.__LOADED = function(message)
 		if TogglesOldLoaded ~= nil then TogglesOldLoaded(message) end
-		togglesLoaded = true
-		-- the section's own saved value is the real one: copy it to the General tick box
 		for _, item in ipairs(SECTION_TOGGLES) do
 			if sectionState[item.section] == nil then sectionState[item.section] = true end
 			updateEditorBoxes(item)
-			setOptionValue(item.general, sectionState[item.section])
 		end
 	end
 end
@@ -3960,6 +4936,7 @@ local function TargetShowPreview()
 	CancelTargetFade()
 	TargetPreviewShown = true
 	UI.Target.Frame:SetParam("alpha", 1)
+	IB_FONTFB.Apply(UI.Target.Name, "Sample Target")
 	UI.Target.Name:SetText("Sample Target")
 	UI.Target.Name:SetTextColor(COLORS.WHITE)
 	-- sample extra info, so the enabled boxes can be seen while positioning
@@ -4175,8 +5152,9 @@ OnMessageOption.GeneralReloadUiButton = function(message)
 	ReloadUiUpdate()
 end
 
-local ReloadUiOldEnabled = OnMessageOption.ENABLED
-OnMessageOption.ENABLED = function(message)
+-- the Reload UI button hides while "Enable Infobucket" is off
+local ReloadUiOldEnabled = OnMessageOption.InfobucketEnabled
+OnMessageOption.InfobucketEnabled = function(message)
 	if ReloadUiOldEnabled ~= nil then ReloadUiOldEnabled(message) end
 	ReloadUiUpdate()
 end
@@ -4299,4 +5277,84 @@ function IB_OnMigrateRequest(args)
 		section = section,
 		payload = tostring(out),
 	})
+end
+
+-- ##########################################################################
+-- Preview tab (ported from Core Action Bar, Dec 25, 2026)
+-- Shows the foot bar, the vanilla vehicle dashboard and the vanilla turret
+-- reticle while on foot. Vehicle / turret previews are drawn by the game's
+-- Vehicle and Turret reticle components, which listen for MY_ABPREVIEW.
+-- ##########################################################################
+do
+local ABP = { all = false, foot = false, vehicle = false, turret = false }
+local statusFrame = Component.GetFrame("ABPreviewStatusFrame")
+local statusText = Component.GetWidget("ABPreviewStatus")
+
+local function footWanted()
+	return ABP.all or ABP.foot
+end
+IBPreviewFootWanted = footWanted
+
+local function applyPreview()
+	local showVeh = ABP.all or ABP.vehicle
+	local showTurret = ABP.all or ABP.turret
+	local showFoot = footWanted()
+	if IBHubUpdateSkillSlots ~= nil then IBHubUpdateSkillSlots() end
+	if showFoot then
+		if UI and UI.Health and UI.Health.Frame then UI.Health.Frame:Show(true) end
+		if UI and UI.Ammo and UI.Ammo.Frame then UI.Ammo.Frame:Show(true) end
+	elseif UI and UI.General and UI.General.UpdateVisibility then
+		UI.General.UpdateVisibility()
+	end
+	Component.GenerateEvent("MY_ABPREVIEW", { vehicle = showVeh, turret = showTurret, foot = showFoot })
+	if statusFrame and statusText then
+		local parts = {}
+		if showFoot then parts[#parts + 1] = "FOOT" end
+		if showVeh then parts[#parts + 1] = "VEHICLE" end
+		if showTurret then parts[#parts + 1] = "TURRET" end
+		if #parts > 0 then
+			statusText:SetText("ACTION BAR PREVIEW: " .. table.concat(parts, " + ") .. "   (/abpreview off)")
+			statusFrame:Show(true)
+		else
+			statusFrame:Show(false)
+		end
+	end
+end
+
+local function toOn(v)
+	return not (v == false or v == nil or v == "false" or v == 0 or v == "0")
+end
+
+InterfaceOptions.StartGroup({label = "Action Bar Previews", subtab = {"Preview"}})
+InterfaceOptions.AddCheckBox({id = "ABP_ALL", label = "Preview All Action Bar Modes", default = false, subtab = {"Preview"}, tooltip = "Shows foot, Vehicle dashboard, and Turret reticle together while on foot."})
+InterfaceOptions.AddCheckBox({id = "ABP_FOOT", label = "Preview Foot Bar (keep visible)", default = false, subtab = {"Preview"}, tooltip = "Keeps the skill slots visible even when hidden."})
+InterfaceOptions.AddCheckBox({id = "ABP_VEHICLE", label = "Preview Vehicle Dashboard", default = false, subtab = {"Preview"}, tooltip = "Shows the vanilla ground vehicle dashboard with sample numbers while on foot."})
+InterfaceOptions.AddCheckBox({id = "ABP_TURRET", label = "Preview Turret Reticle", default = false, subtab = {"Preview"}, tooltip = "Shows the vanilla turret reticle overlay while on foot."})
+InterfaceOptions.StopGroup({subtab = {"Preview"}})
+
+OnMessageOption.ABP_ALL = function(message) ABP.all = toOn(message); applyPreview() end
+OnMessageOption.ABP_FOOT = function(message) ABP.foot = toOn(message); applyPreview() end
+OnMessageOption.ABP_VEHICLE = function(message) ABP.vehicle = toOn(message); applyPreview() end
+OnMessageOption.ABP_TURRET = function(message) ABP.turret = toOn(message); applyPreview() end
+
+if LIB_SLASH and LIB_SLASH.BindCallback then
+	LIB_SLASH.BindCallback({slash_list = "abpreview", description = "Action Bar preview: /abpreview [all|off|foot|vehicle|turret]", func = function(arg)
+		local cmd = ""
+		if arg ~= nil and arg[1] ~= nil then cmd = string.lower(tostring(arg[1])) end
+		if cmd == "" then
+			ABP.all = not ABP.all
+		elseif cmd == "all" or cmd == "on" then
+			ABP.all = true
+		elseif cmd == "off" then
+			ABP.all, ABP.foot, ABP.vehicle, ABP.turret = false, false, false, false
+		elseif cmd == "vehicle" then
+			ABP.vehicle = not ABP.vehicle
+		elseif cmd == "turret" then
+			ABP.turret = not ABP.turret
+		elseif cmd == "foot" then
+			ABP.foot = not ABP.foot
+		end
+		applyPreview()
+	end})
+end
 end

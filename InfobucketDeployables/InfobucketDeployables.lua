@@ -9,6 +9,7 @@ require "table"
 require "lib/lib_Colors"
 require "lib/lib_InterfaceOptions"
 require "lib/lib_Callback2"
+require "lib/lib_WebCache"   -- Healing Generator: live scaled Range from garage_slot + gear_items
 
 InterfaceOptions.NotifyOnDisplay(true)
 InterfaceOptions.NotifyOnLoaded(true)
@@ -82,10 +83,17 @@ DEPLOYABLES = {
 	CircleStyle = "both", -- Timer Circle Style: "both", "drain" or "solid"
 	HideNames = true,    -- Hide Deployable Names (sent to InfobucketPlates)
 	TiltCamera = false,  -- Tilt 3D Timers with Camera (false = stay upright, as before)
-	PlusHeight = 0.6,         -- Restock + Height (m): how high the overhead "+" floats above the Restock Station (0.6 = original)
+	TimerHeight = 0.6,        -- 3D Timer Height (m): how high the 3D timer circle floats above the deployable (0.6 = original)
 	ShowPlus = true,          -- Show Station + (3D Indicator): the big overhead "+" above stations
+	ShowHealingIcon = true,   -- Show Healing Generator Icon (3D Indicators): green circle with a white knife above your Healing Generator
+	HealingRing = false,       -- Show Range Ring (3D Indicators > Healing Generator): spinning ribbon ring on the ground
+	HealingRingThickness = 0.40, -- Ring Thickness (m): height of the Healing Generator ribbon band
+	HealingRingOffset = 0.00,    -- Ground Offset (m): 0 = current ring height, -1 to +5 m from there
 	Range3D = 50,             -- 3D UI Max Range (m): hide 3D timers and the Restock "+" farther than this
+	RangeTestRing = false,    -- Show Range Test Ring (Fortify Buff): one blue ground ring centered on the player
+	TestRingRadius = 10.5,    -- Buff Radius (m): 1 to 20 in 0.5 steps, default 10.5
 	SentTimers = {}, -- key -> "created|duration" last sent to InfobucketPlates
+	Debug = false,   -- Debug logging (General > Debug): off by default, writes nothing when off
 }
 
 local DEP_MAX_ROWS = 12
@@ -101,6 +109,9 @@ local DEP_ABILITIES = {
 	["35542"] = { typeId = "946" },
 	["35569"] = { typeId = "983", name = "Engineer Anti-Personnel Turret" },
 	["35487"] = { typeId = "899", name = "Sentinel Pod" },
+	-- Healing Generator (Biotech): ability 34753, item 81468 (seen in console.log, Dec 25, 2026).
+	-- Its deployable type id is not known yet, so it is matched by ability id or name.
+	["34753"] = { name = "Healing Generator" },
 }
 
 -- Fallback lifetimes in seconds, matched by part of the name (lower case).
@@ -117,6 +128,7 @@ local DEP_DURATIONS = {
 	{ "forcefield", 8 },
 	{ "sin beacon", 30 },
 	{ "sentinel pod", 180 },
+	{ "healing generator", 16 },   -- Tier 1 duration 16 s (Dec 25, 2026); the equipped module's scaled duration is used when known
 }
 
 local function DEP_Now()
@@ -167,6 +179,14 @@ end
 
 local function DEP_InfoIsPlusStation(info)
 	return info ~= nil and (DEP_IsPlusStation(info.name) or DEP_IsPlusStation(info.deployableType))
+end
+
+-- Healing Generator (ability 34753): gets the overhead green circle with the white
+-- knife, and the ground ribbon ring. It is not a station, so it never gets the "+".
+function DEP_IsHealingRow(row)
+	if row == nil then return false end
+	if tostring(row.ability or "") == "34753" then return true end
+	return DEP_Contains(row.name, "healing generator") or DEP_Contains(row.typeName, "healing generator")
 end
 
 local function DEP_FallbackDuration(name, typeName)
@@ -437,6 +457,9 @@ local function DEP_UpdateRow(row)
 	if row.estimated then
 		local custom = DEP_DUR.Custom(row.name)
 		local duration = custom or DEP_FallbackDuration(row.name) or 45
+		if custom == nil and DEP_HGR ~= nil and DEP_Contains(row.name, "healing generator") then
+			duration = DEP_HGR.HealingDuration()
+		end
 		row.customDur = (custom ~= nil)
 		row.duration = duration
 		row.remaining = math.max(0, duration - (now - row.created) / 1000)
@@ -455,6 +478,8 @@ local function DEP_UpdateRow(row)
 	if info ~= nil then
 		if info.name ~= nil and info.name ~= "" then row.name = info.name end
 		row.typeName = info.deployableType or row.typeName
+		if info.deployableTypeId ~= nil then row.typeId = info.deployableTypeId end
+		if info.deployableCategory ~= nil then row.category = info.deployableCategory end
 		if tonumber(info.sourceAbilityId) ~= nil and tonumber(info.sourceAbilityId) > 0 then
 			row.ability = tostring(info.sourceAbilityId)
 		end
@@ -467,15 +492,27 @@ local function DEP_UpdateRow(row)
 	if pct == nil and vitals ~= nil and tonumber(vitals.Health) ~= nil and tonumber(vitals.MaxHealth) ~= nil and tonumber(vitals.MaxHealth) > 0 then
 		pct = tonumber(vitals.Health) / tonumber(vitals.MaxHealth)
 	end
+	if pct == nil and vitals ~= nil and tonumber(vitals.health) ~= nil and tonumber(vitals.maxHealth or vitals.max_health) ~= nil and tonumber(vitals.maxHealth or vitals.max_health) > 0 then
+		pct = tonumber(vitals.health) / tonumber(vitals.maxHealth or vitals.max_health)
+	end
 	if pct ~= nil then row.health = math.max(0, math.min(1, pct)) end
+	-- remember whether the game really gave health (the 3D shield health bar stays hidden until it did)
+	if pct ~= nil then row.healthKnown = true end
 	if row.created == nil then row.created = row.firstSeen end
 	row.elapsed = math.max(0, (now - (row.created or row.firstSeen)) / 1000)
 
 	local duration = DEP_FallbackDuration(row.name, row.typeName)
+	-- Healing Generator: use the equipped module's scaled duration when known (Tier 1 fallback 16 s)
+	if DEP_HGR ~= nil and DEP_IsHealingRow(row) then
+		duration = DEP_HGR.HealingDuration()
+	end
 	local remaining = nil
 	local liveTotal = status ~= nil and tonumber(status.state_dur_total) or nil
 	local liveRemaining = status ~= nil and tonumber(status.state_dur_remaining) or nil
 	if liveTotal ~= nil and liveTotal > 0 and liveRemaining ~= nil and liveRemaining >= 0 then
+		if DEP_DBG ~= nil and DEP_DBG.On() and DEP_IsHealingRow(row) and row.liveDuration ~= liveTotal then
+			DEP_DBG.Line("healing duration=" .. tostring(liveTotal) .. " source=server")
+		end
 		row.liveDuration = liveTotal
 		row.liveExpiry = now + liveRemaining * 1000
 	end
@@ -733,6 +770,8 @@ local function DEP_Tick()
 		end
 		if not DEPLOYABLES.Enabled then
 			DEP_WF.RemoveAll()      -- Deployables turned off: no 3D circles or Restock "+"
+			if DEP_TR ~= nil then DEP_TR.RemoveAll() end   -- and no range test ring
+			if DEP_FB ~= nil then DEP_FB.ClearAll() end   -- and no Fortify bolts
 		elseif DEP_WF.SyncAll ~= nil then
 			DEP_WF.SyncAll()        -- not ready yet: still show friendly Restock Station "+"
 		end
@@ -748,10 +787,13 @@ local function DEP_Tick()
 				typeName = info.deployableType, created = entry.created, firstSeen = DEP_Now(),
 				spawnKnown = (entry.created ~= nil),
 				ability = entry.ability, health = 1,
+				typeId = info.deployableTypeId, category = info.deployableCategory,
 			}
 			IBDEP_CACHE.Apply(key, DEPLOYABLES.List[key])
 			DEPLOYABLES.Pending[key] = nil
+			DEP_DBG.Row(key, DEPLOYABLES.List[key])
 		elseif DEP_Now() - (entry.firstSeen or DEP_Now()) > 10000 then
+			DEP_DBG.Entity("pending", entry.id, "dropped: game gave no name or type within 10 s")
 			DEPLOYABLES.Pending[key] = nil
 		end
 		if DEPLOYABLES.Pending[key] ~= nil and entry.firstSeen == nil then
@@ -760,7 +802,13 @@ local function DEP_Tick()
 	end
 	for key, row in pairs(DEPLOYABLES.List) do
 		if not DEP_UpdateRow(row) then
+			if DEP_DBG.On() then
+				DEP_DBG.Line("list remove key=" .. tostring(key) .. " name=" .. tostring(row.name) .. " -> gone, dead or estimated timer finished")
+				DEP_DBG.seen["row|" .. tostring(key)] = nil
+			end
 			DEPLOYABLES.List[key] = nil
+		else
+			DEP_DBG.Row(key, row)
 		end
 	end
 	IBDEP_CACHE.Tick()
@@ -1114,6 +1162,112 @@ function IBDEP_CACHE.Save()
 	end
 end
 
+-- ---------------------------------------------------------------- debug logging
+-- General > Debug > "Debug logging" (off by default). When on, writes one line to
+-- console.log for each deployable event the addon gets: roster updates, new nearby
+-- entities, ability uses, deployables added to the list, and deployables removed.
+-- Each line shows the exact name, type, type id, category, owner, source ability,
+-- timer and health the game reports, and whether the addon tracked it or skipped it.
+-- Lines are only written when something is new or changes, never every tick.
+-- When the option is off nothing is written and no entity info is read for logging.
+DEP_DBG = { seen = {} }
+
+function DEP_DBG.On()
+	return DEPLOYABLES.Debug == true and log ~= nil
+end
+
+local function DEP_DBG_Val(v)
+	if v == nil then return "nil" end
+	return tostring(v)
+end
+
+-- Text with the fields the game gives for one entity.
+function DEP_DBG.Describe(entityId)
+	local info = Game.GetTargetInfo ~= nil and Game.GetTargetInfo(entityId) or nil
+	local status = Game.GetTargetStatus ~= nil and Game.GetTargetStatus(entityId) or nil
+	local vitals = Game.GetTargetVitals ~= nil and Game.GetTargetVitals(entityId) or nil
+	local parts = { "id=" .. DEP_DBG_Val(entityId) }
+	if info == nil then
+		table.insert(parts, "info=nil")
+	else
+		table.insert(parts, "name=" .. DEP_DBG_Val(info.name))
+		table.insert(parts, "type=" .. DEP_DBG_Val(info.type))
+		table.insert(parts, "depType=" .. DEP_DBG_Val(info.deployableType))
+		table.insert(parts, "typeId=" .. DEP_DBG_Val(info.deployableTypeId))
+		table.insert(parts, "category=" .. DEP_DBG_Val(info.deployableCategory))
+		table.insert(parts, "owner=" .. DEP_DBG_Val(info.ownerId))
+		local mine = "unknown"
+		if info.ownerId ~= nil and DEPLOYABLES.PlayerId ~= nil then
+			mine = DEP_SameId(info.ownerId, DEPLOYABLES.PlayerId) and "yes" or "no"
+		end
+		table.insert(parts, "mine=" .. mine)
+		table.insert(parts, "hostile=" .. DEP_DBG_Val(info.hostile))
+		table.insert(parts, "sourceAbility=" .. DEP_DBG_Val(info.sourceAbilityId))
+	end
+	if status ~= nil then
+		table.insert(parts, "state=" .. DEP_DBG_Val(status.state))
+		table.insert(parts, "durTotal=" .. DEP_DBG_Val(status.state_dur_total))
+		table.insert(parts, "durLeft=" .. DEP_DBG_Val(status.state_dur_remaining))
+		if status.max_duration ~= nil then table.insert(parts, "maxDuration=" .. tostring(status.max_duration)) end
+		if status.expires ~= nil then table.insert(parts, "expires=" .. tostring(status.expires)) end
+	end
+	if vitals ~= nil then
+		table.insert(parts, "healthPct=" .. DEP_DBG_Val(vitals.health_pct))
+		local hp = vitals.Health or vitals.health
+		local maxhp = vitals.MaxHealth or vitals.maxHealth or vitals.max_health
+		if hp ~= nil or maxhp ~= nil then
+			table.insert(parts, "health=" .. DEP_DBG_Val(hp) .. "/" .. DEP_DBG_Val(maxhp))
+		end
+	end
+	return table.concat(parts, " ")
+end
+
+function DEP_DBG.Line(text)
+	if not DEP_DBG.On() then return end
+	log("[InfobucketDeployables debug] " .. text)
+end
+
+-- Log an entity once per event kind, and again only when its reported fields change.
+function DEP_DBG.Entity(kind, entityId, verdict)
+	if not DEP_DBG.On() or entityId == nil then return end
+	local desc = DEP_DBG.Describe(entityId)
+	local key = kind .. "|" .. tostring(entityId)
+	local sig = desc .. "|" .. tostring(verdict)
+	if DEP_DBG.seen[key] == sig then return end
+	DEP_DBG.seen[key] = sig
+	log("[InfobucketDeployables debug] " .. kind .. " " .. desc .. " -> " .. tostring(verdict))
+end
+
+function DEP_DBG.Forget(entityId)
+	if entityId == nil then return end
+	local suffix = "|" .. tostring(entityId)
+	for key in pairs(DEP_DBG.seen) do
+		if string.sub(key, -string.len(suffix)) == suffix then DEP_DBG.seen[key] = nil end
+	end
+end
+
+function DEP_DBG.Ability(ability, name, verdict)
+	if not DEP_DBG.On() then return end
+	log("[InfobucketDeployables debug] ability used id=" .. tostring(ability) .. " name=" .. tostring(name) .. " -> " .. tostring(verdict))
+end
+
+-- Log a tracked row when it is added, and again when its name, duration or timer source changes.
+function DEP_DBG.Row(key, row)
+	if not DEP_DBG.On() or row == nil then return end
+	local verdict = "tracked"
+	if row.duration == nil then verdict = "tracked, no duration known (counts up)" end
+	local desc = "key=" .. tostring(key) .. " name=" .. tostring(row.name) .. " depType=" .. tostring(row.typeName)
+		.. " typeId=" .. tostring(row.typeId) .. " category=" .. tostring(row.category) .. " ability=" .. tostring(row.ability)
+		.. " duration=" .. tostring(row.duration) .. " liveDuration=" .. tostring(row.liveDuration)
+		.. " health=" .. tostring(row.health) .. (row.estimated and " estimated=yes" or "")
+	local skey = "row|" .. tostring(key)
+	local sig = desc .. "|" .. verdict
+	if DEP_DBG.seen[skey] == sig then return end
+	local first = DEP_DBG.seen[skey] == nil
+	DEP_DBG.seen[skey] = sig
+	log("[InfobucketDeployables debug] " .. (first and "list add " or "list change ") .. desc .. " -> " .. verdict)
+end
+
 -- ---------------------------------------------------------------- events (called from InfoBucket handlers)
 
 function IB_Deployables_OnLoad()
@@ -1129,7 +1283,7 @@ function IB_Deployables_OnLoad()
 		else
 			IB_Deployables_HandleOption(id, val)
 		end
-	end, "InfoBucket Deployables")
+	end, "Infobucket Deployables")
 	InterfaceOptions.AddMovableFrame({ frame = Component.GetFrame("DeployablesInfo"), label = "Deployables", scalable = true })
 	DEP_RestoreFrameScale(Component.GetFrame("DeployablesInfo"), "FrameScale:DeployablesInfo")
 	DEP_RequestMigration()
@@ -1142,6 +1296,7 @@ function IB_Deployables_OnPlayerReady()
 	if Player.IsReady ~= nil and not Player.IsReady() then return end
 	DEPLOYABLES.Ready = true
 	DEPLOYABLES.PlayerId = Player.GetTargetId()
+	if DEP_TR ~= nil then DEP_TR.SyncAll() end   -- range test ring: attach to the (new) player right away
 	IBDEP_CACHE.Load()
 	DEP_ReadRoster()
 	DEP_StartTimer()
@@ -1153,10 +1308,15 @@ function IB_Deployables_OnRoster(args)
 	if args.tracking then
 		if DEPLOYABLES.Ready then
 			DEP_Queue(args.entityId, DEP_Now())
+			DEP_DBG.Entity("roster add", args.entityId, "queued (your deployable roster)")
+		else
+			DEP_DBG.Entity("roster add", args.entityId, "skipped: player not ready yet")
 		end
 	else
+		DEP_DBG.Entity("roster remove", args.entityId, (DEPLOYABLES.List[key] ~= nil or DEPLOYABLES.Pending[key] ~= nil) and "removed from list" or "was not tracked")
 		DEPLOYABLES.Pending[key] = nil
 		DEPLOYABLES.List[key] = nil
+		DEP_DBG.Forget(args.entityId)
 	end
 end
 
@@ -1168,7 +1328,23 @@ function IB_Deployables_OnAvailable(args)
 		if DEPLOYABLES.Seen[key] == nil then
 			DEPLOYABLES.Seen[key] = DEP_Now()
 		end
-		DEP_Check(args.entityId, DEPLOYABLES.Seen[key] or nil)
+		local info = DEP_Check(args.entityId, DEPLOYABLES.Seen[key] or nil)
+		if DEP_DBG.On() then
+			local verdict
+			if info == nil then
+				verdict = "skipped: no info, or not a deployable/turret"
+			elseif DEPLOYABLES.List[key] ~= nil or DEPLOYABLES.Pending[key] ~= nil then
+				verdict = "queued"
+			elseif info.ownerId ~= nil then
+				verdict = "skipped: owned by someone else"
+			else
+				verdict = "not queued yet: no owner info, waits for a matching ability use"
+			end
+			DEP_DBG.Entity("entity available (event type " .. tostring(args.type) .. ")", args.entityId, verdict)
+		end
+	elseif DEP_DBG.On() and args ~= nil and args.entityId ~= nil then
+		DEP_DBG.Entity("entity available (event type " .. tostring(args.type) .. ")", args.entityId,
+			DEPLOYABLES.Ready and "skipped: event type is not deployable/turret" or "skipped: player not ready yet")
 	end
 end
 
@@ -1181,7 +1357,11 @@ function IB_Deployables_OnLost(args)
 end
 
 function IB_Deployables_OnAbilityUsed(args)
-	if not DEPLOYABLES.Ready or args == nil or args.id == nil or not DEPLOYABLES.Enabled then return end
+	if not DEPLOYABLES.Ready or args == nil or args.id == nil or not DEPLOYABLES.Enabled then
+		if args ~= nil then DEP_DBG.Ability(args.id, nil, "skipped: player not ready or deployables turned off") end
+		return
+	end
+	if DEP_FB ~= nil then DEP_FB.OnAbilityUsed(args) end   -- Fortify: stamp the buff timer on your deployables in range
 	local ability = tostring(args.id)
 	local now = DEP_Now()
 	if ability == "34744" then
@@ -1194,14 +1374,19 @@ function IB_Deployables_OnAbilityUsed(args)
 		name = info ~= nil and info.name or nil
 	end
 	local multi = (expected ~= nil and expected.multi) or DEP_Contains(name, "multi turret") or DEP_Contains(name, "multi deploy turret")
-	if expected == nil and (name == nil or name == "") then return end
-	if expected == nil and not (DEP_Contains(name, "turret") or DEP_Contains(name, "station") or DEP_Contains(name, "deploy") or DEP_Contains(name, "shield") or DEP_Contains(name, "wall") or DEP_Contains(name, "pod")) then
+	if expected == nil and (name == nil or name == "") then
+		DEP_DBG.Ability(ability, name, "skipped: ability name not known")
+		return
+	end
+	if expected == nil and not (DEP_Contains(name, "turret") or DEP_Contains(name, "station") or DEP_Contains(name, "deploy") or DEP_Contains(name, "shield") or DEP_Contains(name, "wall") or DEP_Contains(name, "pod") or DEP_Contains(name, "healing generator")) then
+		DEP_DBG.Ability(ability, name, "skipped: not a known deployable ability name")
 		return
 	end
 	table.insert(DEPLOYABLES.Casts, {
 		time = now, ability = ability, typeId = expected ~= nil and expected.typeId or nil,
 		name = (expected ~= nil and expected.name) or name, multi = multi,
 	})
+	DEP_DBG.Ability(ability, (expected ~= nil and expected.name) or name, "cast recorded")
 end
 
 function IB_Deployables_OnZoneChange()
@@ -1234,58 +1419,87 @@ end
 -- ---------------------------------------------------------------- options
 
 InterfaceOptions.StartGroup({subtab = {"General"}, id = "DEP_Enabled", label = "Enable Deployables", checkbox = true, default = true})
-InterfaceOptions.AddCheckBox({subtab = {"General"}, id = "DEP_ShowList", label = "Show Deployables List", default = true, tooltip = "Shows the Deployables list on the HUD. When off, the list is hidden, but the timer and health circles above your deployables keep working."})
-InterfaceOptions.AddCheckBox({subtab = {"General"}, id = "DEP_ShowHealth", label = "Show Health Bar", default = true})
-InterfaceOptions.AddCheckBox({subtab = {"General"}, id = "DEP_ShowTimer", label = "Show Timer", default = true})
-InterfaceOptions.AddCheckBox({subtab = {"General"}, id = "DEP_ShowTimerBar", label = "Show Timer Bar", default = true})
-if InterfaceOptions.AddColorPicker then
-	InterfaceOptions.AddColorPicker({subtab = {"General"}, id = "DEP_TimeBarColor", label = "Time Bar Color", default = {tint = "B8B8B8", alpha = 1},
-		tooltip = "Colour of the time bar under the health bar while more than 50% of the deployable's time is left. The Alpha slider makes it see-through."})
-	InterfaceOptions.AddColorPicker({subtab = {"General"}, id = "DEP_TimeBarWarnColor", label = "Time Bar Warning Color", default = {tint = "FFDD00", alpha = 1},
-		tooltip = "Colour of the time bar when 20% to 50% of the deployable's time is left."})
-	InterfaceOptions.AddColorPicker({subtab = {"General"}, id = "DEP_TimeBarLowColor", label = "Time Bar Low Color", default = {tint = "FF3333", alpha = 1},
-		tooltip = "Colour of the time bar when less than 20% of the deployable's time is left."})
-end
-InterfaceOptions.AddChoiceMenu({subtab = {"General"}, id = "DEP_GrowDirection", label = "Grow Direction", default = "up", tooltip = "Up: the list grows upward from the bottom of the box. Down: the list grows downward from the top of the box."})
+InterfaceOptions.StopGroup({subtab = {"General"}})
+
+InterfaceOptions.StartGroup({subtab = {"General"}, label = "Deployables list"})
+InterfaceOptions.AddCheckBox({subtab = {"General"}, id = "DEP_ShowList", label = "Show Deployables list", default = true, tooltip = "Shows the Deployables list on the HUD. The 3D timers above your deployables keep working when it is off."})
+InterfaceOptions.AddCheckBox({subtab = {"General"}, id = "DEP_ShowHealth", label = "Show health bar", default = true})
+InterfaceOptions.AddCheckBox({subtab = {"General"}, id = "DEP_ShowTimer", label = "Show timer", default = true})
+InterfaceOptions.AddCheckBox({subtab = {"General"}, id = "DEP_ShowTimerBar", label = "Show timer bar", default = true})
+InterfaceOptions.AddChoiceMenu({subtab = {"General"}, id = "DEP_GrowDirection", label = "Grow direction", default = "up", tooltip = "Up: the list grows upward from the bottom of the box. Down: the list grows downward from the top of the box."})
 InterfaceOptions.AddChoiceEntry({menuId = "DEP_GrowDirection", val = "down", label = "Down"})
 InterfaceOptions.AddChoiceEntry({menuId = "DEP_GrowDirection", val = "up", label = "Up"})
 InterfaceOptions.AddSlider({subtab = {"General"}, id = "DEP_Width", label = "Width", default = 260, min = 180, max = 360, inc = 10})
-InterfaceOptions.AddSlider({subtab = {"General"}, id = "DEP_MaxRows", label = "Max Rows", default = 8, min = 3, max = 12, inc = 1})
+InterfaceOptions.AddSlider({subtab = {"General"}, id = "DEP_MaxRows", label = "Max rows", default = 8, min = 3, max = 12, inc = 1})
 InterfaceOptions.AddCheckBox({subtab = {"General"}, id = "DEP_ResetPos", label = "Reset position and scale", default = false, tooltip = "Tick this box to put this frame back where it started, at 100% size. Click it again to untick it; every click resets."})
 InterfaceOptions.StopGroup({subtab = {"General"}})
+
+InterfaceOptions.StartGroup({subtab = {"General"}, label = "Time bar colors"})
+if InterfaceOptions.AddColorPicker then
+	InterfaceOptions.AddColorPicker({subtab = {"General"}, id = "DEP_TimeBarColor", label = "Time bar color", default = {tint = "B8B8B8", alpha = 1},
+		tooltip = "Colour of the time bar under the health bar while more than 50% of the deployable's time is left. The Alpha slider makes it see-through."})
+	InterfaceOptions.AddColorPicker({subtab = {"General"}, id = "DEP_TimeBarWarnColor", label = "Time bar warning color", default = {tint = "FFDD00", alpha = 1},
+		tooltip = "Colour of the time bar when 20% to 50% of the deployable's time is left."})
+	InterfaceOptions.AddColorPicker({subtab = {"General"}, id = "DEP_TimeBarLowColor", label = "Time bar low color", default = {tint = "FF3333", alpha = 1},
+		tooltip = "Colour of the time bar when less than 20% of the deployable's time is left."})
+end
+InterfaceOptions.StopGroup({subtab = {"General"}})
+
 InterfaceOptions.StartGroup({subtab = {"3D Timers"}, label = "3D Timers"})
-InterfaceOptions.AddCheckBox({subtab = {"3D Timers"}, id = "DEP_Circles", label = "Show Nameplate Timer Circles", default = true, tooltip = "Show a small circle with the time left above your deployables' nameplates in the world."})
-InterfaceOptions.AddChoiceMenu({subtab = {"3D Timers"}, id = "DEP_CircleStyle", label = "Timer Circle Style", default = "both", tooltip = "Both: the outer ring drains during the first half of the time, then the inner ring drains during the second half. Draining Ring: only the ring that empties as time runs out. Solid Ring: only the full ring, which changes colour."})
+InterfaceOptions.AddCheckBox({subtab = {"3D Timers"}, id = "DEP_Circles", label = "Show nameplate timer circles", default = true, tooltip = "Show a small circle with the time left above your deployables' nameplates in the world."})
+InterfaceOptions.AddChoiceMenu({subtab = {"3D Timers"}, id = "DEP_CircleStyle", label = "Timer circle style", default = "both", tooltip = "Both: the outer ring drains during the first half of the time, then the inner ring drains during the second half. Draining Ring: only the ring that empties as time runs out. Solid Ring: only the full ring, which changes colour."})
 InterfaceOptions.AddChoiceEntry({menuId = "DEP_CircleStyle", val = "both", label = "Both"})
-InterfaceOptions.AddChoiceEntry({menuId = "DEP_CircleStyle", val = "drain", label = "Draining Ring"})
-InterfaceOptions.AddChoiceEntry({menuId = "DEP_CircleStyle", val = "solid", label = "Solid Ring"})
-InterfaceOptions.AddCheckBox({subtab = {"3D Timers"}, id = "DEP_HideNames", label = "Hide Deployable Names", default = true, tooltip = "Hide the normal nameplate (name and health bar) of deployables that show a 3D timer circle or Restock + in the world, so the name does not overlap it."})
-InterfaceOptions.AddSlider({subtab = {"3D Timers"}, id = "DEP_Range3D", label = "3D UI Max Range", default = 50, min = 10, max = 200, inc = 5, suffix = " m", tooltip = "Hide the 3D timer circles and Restock + when you are farther than this from the deployable. They come back when you walk closer."})
-InterfaceOptions.AddCheckBox({subtab = {"3D Timers"}, id = "DEP_TiltCamera", label = "Tilt 3D Timers with Camera", default = false, tooltip = "Off: the 3D timer circles and Restock + stay upright. On: they tilt to face the camera when you look up or down."})
+InterfaceOptions.AddChoiceEntry({menuId = "DEP_CircleStyle", val = "drain", label = "Draining ring"})
+InterfaceOptions.AddChoiceEntry({menuId = "DEP_CircleStyle", val = "solid", label = "Solid ring"})
+InterfaceOptions.AddCheckBox({subtab = {"3D Timers"}, id = "DEP_HideNames", label = "Hide deployable names", default = true, tooltip = "Hide the normal nameplate (name and health bar) of deployables that show a 3D timer circle or Restock + in the world, so the name does not overlap it."})
+InterfaceOptions.AddSlider({subtab = {"3D Timers"}, id = "DEP_Range3D", label = "3D UI max range", default = 50, min = 10, max = 200, inc = 5, suffix = " m", tooltip = "Hide the 3D timer circles and Restock + when you are farther than this from the deployable. They come back when you walk closer."})
+InterfaceOptions.AddCheckBox({subtab = {"3D Timers"}, id = "DEP_TiltCamera", label = "Tilt 3D timers with camera", default = false, tooltip = "Off: the 3D timer circles and Restock + stay upright. On: they tilt to face the camera when you look up or down."})
+InterfaceOptions.AddSlider({subtab = {"3D Timers"}, id = "DEP_TimerHeight", label = "3D timer height", default = 0.6, min = 0.6, max = 6.0, inc = 0.1, suffix = " m", tooltip = "How high the 3D timer circle floats above your deployables. 0.6 m is the original height; raise it to move the timer circle up. The station + and the Deployables list are not affected. Changes show right away."})
 InterfaceOptions.StopGroup({subtab = {"3D Timers"}})
 -- 3D Indicator: the big overhead "+" above Restock / Health / Supply Stations.
-InterfaceOptions.StartGroup({subtab = {"3D Indicator"}, label = "3D Indicator"})
-InterfaceOptions.AddCheckBox({subtab = {"3D Indicator"}, id = "DEP_ShowPlus", label = "Show Station +", default = true, tooltip = "Show the big overhead + above Restock Stations, Engineer Deployable Health Stations and Supply Stations. Turn it off to hide the +. The timer circles and the Deployables list are not affected."})
-InterfaceOptions.AddSlider({subtab = {"3D Indicator"}, id = "DEP_PlusHeight", label = "Station + Height", default = 0.6, min = 0.6, max = 6.0, inc = 0.1, suffix = " m", tooltip = "How high the big overhead + floats above a Restock Station, Engineer Deployable Health Station or Supply Station. 0.6 m is the original height; raise it to put the + higher. Changes show right away."})
-InterfaceOptions.StopGroup({subtab = {"3D Indicator"}})
+InterfaceOptions.StartGroup({subtab = {"3D Indicators"}, label = "Stations"})
+InterfaceOptions.AddCheckBox({subtab = {"3D Indicators"}, id = "DEP_ShowPlus", label = "Show station +", default = true, tooltip = "Show the big overhead + above Restock Stations, Engineer Deployable Health Stations and Supply Stations. Turn it off to hide the +. The timer circles and the Deployables list are not affected."})
+InterfaceOptions.StopGroup({subtab = {"3D Indicators"}})
+-- Healing Generator: overhead green circle with a white knife, plus the spinning ground ribbon ring.
+InterfaceOptions.StartGroup({subtab = {"3D Indicators"}, label = "Healing Generator"})
+InterfaceOptions.AddCheckBox({subtab = {"3D Indicators"}, id = "DEP_ShowHealingIcon", label = "Show Healing Generator icon", default = true, tooltip = "Show a green circle with a white knife above your Healing Generator, placed like the station +. Turn it off to hide the icon. The timer circle and the ground ring are not affected."})
+InterfaceOptions.AddCheckBox({subtab = {"3D Indicators"}, id = "DEP_HealingRing", label = "Show range ring", default = false, tooltip = "Draw the spinning ring on the ground around your Healing Generator, with green + and white knife icons. The ring size follows the live scaled Range of your equipped Healing Generator (5.00 m Tier 1 until that is known). Turn it off to hide the ring. Restock and Supply Stations do not get this ring."})
+InterfaceOptions.AddSlider({subtab = {"3D Indicators"}, id = "DEP_HealingRingThickness", label = "Ring thickness", default = 0.40, min = 0.10, max = 2.00, inc = 0.05, format = "%0.2f", suffix = " m", tooltip = "Height of the Healing Generator ring band, in meters (0.10 to 2.00). Default 0.40 m. Changes show right away."})
+InterfaceOptions.AddSlider({subtab = {"3D Indicators"}, id = "DEP_HealingRingOffset", label = "Ground offset", default = 0, min = -1, max = 5, inc = 0.1, format = "%0.1f", suffix = " m", tooltip = "Moves the Healing Generator ring up or down from its current height, in meters (-1.00 to 5.00). 0.00 m is the current height. Changes show right away."})
+InterfaceOptions.StopGroup({subtab = {"3D Indicators"}})
+-- Fortify Buff: one blue range test ring on the ground around the player,
+-- to check how far Fortify reaches, plus the Fortify bolt + countdown on your deployables inside it. Off by default.
+InterfaceOptions.StartGroup({subtab = {"3D Indicators"}, label = "Fortify Buff"})
+InterfaceOptions.AddCheckBox({subtab = {"3D Indicators"}, id = "DEP_RangeTestRing", label = "Show range ring", default = false, tooltip = "Draw one blue ring on the ground around you. The ring shows how far the Fortify radius reaches from you, so you can see which deployables are inside it and check if Fortify would reach them. Off by default."})
+InterfaceOptions.AddSlider({subtab = {"3D Indicators"}, id = "DEP_TestRingRadius", label = "Fortify radius", default = 10.5, min = 1, max = 20, inc = 0.5, format = "%0.1f", suffix = " m", tooltip = "Size of the blue range test ring, from you to the ring, in meters (1 to 20). Changes show right away."})
+InterfaceOptions.StopGroup({subtab = {"3D Indicators"}})
+-- Deployable Shield: the health bar under the 3D timer circle of your Deployable Shields.
+InterfaceOptions.StartGroup({subtab = {"3D Indicators"}, label = "Deployable Shield"})
+InterfaceOptions.AddCheckBox({subtab = {"3D Indicators"}, id = "DEP_ShieldHealthBar", label = "Show shield health bar", default = true, tooltip = "Show a health bar under the 3D timer circle of your Deployable Shields. Turn it off to hide the health bar. The timer circle and the Fortify bolt are not affected. Changes show right away."})
+InterfaceOptions.StopGroup({subtab = {"3D Indicators"}})
 -- Durations: one slider per deployable type, starting at the known stock duration.
-InterfaceOptions.StartGroup({subtab = {"Durations"}, label = "Durations (default = stock duration, auto-detects the game duration)"})
+InterfaceOptions.StartGroup({subtab = {"Durations"}, label = "Durations"})
 for _, t in ipairs(DEP_DUR.types) do
 	local tip
 	if t.zeroInfinite then
-		tip = "Default 0s = infinite: " .. t.label .. " has no countdown and stays tracked until it is destroyed or removed. Move the slider above 0s to set a countdown duration (stock duration is " .. t.stock .. "s)."
+		tip = "0s = infinite (no countdown). Move the slider up to set a countdown; the stock duration is " .. t.stock .. "s."
 	elseif t.stock ~= nil then
-		tip = "Default " .. t.stock .. "s = stock duration. At the default (or 0s) the game's own duration is used automatically when the game reports one, otherwise the stock duration. Move the slider to any other value to override the countdown duration of " .. t.label .. " (useful for modded or perked deployables)."
+		tip = "Default " .. t.stock .. "s (stock). At the default or 0s, the game's own duration is used when known. Any other value sets the countdown."
 	else
-		tip = "Default 0s = Auto (stock duration not known): the game's own duration is used when the game reports one. Move the slider above 0s to set the countdown duration of " .. t.label .. "."
+		tip = "Default 0s = Auto: the game's own duration is used when the game reports one. Move the slider up to set the countdown."
 	end
 	InterfaceOptions.AddSlider({subtab = {"Durations"}, id = t.id, label = t.label, default = DEP_DUR.Default(t), min = 0, max = DEP_DUR.max, inc = t.inc, suffix = "s",
 		tooltip = tip})
 end
 -- Reset "button" (made from a tick box, because this client has no option buttons)
-InterfaceOptions.AddCheckBox({subtab = {"Durations"}, id = "DEP_DurReset", label = "Reset Durations to Default", default = false,
+InterfaceOptions.AddCheckBox({subtab = {"Durations"}, id = "DEP_DurReset", label = "Reset durations to default", default = false,
 	tooltip = "Tick this box to set every duration slider back to its stock default (Auto). Click it again to untick it; every click resets."})
 InterfaceOptions.StopGroup({subtab = {"Durations"}})
+
+-- Debug: off by default. Writes deployable events to console.log only while ticked.
+InterfaceOptions.StartGroup({subtab = {"General"}, label = "Debug"})
+InterfaceOptions.AddCheckBox({subtab = {"General"}, id = "DEP_Debug", label = "Debug logging", default = false, tooltip = "Write each deployable the addon sees to console.log: name, type id, category, owner, timer and health, and whether it was tracked or skipped. Off by default."})
+InterfaceOptions.StopGroup({subtab = {"General"}})
 
 -- Re-time every tracked deployable now and redraw the HUD list, the nameplate
 -- circles and the 3D world timers.
@@ -1446,6 +1660,30 @@ function IB_Deployables_HandleOption(id, val)
 		DEPLOYABLES.Enabled = DEP_Bool(val, true)
 		DEP_UpdateListEditorBox()
 		if DEP_OnPlateSyncReq ~= nil then DEP_OnPlateSyncReq() end
+	elseif id == "DEP_Debug" then
+		local on = DEP_Bool(val, false)
+		if on ~= (DEPLOYABLES.Debug == true) then
+			DEPLOYABLES.Debug = on
+			DEP_DBG.seen = {}
+			if on then
+				DEP_DBG.Line("debug logging on")
+				-- snapshot of the game's own deployable roster (the same list the stock deployable bar uses)
+				if Player.GetActiveDeployables ~= nil then
+					local roster = Player.GetActiveDeployables() or {}
+					local n = 0
+					for _, id in pairs(roster) do
+						n = n + 1
+						local key = tostring(id)
+						local state = "not in the addon list"
+						if DEPLOYABLES.List[key] ~= nil then state = "in the addon list"
+						elseif DEPLOYABLES.Pending[key] ~= nil then state = "waiting for its name" end
+						DEP_DBG.Line("game roster " .. DEP_DBG.Describe(id) .. " -> " .. state)
+					end
+					if n == 0 then DEP_DBG.Line("game roster is empty") end
+				end
+				for key, row in pairs(DEPLOYABLES.List) do DEP_DBG.Row(key, row) end
+			end
+		end
 	elseif id == "DEP_ShowList" then
 		DEPLOYABLES.ShowList = DEP_Bool(val, true)
 		DEP_UpdateListEditorBox()
@@ -1477,12 +1715,33 @@ function IB_Deployables_HandleOption(id, val)
 	elseif id == "DEP_TiltCamera" then
 		DEPLOYABLES.TiltCamera = DEP_Bool(val, false)
 		DEP_WF.ApplyTiltAll()
-	elseif id == "DEP_PlusHeight" then
-		DEPLOYABLES.PlusHeight = DEP_WF.ClampPlusHeight(val)
+	elseif id == "DEP_TimerHeight" then
+		DEPLOYABLES.TimerHeight = DEP_WF.ClampPlusHeight(val)
 		DEP_WF.ApplyPlusHeightAll()
+	elseif id == "DEP_ShieldHealthBar" then
+		DEPLOYABLES.ShieldHealthBar = DEP_Bool(val, true)
+		if DEP_WF ~= nil and DEP_WF.SyncAll ~= nil then DEP_WF.SyncAll() end   -- hide / show the shield health bars right away
 	elseif id == "DEP_ShowPlus" then
 		DEPLOYABLES.ShowPlus = DEP_Bool(val, true)
 		if DEP_WF.SyncAll ~= nil then DEP_WF.SyncAll() end
+	elseif id == "DEP_ShowHealingIcon" then
+		DEPLOYABLES.ShowHealingIcon = DEP_Bool(val, true)
+		if DEP_WF.SyncAll ~= nil then DEP_WF.SyncAll() end
+	elseif id == "DEP_HealingRing" then
+		DEPLOYABLES.HealingRing = DEP_Bool(val, false)
+		if DEP_HG ~= nil then DEP_HG.SyncAll() end
+	elseif id == "DEP_HealingRingThickness" then
+		DEPLOYABLES.HealingRingThickness = math.max(0.10, math.min(2.00, tonumber(val) or 0.40))
+		if DEP_HG ~= nil then DEP_HG.ApplyAll() end
+	elseif id == "DEP_HealingRingOffset" then
+		DEPLOYABLES.HealingRingOffset = DEP_HG.ClampOffset(val)
+		if DEP_HG ~= nil then DEP_HG.ApplyAll() end
+	elseif id == "DEP_RangeTestRing" then
+		DEPLOYABLES.RangeTestRing = DEP_Bool(val, false)
+		if DEP_TR ~= nil then DEP_TR.SyncAll() end   -- on: make the rings now; off: remove them all
+	elseif id == "DEP_TestRingRadius" then
+		DEPLOYABLES.TestRingRadius = DEP_TR.ClampRadius(val)
+		if DEP_TR ~= nil then DEP_TR.ApplyAll() end  -- resize the rings right away, no /reloadui needed
 	elseif id == "DEP_GrowDirection" then
 		DEPLOYABLES.GrowUp = (val ~= "down")
 		IB_Deployables_Draw()
@@ -1588,6 +1847,17 @@ end
 -- Each deployable that needs one gets its own TrackingFrame, attached to the
 -- deployable (FX_Head) and facing the camera with LookAt("camera").
 -- ##########################################################################
+-- High-res text: the timer circle text and the Fortify countdown use UbuntuBold_26
+-- (a real font in the game's human_skin.xml) drawn 3 times bigger, then the box is
+-- scaled down to 1/3. The digits end up the same size as the old UbuntuBold_9,
+-- but sharper.
+DEP_HIRES_SCALE = 1 / 3
+function DEP_HiResText(group)
+	if group == nil or group.SetParam == nil then return end
+	group:SetParam("scaleX", DEP_HIRES_SCALE)
+	group:SetParam("scaleY", DEP_HIRES_SCALE)
+end
+
 DEP_WF = {
 	markers = {},     -- key -> marker
 	restocks = {},    -- key -> entity id of friendly Restock Stations nearby
@@ -1605,13 +1875,22 @@ function DEP_WF.FormatCircle(seconds, plus)
 	return string.format("%d:%02d", math.floor(seconds / 60), seconds % 60)
 end
 
--- Restock + Height: the overhead "+" normally floats 0.6 m above the station's
--- FX_Head (or 1 m above its bounds when FX_Head is missing). The slider raises it.
--- Only the "+" moves: on your own Restock Station the timer circle shares the same
--- marker, so the circle is pushed back down by the same amount inside the marker.
+-- Heights of the 3D marker parts. The marker itself always stays at its original
+-- height: 0.6 m above the deployable's FX_Head (or 1 m bounds offset when FX_Head
+-- is missing). The station "+" and the timer circle are moved separately inside
+-- the marker, in pixels (64 px = 1 m), so each slider only moves its own part:
+--   Station + Height (3D Indicator) -> only the "+"
+--   3D Timer Height (3D Timers)     -> only the timer circle (+ shield health bar)
+-- Higher value = higher up. Screen y grows downward, so "up" is a negative offset.
+-- The marker frame grows the same amount up and down, so its center (50%) stays
+-- on the anchor and nothing gets cut off.
 DEP_WF.PLUS_BASE = 0.6      -- original height (m), also the slider default and minimum
 DEP_WF.PLUS_BASE_BOUNDS = 1 -- original bounds offset (m) when FX_Head is missing
 DEP_WF.PX_PER_M = 64        -- world frames: 64 px = 1 m at scale 1
+DEP_WF.PLUS_ABOVE = 56      -- px: the "+" sits this far above the timer circle when both are shown
+DEP_WF.STATION_TIMER_RAISE = 0.6  -- m: stations' timer circle sits this much higher than other deployables (Dec 25, 2026)
+DEP_WF.FRAME_HALF_W = 80
+DEP_WF.FRAME_HALF_H = 100
 
 function DEP_WF.ClampPlusHeight(val)
 	local h = tonumber(val)
@@ -1619,39 +1898,84 @@ function DEP_WF.ClampPlusHeight(val)
 	return math.max(0.6, math.min(6.0, h))
 end
 
-function DEP_WF.ApplyPlusHeight(M)
-	if M == nil or M.ANCHOR == nil then return end
-	local extra = 0
-	if M.RESTOCK then
-		extra = DEP_WF.ClampPlusHeight(DEPLOYABLES.PlusHeight) - DEP_WF.PLUS_BASE
-	end
+-- meters -> whole pixels inside the marker
+function DEP_WF.MetersToPx(m)
 	local scale = tonumber(DEP_WF.scale) or 1
 	if scale <= 0 then scale = 1 end
-	local px = math.floor(extra * DEP_WF.PX_PER_M / scale + 0.5)
-	-- the timer circle only needs to be pushed back down when it is shown
-	local down = (M.RESTOCK and M.CIRCLE_SHOWN) and px or 0
+	return math.floor((tonumber(m) or 0) * DEP_WF.PX_PER_M / scale + 0.5)
+end
+
+-- "50%", "50%-12" or "50%+12"
+function DEP_WF.CenterY(offset)
+	offset = math.floor((tonumber(offset) or 0) + 0.5)
+	if offset < 0 then return "50%" .. offset end
+	if offset > 0 then return "50%+" .. offset end
+	return "50%"
+end
+
+-- px the timer circle is moved up from its original spot.
+-- Stations (Restock / Engineer Deployable Health / Supply Station) get an extra
+-- 0.6 m on top of the 3D Timer Height slider; other deployables use the slider only.
+function DEP_WF.TimerUpPx(M)
+	local up = DEP_WF.ClampPlusHeight(DEPLOYABLES.TimerHeight) - DEP_WF.PLUS_BASE
+	if M ~= nil and M.STATION then
+		up = up + DEP_WF.STATION_TIMER_RAISE
+	end
+	return DEP_WF.MetersToPx(up)
+end
+
+-- The station "+" is attached to the timer spot: it moves with the timer circle
+-- (3D Timer Height slider, plus the 0.6 m station raise). There is no separate
+-- "+" height slider any more (the old saved DEP_PlusHeight value is ignored).
+
+function DEP_WF.ApplyPlusHeight(M)
+	if M == nil or M.ANCHOR == nil then return end
+	-- the marker anchor never moves: both parts are placed inside the marker
 	if M.HEAD_OK then
-		M.ANCHOR:SetParam("translation", {x=0, y=0, z=DEP_WF.PLUS_BASE + extra})
+		M.ANCHOR:SetParam("translation", {x=0, y=0, z=DEP_WF.PLUS_BASE})
 	else
-		M.ANCHOR:SetParam("entity_bounds_offset", {x=0, y=0, z=DEP_WF.PLUS_BASE_BOUNDS + extra})
+		M.ANCHOR:SetParam("entity_bounds_offset", {x=0, y=0, z=DEP_WF.PLUS_BASE_BOUNDS})
+	end
+	local timerUp = DEP_WF.TimerUpPx(M)
+	-- room above for the "+" when it sits above the timer circle (56 px + half of it)
+	local grow = timerUp
+	if (M.RESTOCK and M.BADGE_POS == "below") or (M.HEAL and M.KNIFE_POS == "below") then
+		grow = grow + DEP_WF.PLUS_ABOVE + 22
 	end
 	if M.FRAME ~= nil then
-		-- grow the marker downward so the pushed-down timer circle is not cut off
-		M.FRAME:SetBounds(-80, -100, 160, 200 + down)
-	end
-	if M.CIRCLE ~= nil and M.CIRCLE.GROUP ~= nil then
-		if down > 0 then
-			M.CIRCLE.GROUP:SetDims("center-x:50%; center-y:50%+" .. down .. "; width:44; height:44;")
-		else
-			M.CIRCLE.GROUP:SetDims("center-x:50%; center-y:50%; width:44; height:44;")
+		local halfH = DEP_WF.FRAME_HALF_H + grow
+		local bounds = -DEP_WF.FRAME_HALF_W .. "," .. -halfH .. "," .. (2 * DEP_WF.FRAME_HALF_W) .. "," .. (2 * halfH)
+		if M.BOUNDS ~= bounds then
+			M.FRAME:SetBounds(-DEP_WF.FRAME_HALF_W, -halfH, 2 * DEP_WF.FRAME_HALF_W, 2 * halfH)
+			M.BOUNDS = bounds
 		end
 	end
-	if M.BADGE ~= nil and M.BADGE_POS == "below" and px > 0 and down == 0 then
-		-- "+" was placed above the timer circle, but the circle is hidden now
-		M.BADGE:SetDims("center-x:50%; center-y:50%; width:44; height:44;")
-		M.BADGE_POS = "center"
+	if M.CIRCLE ~= nil and M.CIRCLE.GROUP ~= nil then
+		local dims = "center-x:50%; center-y:" .. DEP_WF.CenterY(-timerUp) .. "; width:44; height:44;"
+		if M.CIRCLE_DIMS ~= dims then
+			M.CIRCLE.GROUP:SetDims(dims)
+			M.CIRCLE_DIMS = dims
+		end
 	end
-	M.PLUS_EXTRA = extra
+	if M.BADGE ~= nil and M.RESTOCK then
+		-- timer circle shown: "+" 56 px above the timer circle; timer hidden: "+" on the timer's spot
+		local base = (M.BADGE_POS == "below") and -DEP_WF.PLUS_ABOVE or 0
+		local dims = "center-x:50%; center-y:" .. DEP_WF.CenterY(base - timerUp) .. "; width:44; height:44;"
+		if M.BADGE_DIMS ~= dims then
+			M.BADGE:SetDims(dims)
+			M.BADGE_DIMS = dims
+		end
+	end
+	if M.KNIFE ~= nil and M.HEAL then
+		-- Healing Generator knife icon: same placement as the station "+"
+		local base = (M.KNIFE_POS == "below") and -DEP_WF.PLUS_ABOVE or 0
+		local dims = "center-x:50%; center-y:" .. DEP_WF.CenterY(base - timerUp) .. "; width:44; height:44;"
+		if M.KNIFE_DIMS ~= dims then
+			M.KNIFE:SetDims(dims)
+			M.KNIFE_DIMS = dims
+		end
+	end
+	M.TIMER_UP = timerUp
 end
 
 function DEP_WF.ApplyPlusHeightAll()
@@ -1679,8 +2003,14 @@ function DEP_WF.Create(tag, entityId)
 	M.ANCHOR:SetParam("scale", {x=DEP_WF.scale, y=DEP_WF.scale, z=DEP_WF.scale})
 	M.GROUP = Component.CreateWidget("world_dep_marker", M.FRAME)
 	local g = M.GROUP:GetChild("dep_timer")
-	M.CIRCLE = { GROUP = g, RING = g:GetChild("ring"), TRACK = g:GetChild("track"), SOLID = g:GetChild("solid"), HEALTH = g:GetChild("health"), TEXT = g:GetChild("text") }
+	M.CIRCLE = { GROUP = g, RING = g:GetChild("ring"), TRACK = g:GetChild("track"), SOLID = g:GetChild("solid"), HEALTH = g:GetChild("health"), TEXTHI = g:GetChild("texthi") }
+	M.CIRCLE.TEXT = M.CIRCLE.TEXTHI:GetChild("text")
+	DEP_HiResText(M.CIRCLE.TEXTHI)
 	M.BADGE = M.GROUP:GetChild("rs_plus")
+	M.KNIFE = M.GROUP:GetChild("hg_knife")   -- Healing Generator: green circle with white knife
+	-- Deployable Shield health bar (hidden until DrawShieldHealth shows it)
+	local hb = M.GROUP:GetChild("shield_hp")
+	M.HPBAR = { GROUP = hb, FILL = hb ~= nil and hb:GetChild("fill") or nil }
 	M.FRAME:Show(true)
 	DEP_WF.markers[tag] = M
 	return M
@@ -1724,6 +2054,9 @@ function DEP_WF.RemoveAll()
 	local keys = {}
 	for tag in pairs(DEP_WF.markers) do table.insert(keys, tag) end
 	for _, tag in ipairs(keys) do DEP_WF.Remove(tag) end
+	if DEP_TR ~= nil then DEP_TR.RemoveAll() end   -- range test ring goes away with the markers
+	if DEP_FB ~= nil then DEP_FB.ClearAll() end   -- Fortify bolts and timers go away too
+	if DEP_HG ~= nil then DEP_HG.RemoveAll() end  -- Healing Generator ground rings go away too
 end
 
 -- Draw the timer circle on a marker. t = { created = ms, duration = seconds (nil/0 = count up) }
@@ -1910,11 +2243,16 @@ end
 
 function DEP_WF.ApplyRangeAll()
 	for _, M in pairs(DEP_WF.markers) do DEP_WF.ApplyRange(M) end
+	if DEP_HG ~= nil then
+		for _, R in pairs(DEP_HG.rings) do DEP_WF.ApplyRange(R) end
+	end
 end
 
 function DEP_WF.Update(tag, entityId, row, restock)
 	local showCircle = row ~= nil and DEPLOYABLES.Circles ~= false
-	if not showCircle and not restock then
+	local heal = DEP_IsHealingRow(row) and not restock
+	local healOn = heal and DEPLOYABLES.ShowHealingIcon ~= false
+	if not showCircle and not restock and not healOn then
 		DEP_WF.Remove(tag)
 		return
 	end
@@ -1940,6 +2278,7 @@ function DEP_WF.Update(tag, entityId, row, restock)
 	end
 	-- height: only raise the marker while the "+" is shown
 	M.RESTOCK = (restock and plusOn) and true or false
+	M.STATION = restock and true or false   -- station timer circle sits 0.6 m higher (even when the "+" is hidden)
 	if restock and plusOn then
 		local pos = showCircle and "below" or "center"
 		if M.BADGE_POS ~= pos then
@@ -1951,6 +2290,7 @@ function DEP_WF.Update(tag, entityId, row, restock)
 				M.BADGE:SetDims("center-x:50%; center-y:50%; width:44; height:44;")
 			end
 			M.BADGE_POS = pos
+			M.BADGE_DIMS = nil   -- ApplyPlusHeight places the "+" (attached to the timer spot)
 		end
 		if not M.BADGE_SHOWN then
 			M.BADGE:Show(true)
@@ -1960,8 +2300,107 @@ function DEP_WF.Update(tag, entityId, row, restock)
 		M.BADGE:Show(false)
 		M.BADGE_SHOWN = false
 	end
+	-- Healing Generator: green circle with the white knife, placed like the station "+"
+	M.HEAL = healOn and true or false
+	if healOn and M.KNIFE ~= nil then
+		local pos = showCircle and "below" or "center"
+		if M.KNIFE_POS ~= pos then
+			M.KNIFE_POS = pos
+			M.KNIFE_DIMS = nil   -- ApplyPlusHeight places the icon (attached to the timer spot)
+		end
+		if not M.KNIFE_SHOWN then
+			M.KNIFE:Show(true)
+			M.KNIFE_SHOWN = true
+		end
+	elseif M.KNIFE_SHOWN then
+		M.KNIFE:Show(false)
+		M.KNIFE_SHOWN = false
+	end
 	DEP_WF.ApplyPlusHeight(M)
+	DEP_WF.DrawShieldHealth(M, row, showCircle)   -- Deployable Shield: health bar below the timer circle
 	DEP_WF.ApplyRange(M)
+end
+
+-- ##########################################################################
+-- Deployable Shield health bar (3D, directly below the timer circle)
+-- The game gives every deployable's health through Game.GetTargetVitals(id):
+-- health_pct, or Health / MaxHealth. DEP_UpdateRow already reads it 4 times a
+-- second into row.health, so the bar follows damage live.
+-- Only Deployable Shields get this bar ("Deployable Shield", "Deployable Shield
+-- IV", "^QDeployable Shield III" ...). It is hidden while the game has not
+-- given health yet, while the timer circle is hidden, and it goes away with the
+-- marker when the shield expires or is destroyed.
+-- Layout (marker px, the timer circle is 44 x 44 centered on the marker):
+--   circle bottom edge   = center + 22 (outer ring in "both" style: + 30.4)
+--   about 3.6 px gap below the outer ring (default "both" style)
+--   bar 48 x 6           = top at center + 34, bottom at center + 40
+--   1 px dark border, dark track, fill from the left in the list health colours
+--   (green >= 60%, yellow >= 40%, orange >= 25%, red below).
+-- The Fortify bolt + countdown is attached to the deployable base, well below
+-- the overhead timer circle, so the bar never overlaps it.
+-- ##########################################################################
+DEP_WF.SHIELD_BAR_W = 48
+DEP_WF.SHIELD_BAR_H = 6
+DEP_WF.SHIELD_BAR_TOP = 34    -- px below the marker center
+DEP_WF.SHIELD_BAR_BORDER = 1
+
+-- Deployable Shield names seen in game data / older addons:
+--   "Deployable Shield" (skill name, any tier), DeployableHelper type id 612 =
+--   "Quick-Deploy Forcefield" (8 s), and the stock category "Shield".
+DEP_WF.SHIELD_NAMES = { "deployable shield", "quick-deploy forcefield", "quick deploy forcefield", "thunderdome" }
+
+function DEP_WF.IsShield(row)
+	if row == nil then return false end
+	for _, k in ipairs(DEP_WF.SHIELD_NAMES) do
+		if DEP_Contains(row.name, k) or DEP_Contains(row.typeName, k) then return true end
+	end
+	if tostring(row.typeId) == "612" then return true end
+	if DEP_Lower(row.category) == "shield" then return true end
+	return false
+end
+
+function DEP_WF.DrawShieldHealth(M, row, showCircle)
+	if M == nil or M.HPBAR == nil or M.HPBAR.GROUP == nil then return end
+	local H = M.HPBAR
+	local show = showCircle and DEPLOYABLES.ShieldHealthBar ~= false and DEP_WF.IsShield(row) and row.healthKnown == true and row.health ~= nil
+	if not show then
+		if H.SHOWN ~= false then
+			H.GROUP:Show(false)
+			H.SHOWN = false
+		end
+		return
+	end
+	-- follow the timer circle when the 3D Timer Height slider moves it up
+	local up = DEP_WF.TimerUpPx(M)
+	local top = DEP_WF.CenterY(DEP_WF.SHIELD_BAR_TOP - up)
+	if H.TOP ~= top then
+		H.GROUP:SetDims("center-x:50%; top:" .. top .. "; width:" .. DEP_WF.SHIELD_BAR_W .. "; height:" .. DEP_WF.SHIELD_BAR_H .. ";")
+		H.TOP = top
+	end
+	local ratio = math.max(0, math.min(1, tonumber(row.health) or 0))
+	local inner = DEP_WF.SHIELD_BAR_W - 2 * DEP_WF.SHIELD_BAR_BORDER
+	local w = math.floor(inner * ratio + 0.5)
+	if H.FILL ~= nil then
+		if H.W ~= w then
+			H.FILL:SetDims("left:" .. DEP_WF.SHIELD_BAR_BORDER .. "; width:" .. w .. "; top:" .. DEP_WF.SHIELD_BAR_BORDER .. "; bottom:100%-" .. DEP_WF.SHIELD_BAR_BORDER .. ";")
+			H.W = w
+		end
+		local tint = HealthBarColor(ratio):toRGB()
+		if H.TINT ~= tint then
+			H.FILL:SetParam("tint", tint)
+			H.TINT = tint
+		end
+		-- 0% health: no fill at all, only the empty dark track
+		local fillShown = w > 0
+		if H.FILL_SHOWN ~= fillShown then
+			H.FILL:Show(fillShown)
+			H.FILL_SHOWN = fillShown
+		end
+	end
+	if H.SHOWN ~= true then
+		H.GROUP:Show(true)
+		H.SHOWN = true
+	end
 end
 
 function DEP_WF.SyncAll()
@@ -1987,5 +2426,1166 @@ function DEP_WF.SyncAll()
 	for _, tag in ipairs(gone) do DEP_WF.Remove(tag) end
 	for tag, w in pairs(want) do
 		DEP_WF.Update(tag, w.id, w.row, w.restock == true)
+	end
+	if DEP_TR ~= nil then DEP_TR.SyncAll() end   -- range test ring follows the player
+	if DEP_FB ~= nil then DEP_FB.SyncAll() end   -- Fortify bolts + countdowns on your deployables
+	if DEP_HG ~= nil then DEP_HG.SyncAll() end   -- Healing Generator ground ribbon rings
+end
+
+-- ##########################################################################
+-- Fortify Buff: ONE blue range test ring on the ground, centered on the player
+-- Used to check how far Fortify reaches: turn on "Show Range Test Ring" and set
+-- "Test Ring Radius (m)" to the Fortify range. The ring is drawn around you and
+-- moves with you, so you can see which deployables are inside it.
+-- Same proven setup as the old flat Restock Station ground ring:
+--   * one TrackingFrame in the "world" scene
+--   * attached to the player with no hardpoint (the player's base, at the feet)
+--     with BindToEntity(Player.GetTargetId()). Stock WorldMap.lua attaches its
+--     player marker the same way (BindToEntity(Player.GetTargetId())).
+--   * turned flat with a 90 degree rotation around the X axis
+--   * lifted a little so it does not flicker with the ground
+-- Because the ring is attached to the player, the game moves it along with you,
+-- so no per-frame timer is needed. When the option is off the ring does not exist.
+-- After respawn or a zone load the player can get a new entity id, so the
+-- 0.25 s addon tick checks the id and attaches the ring again if it changed.
+-- Size: the game draws 64 pixels of a world frame as 1 meter (at scale 1).
+--   The visible line of fortifyRangeRing.png (1024x1024) sits at about 95% of the
+--   picture's half-width, so the scale is corrected to put that line at the chosen radius.
+-- ##########################################################################
+DEP_TR = {
+	ring = nil,        -- the single ring { FRAME, ANCHOR, GROUP, ART, playerId } or nil
+	PIXELS = 1024,     -- frame size in pixels (same as the 1024x1024 ring picture)
+	PX_PER_M = 64,     -- world frames: 64 px = 1 m at scale 1
+	LINE_FRACTION = 0.9502,  -- where the visible ring line is, as part of the picture radius (0.95 drawn)
+	LIFT = 0.05,       -- meters above the ground
+	MIN_R = 1,
+	MAX_R = 20,
+	DEFAULT_R = 10.5,
+	COLOR = "#3BA8FF", -- crisp blue
+	ALPHA = 0.85,
+}
+
+-- Keep the radius between 1 and 20 meters, in 0.5 m steps (10.5 stays 10.5). Saved values outside that range are clamped.
+function DEP_TR.ClampRadius(val)
+	local r = tonumber(val)
+	if r == nil then r = DEP_TR.DEFAULT_R end
+	r = math.floor(r * 2 + 0.5) / 2
+	return math.max(DEP_TR.MIN_R, math.min(DEP_TR.MAX_R, r))
+end
+
+-- True when the ring should be drawn.
+function DEP_TR.Wanted()
+	return DEPLOYABLES.Enabled ~= false and DEPLOYABLES.RangeTestRing == true
+end
+
+-- The player's current entity id (nil if not known yet).
+function DEP_TR.PlayerId()
+	if Player == nil or Player.GetTargetId == nil then return nil end
+	local id = Player.GetTargetId()
+	if id == nil or tostring(id) == "0" then return nil end
+	return id
+end
+
+-- Attach (or attach again) the ring to the player.
+function DEP_TR.Bind(R, playerId)
+	if R == nil or R.ANCHOR == nil or playerId == nil then return end
+	R.ANCHOR:BindToEntity(playerId)
+	R.playerId = playerId
+	DEP_TR.Apply(R)
+end
+
+function DEP_TR.Create(playerId)
+	local R = {}
+	R.FRAME = Component.CreateFrame("TrackingFrame")
+	R.FRAME:SetBounds(-DEP_TR.PIXELS / 2, -DEP_TR.PIXELS / 2, DEP_TR.PIXELS, DEP_TR.PIXELS)
+	R.FRAME:SetScene("world")
+	R.FRAME:SetParam("cullalpha", 1)   -- stays visible, not faded out by distance
+	R.ANCHOR = R.FRAME:GetAnchor()
+	R.ANCHOR:SetParam("rotation", {axis={x=1, y=0, z=0}, angle=90})
+	R.GROUP = Component.CreateWidget("world_dep_test_ring", R.FRAME)
+	R.ART = R.GROUP:GetChild("ring")
+	R.FRAME:Show(true)
+	DEP_TR.ring = R
+	DEP_TR.Bind(R, playerId)
+	return R
+end
+
+-- Size, lift and blue colour from the options.
+function DEP_TR.Apply(R)
+	if R == nil or R.ANCHOR == nil then return end
+	local radius = DEP_TR.ClampRadius(DEPLOYABLES.TestRingRadius)
+	-- picture radius in meters at scale 1 = (PIXELS / 2) / PX_PER_M; the line is at LINE_FRACTION of that
+	local scale = radius * DEP_TR.PX_PER_M / (DEP_TR.PIXELS / 2 * DEP_TR.LINE_FRACTION)
+	R.ANCHOR:SetParam("scale", {x=scale, y=scale, z=scale})
+	R.ANCHOR:SetParam("translation", {x=0, y=0, z=DEP_TR.LIFT})
+	if R.ART ~= nil then
+		R.ART:SetParam("tint", DEP_TR.COLOR)
+		R.ART:SetParam("alpha", DEP_TR.ALPHA)
+	end
+	R.RADIUS = radius
+end
+
+function DEP_TR.ApplyAll()
+	DEP_TR.Apply(DEP_TR.ring)
+end
+
+function DEP_TR.RemoveAll()
+	local R = DEP_TR.ring
+	if R == nil then return end
+	DEP_TR.ring = nil
+	if R.ANCHOR ~= nil then
+		R.ANCHOR:BindToEntity(nil)
+	end
+	if R.GROUP ~= nil then
+		Component.RemoveWidget(R.GROUP)
+	end
+	if R.FRAME ~= nil then
+		R.FRAME:Show(false)
+		Component.RemoveFrame(R.FRAME)
+	end
+end
+
+-- Show one ring on the player while the option is on, otherwise remove it.
+-- Called by the 0.25 s addon tick, by the options and after the player is ready.
+function DEP_TR.SyncAll()
+	if not DEP_TR.Wanted() then
+		DEP_TR.RemoveAll()
+		return
+	end
+	local playerId = DEP_TR.PlayerId()
+	if playerId == nil then
+		-- player not in the world (dead / loading): hide the ring, keep it for later
+		if DEP_TR.ring ~= nil and DEP_TR.ring.FRAME ~= nil then
+			DEP_TR.ring.FRAME:Show(false)
+			DEP_TR.ring.HIDDEN = true
+		end
+		return
+	end
+	local R = DEP_TR.ring
+	if R == nil then
+		DEP_TR.Create(playerId)
+		return
+	end
+	if tostring(R.playerId) ~= tostring(playerId) then
+		-- respawn / zone load gave the player a new entity id: attach again
+		DEP_TR.Bind(R, playerId)
+	end
+	if R.HIDDEN and R.FRAME ~= nil then
+		R.FRAME:Show(true)
+		R.HIDDEN = nil
+	end
+end
+
+-- /reloadui or leaving the UI: remove the ring so none stays behind on the ground.
+function IB_Deployables_OnDestroy()
+	DEP_TR.RemoveAll()
+	if DEP_WF ~= nil and DEP_WF.RemoveAll ~= nil then DEP_WF.RemoveAll() end
+end
+
+-- ##########################################################################
+-- Fortify Buff on deployables: blue lightning bolt + Fortify countdown
+-- When you cast Fortify, every one of YOUR active deployables that is within
+-- "Test Ring Radius (m)" of you (flat ground distance) gets the Fortify end
+-- time. It shows a small blue lightning bolt with the seconds left, placed low
+-- inside the deployable body. Bolt and countdown show and hide together.
+-- This works even when the blue range test ring itself is turned off.
+--
+-- Fortify detection is the same as the Core Action Bar Fortify buff countdown:
+--   * ON_ABILITY_USED gives the ability id
+--   * the ability is Fortify when its name (or its item's name) is "Fortify",
+--     "Fortify II", "Fortify IV^Q", "^CYFortify III" ... but not "Fortifier"
+--   * the buff length is the rolled "Buff Duration" stat of that Fortify copy,
+--     looked up in the slot, item, ability and item type info
+-- ##########################################################################
+DEP_FB = {
+	marks = {},      -- key (entity id as text) -> { entityId, FRAME, ANCHOR, GROUP, BOLT, TEXT, ... }
+	ends = {},       -- key (entity id as text) -> Fortify end time (client ms)
+	HEIGHT = 0.0,    -- meters above the deployable base: at the base, below the countdown circle rings (was 0.7, then 0.2)
+	COLOR = "#3BA8FF",
+}
+
+local function DEP_FB_CleanName(name)
+	if name == nil then return nil end
+	local s = string.gsub(tostring(name), "%^%a%a?", "")
+	return string.gsub(s, "%s+$", "")
+end
+
+-- "Fortify", "Fortify II", "Fortify IV^Q", "^CYFortify III" ... but not "Fortifier"
+function DEP_FB.IsFortifyName(name)
+	local s = DEP_FB_CleanName(name)
+	if s == nil then return false end
+	s = string.lower(s)
+	s = string.gsub(s, "^%s+", "")
+	local rest = string.match(s, "^fortify(.*)$")
+	if rest == nil then return false end
+	if rest == "" then return true end
+	local first = string.sub(rest, 1, 1)
+	-- the word must end here: a space (then tier) or a digit is fine, a letter is not
+	if string.match(first, "%a") then return false end
+	return true
+end
+
+local function DEP_FB_Label(label)
+	if label == nil then return nil end
+	local s = string.lower(tostring(label))
+	s = string.gsub(s, "%^%a%a?", "")
+	s = string.gsub(s, "[^%a]", "")
+	return s
+end
+
+-- Turn a stat value into seconds. Values above 600 are treated as milliseconds.
+local function DEP_FB_Seconds(v)
+	if type(v) == "table" then
+		v = v.value or v.Value or v.val or v.amount
+	end
+	local n = tonumber(v)
+	if n == nil and type(v) == "string" then
+		n = tonumber(string.match(v, "[%d%.]+"))
+	end
+	if n == nil or n <= 0 then return nil end
+	if n > 600 then n = n / 1000 end
+	return n
+end
+
+local FB_CONTAINERS = { "stats", "attributes", "attribute_modifiers", "attributeModifiers", "modifiers", "requirements" }
+local FB_DIRECT = { "buffDuration", "buff_duration", "buffduration", "BuffDuration" }
+local FB_LABELS = { "display_name", "name", "label", "displayName", "stat", "attribute", "key" }
+
+-- Search one table (and its stat containers) for a "Buff Duration" value.
+function DEP_FB.FindDuration(t, depth)
+	if type(t) ~= "table" then return nil end
+	depth = depth or 0
+	for _, k in ipairs(FB_DIRECT) do
+		local n = DEP_FB_Seconds(t[k])
+		if n then return n end
+	end
+	for k, v in pairs(t) do
+		if type(k) == "string" and DEP_FB_Label(k) == "buffduration" then
+			local n = DEP_FB_Seconds(v)
+			if n then return n end
+		end
+		if type(v) == "table" then
+			for _, lk in ipairs(FB_LABELS) do
+				if DEP_FB_Label(v[lk]) == "buffduration" then
+					local n = DEP_FB_Seconds(v.value or v.Value or v.val or v.amount)
+					if n then return n end
+				end
+			end
+		end
+	end
+	if depth < 2 then
+		for _, ck in ipairs(FB_CONTAINERS) do
+			local sub = t[ck]
+			if type(sub) == "table" then
+				local n = DEP_FB.FindDuration(sub, depth + 1)
+				if n then return n end
+			end
+		end
+	end
+	return nil
+end
+
+local function DEP_FB_Table(fn, arg)
+	if type(fn) ~= "function" or arg == nil then return nil end
+	local r = fn(arg)
+	if type(r) == "table" then return r end
+	return nil
+end
+
+-- The skill slot holding this ability (or nil), and every table that could carry
+-- this Fortify copy's rolled stats.
+local function DEP_FB_Sources(abilityId, hintIndex)
+	local slotInfo = nil
+	if Player ~= nil and Player.GetAbilities ~= nil then
+		local all = Player.GetAbilities()
+		local slotted = type(all) == "table" and all.slotted or nil
+		if type(slotted) == "table" then
+			local want = tonumber(abilityId) or abilityId
+			for i = 1, 4 do
+				local s = slotted[i]
+				if type(s) == "table" and s.abilityId and (tonumber(s.abilityId) or s.abilityId) == want then
+					slotInfo = s
+					break
+				end
+			end
+		end
+	end
+	local itemId = type(slotInfo) == "table" and (slotInfo.itemId or slotInfo.item_id) or nil
+	local itemTypeId = type(slotInfo) == "table" and (slotInfo.itemTypeId or slotInfo.sdbId or slotInfo.item_sdb_id) or nil
+	local abInfo = DEP_FB_Table(Player and Player.GetAbilityInfo, abilityId)
+	local st = DEP_FB_Table(Player and Player.GetAbilityState, abilityId)
+	if itemId == nil and abInfo then itemId = abInfo.itemId or abInfo.item_id end
+	if itemTypeId == nil and abInfo then itemTypeId = abInfo.itemTypeId or abInfo.item_sdb_id end
+	local itemInfo = DEP_FB_Table(Player and Player.GetItemInfo, itemId)
+	if itemTypeId == nil and itemInfo then itemTypeId = itemInfo.item_sdb_id or itemInfo.sdb_id or itemInfo.itemTypeId end
+	local typeInfo = DEP_FB_Table(Game and Game.GetItemInfoByType, itemTypeId)
+	local list = {}
+	if type(slotInfo) == "table" then table.insert(list, slotInfo) end
+	if itemInfo then table.insert(list, itemInfo) end
+	if abInfo then
+		table.insert(list, abInfo)
+		if type(abInfo.itemInfo) == "table" then table.insert(list, abInfo.itemInfo) end
+	end
+	if st then table.insert(list, st) end
+	if typeInfo then table.insert(list, typeInfo) end
+	return slotInfo, abInfo, itemInfo, typeInfo, list
+end
+
+-- True if this used ability is a Fortify skill.
+function DEP_FB.IsFortify(abilityId)
+	local slotInfo, abInfo, itemInfo, typeInfo = DEP_FB_Sources(abilityId)
+	if abInfo and DEP_FB.IsFortifyName(abInfo.name) then return true end
+	if itemInfo and DEP_FB.IsFortifyName(itemInfo.name) then return true end
+	if typeInfo and DEP_FB.IsFortifyName(typeInfo.name) then return true end
+	if type(slotInfo) == "table" and DEP_FB.IsFortifyName(slotInfo.name) then return true end
+	return false
+end
+
+-- Rolled Buff Duration (seconds) of this Fortify, or nil.
+function DEP_FB.Duration(abilityId)
+	local _, _, _, _, list = DEP_FB_Sources(abilityId)
+	for _, t in ipairs(list) do
+		local n = DEP_FB.FindDuration(t, 0)
+		if n then return n end
+	end
+	return nil
+end
+
+-- Flat ground distance (meters) from the player to a deployable: only X and Y.
+function DEP_FB.GroundDistance(entityId)
+	if entityId == nil or Player == nil or Player.GetPosition == nil or Game.GetTargetBounds == nil then return nil end
+	local me = Player.GetPosition()
+	local at = Game.GetTargetBounds(entityId)
+	if type(me) ~= "table" or type(at) ~= "table" then return nil end
+	local mx, my = tonumber(me.x), tonumber(me.y)
+	local ax, ay = tonumber(at.x), tonumber(at.y)
+	if mx == nil or my == nil or ax == nil or ay == nil then return nil end
+	local dx, dy = ax - mx, ay - my
+	return math.sqrt(dx * dx + dy * dy)
+end
+
+-- Place the bolt and the countdown side by side, centered together on the
+-- turret's middle (x = 0 of the frame). The number box is as wide as the
+-- number (1 digit like "6" or 2 digits like "12"), so the pair stays centered.
+DEP_FB.FRAME_W = 80     -- frame width in px (SetBounds -40 .. 40)
+DEP_FB.BOLT_W = 24      -- bolt picture width in px
+DEP_FB.BOLT_H = 30
+DEP_FB.GAP = 3          -- px between the bolt and the number
+DEP_FB.DIGIT_W = 7      -- approx. width of one digit in UbuntuBold_9
+DEP_FB.NUM_H = 30
+-- Visible (opaque) parts, in UI px. Both pictures have empty space at their sides,
+-- so the layout uses what you actually see, not the widget boxes.
+DEP_FB.BOLT_PAD_L = 4.5        -- empty px left of the bolt drawing inside the 24 px bolt box (48/256 of 24)
+DEP_FB.BOLT_VIS_W = 15.375     -- visible bolt width incl. its dark outline (164/256 of 24)
+DEP_FB.VIS_GAP = 3.5           -- visible gap between the bolt and the number (incl. its outline)
+DEP_FB.DIGIT_INK = 13 / 3      -- visible width of one UbuntuBold_26 digit, scaled to 1/3
+DEP_FB.DIGIT_ADV = 14.765625 / 3  -- extra width for each extra digit
+DEP_FB.NUM_OUTLINE = 1         -- 1 px black outline on each side of the number
+
+function DEP_FB.NumberWidth(F, text)
+	-- width from the digit count (the text itself is drawn 3x bigger and scaled down)
+	local n = string.len(text or "")
+	if n < 1 then n = 1 end
+	return n * DEP_FB.DIGIT_W + 2
+end
+
+-- Visible width of the countdown number, including its 1 px black outline.
+function DEP_FB.VisibleNumberWidth(text)
+	local n = string.len(text or "")
+	if n < 1 then n = 1 end
+	return DEP_FB.DIGIT_INK + (n - 1) * DEP_FB.DIGIT_ADV + 2 * DEP_FB.NUM_OUTLINE
+end
+
+local function DEP_FB_Px(v)
+	return string.format("%.2f", v)
+end
+
+-- Place the bolt and the countdown so the VISIBLE pair [bolt][gap][number] is
+-- centered on the turret's middle (x = 0 of the 80 px frame), with a visible
+-- gap of about 3.5 px. Works for 1-digit ("5") and 2-digit ("12") numbers.
+function DEP_FB.Layout(F, text)
+	if F == nil then return end
+	local numW = DEP_FB.NumberWidth(F, text)
+	local vn = DEP_FB.VisibleNumberWidth(text)
+	local visW = DEP_FB.BOLT_VIS_W + DEP_FB.VIS_GAP + vn
+	local visLeft = DEP_FB.FRAME_W / 2 - visW / 2
+	local boltLeft = visLeft - DEP_FB.BOLT_PAD_L
+	local numCenter = visLeft + DEP_FB.BOLT_VIS_W + DEP_FB.VIS_GAP + vn / 2
+	local numLeft = numCenter - numW / 2
+	if F.BOLT ~= nil and F.BOLT.SetDims ~= nil then
+		F.BOLT:SetDims("left:" .. DEP_FB_Px(boltLeft) .. "; center-y:50%; width:" .. DEP_FB.BOLT_W .. "; height:" .. DEP_FB.BOLT_H .. ";")
+	end
+	if F.NUM ~= nil and F.NUM.SetDims ~= nil then
+		F.NUM:SetDims("left:" .. DEP_FB_Px(numLeft) .. "; center-y:50%; width:" .. numW .. "; height:" .. DEP_FB.NUM_H .. ";")
+	end
+	F.PAIR_START = visLeft
+	F.PAIR_W = visW
+	F.BOLT_LEFT = boltLeft
+	F.NUM_LEFT = numLeft
+end
+
+function DEP_FB.Create(key, entityId)
+	local F = { key = key, entityId = entityId }
+	F.FRAME = Component.CreateFrame("TrackingFrame")
+	F.FRAME:SetBounds(-40, -18, 80, 36)
+	F.FRAME:SetScene("world")
+	F.FRAME:SetParam("cullalpha", 1)
+	F.ANCHOR = F.FRAME:GetAnchor()
+	-- no hardpoint: the deployable base, then a small fixed lift so it sits low inside the body
+	F.ANCHOR:BindToEntity(entityId)
+	F.ANCHOR:SetParam("translation", {x=0, y=0, z=DEP_FB.HEIGHT})
+	F.ANCHOR:LookAt("camera", 0)   -- faces the camera but stays upright; it never moves up or down
+	F.GROUP = Component.CreateWidget("world_dep_fortify", F.FRAME)
+	F.BOLT = F.GROUP:GetChild("bolt")
+	F.NUM = F.GROUP:GetChild("num")
+	F.HI = F.NUM:GetChild("hi")
+	F.TEXT = F.HI:GetChild("text")
+	DEP_HiResText(F.HI)
+	F.OUTLINE = { F.HI:GetChild("o_left"), F.HI:GetChild("o_right"), F.HI:GetChild("o_up"), F.HI:GetChild("o_down") }
+	DEP_FB.Layout(F, "")
+	if F.TEXT ~= nil and F.TEXT.SetTextColor ~= nil then
+		F.TEXT:SetTextColor(DEP_FB.COLOR)
+	end
+	F.FRAME:Show(true)
+	DEP_FB.marks[key] = F
+	return F
+end
+
+function DEP_FB.RemoveMark(key)
+	local F = DEP_FB.marks[key]
+	if F == nil then return end
+	DEP_FB.marks[key] = nil
+	if F.ANCHOR ~= nil then
+		F.ANCHOR:BindToEntity(nil)
+	end
+	if F.GROUP ~= nil then
+		Component.RemoveWidget(F.GROUP)
+	end
+	if F.FRAME ~= nil then
+		F.FRAME:Show(false)
+		Component.RemoveFrame(F.FRAME)
+	end
+end
+
+-- Remove every bolt/countdown and forget every Fortify end time.
+function DEP_FB.ClearAll()
+	local keys = {}
+	for key in pairs(DEP_FB.marks) do table.insert(keys, key) end
+	for _, key in ipairs(keys) do DEP_FB.RemoveMark(key) end
+	DEP_FB.ends = {}
+end
+
+-- Called for every ON_ABILITY_USED. If it is Fortify, stamp the end time on
+-- each of your own active deployables within the test ring radius.
+function DEP_FB.OnAbilityUsed(args)
+	if DEPLOYABLES.Enabled == false then return end
+	if args == nil or args.id == nil then return end
+	if not DEP_FB.IsFortify(args.id) then return end
+	local duration = DEP_FB.Duration(args.id)
+	if duration == nil then return end   -- no Buff Duration found: show nothing (same as the Action Bar)
+	local radius = DEP_TR.ClampRadius(DEPLOYABLES.TestRingRadius)
+	local endTime = DEP_Now() + duration * 1000
+	for key, row in pairs(DEPLOYABLES.List) do
+		if row.id ~= nil and not row.estimated then
+			local dist = DEP_FB.GroundDistance(row.id)
+			if dist ~= nil and dist <= radius then
+				DEP_FB.ends[tostring(row.id)] = endTime   -- re-cast refreshes the timer
+			end
+		end
+	end
+	DEP_FB.SyncAll()
+end
+
+-- Keep one bolt + countdown on each own deployable whose Fortify time is still running.
+function DEP_FB.SyncAll()
+	if DEPLOYABLES.Enabled == false then
+		DEP_FB.ClearAll()
+		return
+	end
+	local now = DEP_Now()
+	local alive = {}
+	for key, row in pairs(DEPLOYABLES.List) do
+		if row.id ~= nil then alive[tostring(row.id)] = row.id end
+	end
+	local keys = {}
+	for key in pairs(DEP_FB.ends) do table.insert(keys, key) end
+	for _, key in ipairs(keys) do
+		local endTime = DEP_FB.ends[key]
+		if alive[key] == nil or endTime == nil or endTime - now <= 0 then
+			-- expired, or the deployable died / despawned
+			DEP_FB.ends[key] = nil
+			DEP_FB.RemoveMark(key)
+		else
+			local F = DEP_FB.marks[key]
+			if F == nil or tostring(F.entityId) ~= key then
+				if F ~= nil then DEP_FB.RemoveMark(key) end
+				F = DEP_FB.Create(key, alive[key])
+			end
+			local text = tostring(math.ceil((endTime - now) / 1000 - 0.001))
+			if F.TEXT ~= nil and F.SHOWN_TEXT ~= text then
+				F.TEXT:SetText(text)
+				for _, o in ipairs(F.OUTLINE or {}) do
+					if o ~= nil then o:SetText(text) end
+				end
+				F.SHOWN_TEXT = text
+				DEP_FB.Layout(F, text)   -- keep the bolt + number pair centered
+			end
+			-- hide while the 3D UI Max Range hides this deployable's marker
+			local show = DEP_WF.DistanceTo(F.entityId)
+			local maxRange = tonumber(DEPLOYABLES.Range3D) or 50
+			local visible = not (show ~= nil and maxRange > 0 and show > maxRange)
+			if F.VISIBLE ~= visible then
+				F.FRAME:Show(visible)
+				F.VISIBLE = visible
+			end
+		end
+	end
+	-- marks whose timer is gone
+	local stale = {}
+	for key in pairs(DEP_FB.marks) do
+		if DEP_FB.ends[key] == nil then table.insert(stale, key) end
+	end
+	for _, key in ipairs(stale) do DEP_FB.RemoveMark(key) end
+end
+
+-- ##########################################################################
+-- Healing Generator: spinning 3D holographic ribbon ring on the ground
+-- Same proven ribbon ring that used to be drawn around Restock Stations
+-- (archived Dec 23, 2026 in docs/restock-station-ring-archive), now drawn ONLY
+-- around your Healing Generators. Restock / Supply Stations do not get it back.
+-- 32 upright panels (plus 32 facing inward) sit on the circle, and a shared
+-- timer moves them around it (4 deg/s, Half Frame Rate, max 60 moves a second).
+-- The icons on the band alternate the green health "+" and the white knife.
+-- Radius: "Ring Radius (m)" (3D Indicators > Healing Generator), default 11.25 m
+-- (the Healing Generator range). The other ring settings are the old defaults.
+-- ##########################################################################
+DEP_HG = {
+	rings = {},      -- key -> ring { entityId, PARTS, FRAME }
+	stations = {},   -- key -> entity id of Healing Generators that should have a ribbon
+	PX_PER_M = 64,   -- exact engine scale (measured 63.967 +/- 0.018 px/m); scale = 1.0
+	TEX_PX_PER_M = 64, -- pixel density used for SetBounds/icons; anchor scale converts back to exact meters
+	PANELS = 32,     -- upright panels around the ring (each gets an inward copy)
+	BAND_M = 0.40,   -- height of the ribbon band in meters (old default)
+	LIFT_M = -0.20,  -- ring height lift in meters (old default)
+	DEG_PER_SEC = 4, -- spin speed (old default)
+	TICK = 0.067,    -- spin update interval (~15 Hz), used when the refresh mode is 15 Hz
+	SEG = 1 / 60,    -- Full Frame Rate: shortest engine glide (s)
+	MAX_HZ_MS = 1000 / 60 - 1, -- 60 Hz cap
+	WD_EVERY = 250,  -- safety-net watchdog runs this often (ms)
+	REFRESH = "half", -- Half Frame Rate (old default)
+	RADIUS_DEFAULT = 5.0,    -- Tier 1 Healing Generator range, used until the live module Range is known
+	RADIUS_MIN = 2,
+	RADIUS_MAX = 25,
+	ICON_MULT = 1.75, -- icon count multiplier (old default), always an even count
+	RING_ALPHA = 0.70,   -- band and border opacity (old default 70%)
+	ICON_ALPHA = 0.95,   -- icon opacity (old default 95%)
+	RING_TINT = "#2BB742",   -- band colour (old default)
+	HEALTH_TINT = "#44FF66", -- health "+" colour (old default)
+	KNIFE_TINT = "#FFFFFF",  -- knife colour: white, like the overhead knife
+	TRANSLATION_IN_LOCAL_SPACE = false,
+	SPIN_CB = nil,
+	LAST_T = nil,
+}
+
+function DEP_HG.ClampRadius(val)
+	local r = tonumber(val)
+	if r == nil then r = DEP_HG.RADIUS_DEFAULT end
+	return math.max(DEP_HG.RADIUS_MIN, math.min(DEP_HG.RADIUS_MAX, r))
+end
+
+-- Ring thickness (band height) and ground offset from the options.
+function DEP_HG.Band()
+	local v = tonumber(DEPLOYABLES.HealingRingThickness)
+	if v == nil then v = DEP_HG.BAND_M end
+	return math.max(0.10, math.min(2.00, v))
+end
+
+-- Ground offset slider: 0 = the current ring height (LIFT_M), -1 to +5 m from there.
+-- Ground offset slider value: snap to 0.1 m steps, keep between -1 and 5.
+function DEP_HG.ClampOffset(val)
+	local v = tonumber(val)
+	if v == nil then v = 0 end
+	v = math.floor(v * 10 + 0.5) / 10
+	return math.max(-1, math.min(5, v))
+end
+
+-- Ground offset slider: 0 = the current ring height (LIFT_M), -1 to +5 m from there.
+function DEP_HG.Offset()
+	return DEP_HG.LIFT_M + DEP_HG.ClampOffset(DEPLOYABLES.HealingRingOffset)
+end
+
+-- Live scaled Range of the equipped Healing Generator module when known,
+-- otherwise 5.00 m (Tier 1). There is no radius slider any more.
+function DEP_HG.Radius()
+	local live = nil
+	if DEP_HGR ~= nil then live = DEP_HGR.LiveRange() end
+	local r, source
+	if live ~= nil then
+		r, source = DEP_HG.ClampRadius(live), "module"
+	else
+		r, source = DEP_HG.RADIUS_DEFAULT, "tier 1 default"
+	end
+	if DEP_HGR ~= nil then
+		DEP_HGR.appliedRadius = r
+		if DEP_HGR.lastRadius ~= r or DEP_HGR.lastSource ~= source then
+			DEP_HGR.lastRadius, DEP_HGR.lastSource = r, source
+			if DEP_DBG ~= nil and DEP_DBG.On() then
+				DEP_DBG.Line("healing ring radius=" .. tostring(r) .. " source=" .. source)
+			end
+		end
+	end
+	return r
+end
+
+-- Find your Healing Generators (tracked in the Deployables list).
+function DEP_HG.Scan()
+	local found = {}
+	for key, row in pairs(DEPLOYABLES.List) do
+		if row.id ~= nil and DEP_IsHealingRow(row) then
+			local status = Game.GetTargetStatus ~= nil and Game.GetTargetStatus(row.id) or nil
+			if status == nil or status.state ~= "dead" then
+				found[tostring(row.id)] = row.id
+			end
+		end
+	end
+	DEP_HG.stations = found
+end
+
+-- Put one panel on the circle: angle a (radians), yaw (degrees), radius.
+function DEP_HG.PlacePanel(P, a, yaw, radius, z, dur)
+	local x = radius * math.cos(a)
+	local y = radius * math.sin(a)
+	if DEP_HG.TRANSLATION_IN_LOCAL_SPACE then
+		local r = math.rad(yaw)
+		local c, s = math.cos(r), math.sin(r)
+		x, y = x * c + y * s, -x * s + y * c
+	end
+	if dur ~= nil and P.ANCHOR.ParamTo ~= nil then
+		P.ANCHOR:ParamTo("translation", {x=x, y=y, z=z}, dur, 0, "linear")
+		P.ANCHOR:ParamTo("rotation", {axis={x=0, y=0, z=1}, angle=yaw}, dur, 0, "linear")
+		P.GLIDING = true
+		return
+	elseif P.GLIDING then
+		if P.ANCHOR.ParamTo ~= nil then
+			P.ANCHOR:ParamTo("translation", {x=x, y=y, z=z}, 0)
+			P.ANCHOR:ParamTo("rotation", {axis={x=0, y=0, z=1}, angle=yaw}, 0)
+		end
+		P.GLIDING = nil
+	end
+	P.ANCHOR:SetParam("translation", {x=x, y=y, z=z})
+	P.ANCHOR:SetParam("rotation", {axis={x=0, y=0, z=1}, angle=yaw})
+end
+
+-- Move every panel of a ring to its place for the ring's current base angle.
+function DEP_HG.Layout(R, baseOverride, dur)
+	if R == nil or R.PARTS == nil then return end
+	local n = DEP_HG.PANELS
+	local radius = DEP_HG.Radius()
+	-- band bottom sits at the lift height
+	local z = DEP_HG.Offset() + DEP_HG.Band() * 0.5
+	local base = baseOverride or R.BASE or 0
+	for k, P in ipairs(R.PARTS) do
+		local i = math.floor((k - 1) / 2)
+		local deg = base + i * 360 / n
+		-- the game turns Z rotations the opposite way from the circle angle
+		local yaw = 90 - deg + P.EXTRA
+		DEP_HG.PlacePanel(P, math.rad(deg), yaw, radius, z, dur)
+	end
+end
+
+function DEP_HG.ClockMs()
+	if System ~= nil and System.GetClientTime ~= nil then
+		return tonumber(System.GetClientTime())
+	end
+	return nil
+end
+
+function DEP_HG.SpinInterval()
+	if DEP_HG.REFRESH == "15" then return DEP_HG.TICK end
+	return 0.001   -- next frame; every 2nd frame moves the ring
+end
+
+-- Seconds since the previous spin tick, from the millisecond game clock.
+function DEP_HG.StepDt(nowMs, interval)
+	local dt = interval
+	if DEP_HG.LAST_T ~= nil and nowMs ~= nil then
+		local d = (nowMs - DEP_HG.LAST_T) / 1000
+		if d > 0 and d <= 0.5 then
+			dt = d
+		elseif d > 0.5 then
+			dt = interval   -- long freeze: carry on at normal speed instead of jumping ahead
+		else
+			dt = (d == 0) and 0 or interval
+		end
+	end
+	if nowMs ~= nil then DEP_HG.LAST_T = nowMs end
+	return dt
+end
+
+-- True if the entity is gone from the world (same checks as DEP_UpdateRow).
+function DEP_HG.EntityGone(entityId)
+	if entityId == nil then return false end
+	local status = Game.GetTargetStatus ~= nil and Game.GetTargetStatus(entityId) or nil
+	if status ~= nil and status.state == "dead" then return true end
+	local info = Game.GetTargetInfo ~= nil and Game.GetTargetInfo(entityId) or nil
+	if info == nil and Game.IsTargetAvailable ~= nil and not Game.IsTargetAvailable(entityId) then return true end
+	return false
+end
+
+-- Safety net, run by the spin timer every 0.25 s:
+--  * if the main update loop has not run for 2 s, start it again;
+--  * if a Healing Generator is gone, remove its ribbon right away.
+function DEP_HG.Watchdog()
+	local now = DEP_Now()
+	local last = DEPLOYABLES.LastTick
+	if last ~= nil and now - last > 2000 and DEPLOYABLES.Timer ~= nil and DEP_Tick ~= nil then
+		DEPLOYABLES.LastTick = now
+		DEPLOYABLES.Timer:Cancel()
+		DEPLOYABLES.Timer:Schedule(0.25)
+	end
+	local gone = {}
+	for tag, R in pairs(DEP_HG.rings) do
+		if DEP_HG.EntityGone(R.entityId) then table.insert(gone, tag) end
+	end
+	for _, tag in ipairs(gone) do DEP_HG.Remove(tag) end
+end
+
+function DEP_HG.SpinTick()
+	local nowMs = DEP_HG.ClockMs()
+	local mode = DEP_HG.REFRESH
+	-- Half Frame Rate: on every 2nd frame do nothing except ask for the next frame
+	if mode == "half" and DEP_HG.HALF_SKIP then
+		DEP_HG.HALF_SKIP = false
+		if next(DEP_HG.rings) ~= nil and DEP_HG.SPIN_CB ~= nil then
+			DEP_HG.SPIN_CB:Schedule(0.001)
+		end
+		return
+	end
+	DEP_HG.HALF_SKIP = (mode == "half")
+	-- 60 Hz cap
+	if mode ~= "15" and nowMs ~= nil and DEP_HG.LAST_MOVE_MS ~= nil then
+		local since = nowMs - DEP_HG.LAST_MOVE_MS
+		if since >= 0 and since < DEP_HG.MAX_HZ_MS then
+			DEP_HG.HALF_SKIP = false
+			if next(DEP_HG.rings) ~= nil and DEP_HG.SPIN_CB ~= nil then
+				DEP_HG.SPIN_CB:Schedule(0.001)
+			end
+			return
+		end
+	end
+	DEP_HG.LAST_MOVE_MS = nowMs
+	if DEP_HG.WD_MS == nil or nowMs == nil or nowMs - DEP_HG.WD_MS >= DEP_HG.WD_EVERY or nowMs < DEP_HG.WD_MS then
+		DEP_HG.WD_MS = nowMs
+		DEP_HG.Watchdog()
+	end
+	local interval = DEP_HG.SpinInterval()
+	local dt = DEP_HG.StepDt(nowMs, interval)
+	local dps = DEP_HG.DEG_PER_SEC
+	local any = false
+	for _, R in pairs(DEP_HG.rings) do
+		any = true
+		if R.RANGE_SHOWN ~= false then
+			if dps ~= 0 then
+				R.BASE = (R.BASE or 0) + dps * dt
+				DEP_HG.Layout(R)
+				R.STOPPED = nil
+			elseif not R.STOPPED then
+				DEP_HG.Layout(R)
+				R.STOPPED = true
+			end
+		end
+	end
+	if any and DEP_HG.SPIN_CB ~= nil then
+		DEP_HG.SPIN_CB:Schedule(interval)
+	end
+end
+
+function DEP_HG.StartSpin()
+	if DEP_HG.SPIN_CB == nil then
+		DEP_HG.SPIN_CB = Callback2.Create()
+		DEP_HG.SPIN_CB:Bind(DEP_HG.SpinTick)
+	end
+	if not DEP_HG.SPIN_CB:Pending() then
+		DEP_HG.LAST_T = DEP_HG.ClockMs()
+		DEP_HG.SPIN_CB:Schedule(DEP_HG.SpinInterval())
+	end
+end
+
+function DEP_HG.StopSpinIfIdle()
+	if DEP_HG.SPIN_CB ~= nil and next(DEP_HG.rings) == nil then
+		DEP_HG.SPIN_CB:Cancel()
+	end
+end
+
+-- One upright panel: TrackingFrame, world scene, own anchor bound to the generator base.
+function DEP_HG.MakePanel(R, extra, wpx, hpx)
+	local P = { EXTRA = extra }
+	P.FRAME = Component.CreateFrame("TrackingFrame")
+	P.FRAME:SetBounds(-wpx / 2, -hpx / 2, wpx, hpx)
+	P.FRAME:SetScene("world")
+	P.FRAME:SetParam("cullalpha", 0)   -- walls and objects hide the parts behind them (old default)
+	P.ANCHOR = P.FRAME:GetAnchor()
+	P.ANCHOR:BindToEntity(R.entityId)
+	local s = (DEP_HG.PX_PER_M or 64) / (DEP_HG.TEX_PX_PER_M or 64)
+	P.ANCHOR:SetParam("scale", {x=s, y=s, z=s})
+	P.GROUP = Component.CreateWidget("world_dep_ribbon_panel", P.FRAME)
+	P.FILL = P.GROUP:GetChild("fill")
+	P.TOP = P.GROUP:GetChild("top")
+	P.BOTTOM = P.GROUP:GetChild("bottom")
+	P.ICON = P.GROUP:GetChild("icon")
+	if P.ICON ~= nil then P.ICON:Show(false) end
+	P.FRAME:Show(true)
+	return P
+end
+
+function DEP_HG.Create(tag, entityId)
+	local R = { tag = tag, entityId = entityId, PARTS = {}, BASE = 0 }
+	DEP_HG.rings[tag] = R
+	DEP_HG.BuildPanels(R)
+	DEP_HG.Apply(R)
+	DEP_WF.ApplyRange(R)
+	DEP_HG.StartSpin()
+	return R
+end
+
+-- 32 panels facing outward + 32 facing inward (so the band shows from both sides).
+function DEP_HG.BuildPanels(R)
+	DEP_HG.ClearPanels(R)
+	local n = DEP_HG.PANELS
+	local radius = DEP_HG.Radius()
+	local texPpm = DEP_HG.TEX_PX_PER_M or 64
+	local wpx = 2 * radius * math.tan(math.pi / n) * texPpm
+	local hpx = DEP_HG.Band() * texPpm
+	-- icons: alternate health "+" and knife, always an even count
+	local count = 0
+	if DEP_HG.ICON_MULT > 0 then
+		local raw = math.floor(((2 * math.pi * radius) / 3.8) * DEP_HG.ICON_MULT + 0.5)
+		count = math.floor((raw + 1) / 2) * 2
+		if count < 2 then count = 2 end
+		if count > n then count = n end
+	end
+	local iconAt = {}
+	for k = 0, count - 1 do
+		local idx = math.floor(k * n / count) + 1
+		iconAt[idx] = (k % 2 == 0) and "health" or "knife"
+	end
+	local isize = math.max(8, math.floor(math.min(wpx * 0.68, hpx * 0.78)))
+	for i = 1, n do
+		for _, extra in ipairs({0, 180}) do
+			local P = DEP_HG.MakePanel(R, extra, wpx, hpx)
+			P.ICON_KIND = iconAt[i]
+			-- The inward copy (extra 180) is turned around, so a knife on it shows
+			-- mirrored behind the outward knife and the two make an X. Put the knife
+			-- only on the outward panel. The health "+" looks the same mirrored, so it
+			-- stays on both sides.
+			if extra == 180 and iconAt[i] == "knife" then
+				P.ICON_KIND = nil
+			end
+			if P.ICON ~= nil and P.ICON_KIND ~= nil then
+				P.ICON:SetDims("center-x:50%; center-y:50%; width:" .. isize .. "; height:" .. isize)
+				if P.ICON.SetTexture ~= nil then
+					P.ICON:SetTexture(P.ICON_KIND == "health" and "dep_ring_health" or "dep_ring_healing_knife")
+				end
+				P.ICON:Show(true)
+			end
+			table.insert(R.PARTS, P)
+		end
+	end
+	R.ICON_COUNT = count
+	R.RADIUS_BUILT = radius
+	R.BAND_BUILT = DEP_HG.Band()
+	R.FRAME = R.PARTS[1] and R.PARTS[1].FRAME or nil
+	R.RANGE_SHOWN = nil
+	DEP_HG.Layout(R)
+end
+
+function DEP_HG.ClearPanels(R)
+	for _, P in ipairs(R.PARTS or {}) do
+		if P.ANCHOR ~= nil then P.ANCHOR:BindToEntity(nil) end
+		if P.GROUP ~= nil then Component.RemoveWidget(P.GROUP) end
+		if P.FRAME ~= nil then
+			P.FRAME:Show(false)
+			Component.RemoveFrame(P.FRAME)
+		end
+	end
+	R.PARTS = {}
+	R.FRAME = nil
+end
+
+-- Radius, colour and opacity.
+function DEP_HG.Apply(R)
+	if R == nil then return end
+	if R.RADIUS_BUILT ~= DEP_HG.Radius() or R.BAND_BUILT ~= DEP_HG.Band() then DEP_HG.BuildPanels(R) end
+	DEP_HG.Layout(R)
+	for _, P in ipairs(R.PARTS) do
+		if P.FILL ~= nil then
+			P.FILL:SetParam("tint", DEP_HG.RING_TINT)
+			P.FILL:SetParam("alpha", DEP_HG.RING_ALPHA * 0.35)
+		end
+		if P.TOP ~= nil then
+			P.TOP:SetParam("tint", DEP_HG.RING_TINT)
+			P.TOP:SetParam("alpha", DEP_HG.RING_ALPHA)
+		end
+		if P.BOTTOM ~= nil then
+			P.BOTTOM:SetParam("tint", DEP_HG.RING_TINT)
+			P.BOTTOM:SetParam("alpha", DEP_HG.RING_ALPHA)
+		end
+		if P.ICON ~= nil and P.ICON_KIND ~= nil then
+			P.ICON:SetParam("tint", (P.ICON_KIND == "health") and DEP_HG.HEALTH_TINT or DEP_HG.KNIFE_TINT)
+			P.ICON:SetParam("alpha", DEP_HG.ICON_ALPHA)
+		end
+	end
+	DEP_WF.ApplyRange(R)
+end
+
+function DEP_HG.ApplyAll()
+	for _, R in pairs(DEP_HG.rings) do
+		DEP_HG.Apply(R)
+	end
+end
+
+function DEP_HG.Remove(tag)
+	local R = DEP_HG.rings[tag]
+	if R == nil then return end
+	DEP_HG.rings[tag] = nil
+	DEP_HG.ClearPanels(R)
+	DEP_HG.StopSpinIfIdle()
+end
+
+function DEP_HG.RemoveAll()
+	local keys = {}
+	for tag in pairs(DEP_HG.rings) do table.insert(keys, tag) end
+	for _, tag in ipairs(keys) do DEP_HG.Remove(tag) end
+end
+
+function DEP_HG.SyncAll()
+	if DEPLOYABLES.Enabled == false or DEPLOYABLES.HealingRing == false then
+		DEP_HG.RemoveAll()
+		return
+	end
+	DEP_HG.Scan()
+	local gone = {}
+	for tag, R in pairs(DEP_HG.rings) do
+		if DEP_HG.stations[tag] == nil or R.entityId ~= DEP_HG.stations[tag] then
+			table.insert(gone, tag)
+		end
+	end
+	for _, tag in ipairs(gone) do DEP_HG.Remove(tag) end
+	for tag, entityId in pairs(DEP_HG.stations) do
+		if DEP_HG.rings[tag] == nil then
+			DEP_HG.Create(tag, entityId)
+		end
+	end
+	for _, R in pairs(DEP_HG.rings) do
+		DEP_WF.ApplyRange(R)
+	end
+end
+
+-- ##########################################################################
+-- Healing Generator: live scaled Range from the equipped module
+-- Same proven source as the InfoBucket buff timers (garage_slot + gear_items):
+-- the "garage_slot" feed lists the equipped ability modules (ability slots 1-3 =
+-- slot_type_id 7-9, slot 4 = 6), and the "gear_items" feed has each copy's
+-- attribute_modifiers. Game.GetItemInfoByType(sdb, modifiers) returns that copy's
+-- real scaled stats. The Healing Generator's "Range" stat is the ring radius.
+-- If the module data is not loaded yet, 5.00 m (Tier 1) is used.
+-- ##########################################################################
+DEP_HGR = {
+	loadouts = nil,
+	gear = {},
+	subscribed = false,
+	lastRadius = nil,
+	lastSource = nil,
+	SLOT_TO_GARAGE_TYPE = { [1] = "7", [2] = "8", [3] = "9", [4] = "6" },
+	-- Healing Generator items (ARES-35 lib_Items.lua): 75829 and 81465-81468
+	ITEMS = { ["75829"] = true, ["81465"] = true, ["81466"] = true, ["81467"] = true, ["81468"] = true },
+}
+
+function DEP_HGR.OnGarageSlot(resp, err)
+	if err or type(resp) ~= "table" then return end
+	DEP_HGR.loadouts = resp
+	DEP_HGR.Changed()
+end
+
+function DEP_HGR.OnGearItems(resp, err)
+	if err or type(resp) ~= "table" then return end
+	local map = {}
+	for _, itm in pairs(resp) do
+		if type(itm) == "table" then
+			local g = itm.item_id or itm.item_guid
+			if g ~= nil then map[tostring(g)] = itm end
+		end
+	end
+	DEP_HGR.gear = map
+	DEP_HGR.Changed()
+end
+
+function DEP_HGR.Subscribe()
+	if DEP_HGR.subscribed then return end
+	if WebCache == nil or type(WebCache.MakeUrl) ~= "function" or type(WebCache.Subscribe) ~= "function" then return end
+	if Player == nil or type(Player.GetCharacterId) ~= "function" then return end
+	local charId = Player.GetCharacterId()
+	if not charId or tostring(charId) == "" then return end
+	local gUrl = WebCache.MakeUrl("garage_slot", charId)
+	local iUrl = WebCache.MakeUrl("gear_items", charId)
+	if gUrl then
+		WebCache.Subscribe(gUrl, DEP_HGR.OnGarageSlot, false)
+		if type(WebCache.QuickUpdate) == "function" then WebCache.QuickUpdate(gUrl) end
+	end
+	if iUrl then
+		WebCache.Subscribe(iUrl, DEP_HGR.OnGearItems, false)
+		if type(WebCache.QuickUpdate) == "function" then WebCache.QuickUpdate(iUrl) end
+	end
+	DEP_HGR.subscribed = (gUrl ~= nil)
+end
+
+-- attribute_modifiers -> { {id=, value=}, ... } (same as InfoBucket)
+function DEP_HGR.FormatAttrMods(mods)
+	if type(mods) ~= "table" then return nil end
+	local attr = {}
+	for k, v in pairs(mods) do
+		if type(v) == "table" then
+			local id = v.id or v.stat_id or v.attribute_id
+			if id ~= nil and v.value ~= nil then attr[#attr + 1] = { id = id, value = v.value } end
+		elseif v ~= nil then
+			attr[#attr + 1] = { id = k, value = v }
+		end
+	end
+	if #attr == 0 then return nil end
+	return attr
+end
+
+function DEP_HGR.CurrentLoadout()
+	local list = DEP_HGR.loadouts
+	if type(list) ~= "table" then return nil end
+	local curId = nil
+	if Player ~= nil and type(Player.GetCurrentLoadoutId) == "function" then curId = Player.GetCurrentLoadoutId() end
+	local first = nil
+	for _, raw in pairs(list) do
+		if type(raw) == "table" and type(raw.equipped_slots) == "table" then
+			if curId ~= nil and raw.id ~= nil and tostring(raw.id) == tostring(curId) then return raw end
+			if first == nil and (raw.garage_type == nil or raw.garage_type == "battleframe") then first = raw end
+		end
+	end
+	return first
+end
+
+-- "Range" stat (meters) from a scaled item info table, or nil.
+function DEP_HGR.RangeFromInfo(info)
+	if type(info) ~= "table" or type(info.attributes) ~= "table" then return nil end
+	for _, a in pairs(info.attributes) do
+		if type(a) == "table" then
+			local label = a.display_name or a.name
+			if type(label) == "string" and string.lower(label) == "range" then
+				local v = tonumber(a.value)
+				if v ~= nil and v > 0 then return v end
+			end
+		end
+	end
+	return nil
+end
+
+-- Live scaled Range of the equipped Healing Generator, or nil if not known (yet).
+-- Scaled item info of the equipped Healing Generator module, or nil if not known (yet).
+function DEP_HGR.ScaledInfo()
+	DEP_HGR.Subscribe()
+	local gl = DEP_HGR.CurrentLoadout()
+	if gl == nil then return nil end
+	for slot = 1, 4 do
+		local st = DEP_HGR.SLOT_TO_GARAGE_TYPE[slot]
+		for _, es in pairs(gl.equipped_slots) do
+			if type(es) == "table" and tostring(es.slot_type_id) == st then
+				local guid = es.item_guid
+				local sdb = es.item_sdb_id or es.sdb_id or es.item_type_id
+				local rec = guid ~= nil and DEP_HGR.gear[tostring(guid)] or nil
+				if type(rec) == "table" and (rec.item_sdb_id or rec.sdb_id) then sdb = rec.item_sdb_id or rec.sdb_id end
+				if sdb ~= nil and DEP_HGR.ITEMS[tostring(tonumber(sdb) or sdb)] and type(rec) == "table" then
+					local attr = DEP_HGR.FormatAttrMods(rec.attribute_modifiers or rec.attributeModifiers)
+					if attr ~= nil and Game ~= nil and type(Game.GetItemInfoByType) == "function" then
+						local info = Game.GetItemInfoByType(tonumber(sdb), attr)
+						if type(info) == "table" then return info, sdb end
+					end
+				end
+			end
+		end
+	end
+	return nil
+end
+
+-- Live scaled Range of the equipped Healing Generator, or nil if not known (yet).
+function DEP_HGR.LiveRange()
+	local info, sdb = DEP_HGR.ScaledInfo()
+	if info == nil then return nil end
+	local r = DEP_HGR.RangeFromInfo(info)
+	if r ~= nil then return r, sdb end
+	return nil
+end
+
+-- Duration stat (seconds) from a scaled item info table, or nil.
+-- Looks for "Deployable Duration" first, then "Duration", "Lifetime" or "Life Time".
+DEP_HGR.DURATION_LABELS = { "deployable duration", "duration", "lifetime", "life time" }
+function DEP_HGR.DurationFromInfo(info)
+	if type(info) ~= "table" or type(info.attributes) ~= "table" then return nil end
+	for _, want in ipairs(DEP_HGR.DURATION_LABELS) do
+		for _, a in pairs(info.attributes) do
+			if type(a) == "table" then
+				local label = a.display_name or a.name
+				if type(label) == "string" and string.lower(label) == want then
+					local v = tonumber(a.value)
+					if v ~= nil and v > 0 then return v, label end
+				end
+			end
+		end
+	end
+	return nil
+end
+
+-- Duration to use for a Healing Generator on Auto: module scaled duration, else 16 s (Tier 1).
+function DEP_HGR.HealingDuration()
+	local info = DEP_HGR.ScaledInfo()
+	local d, label = nil, nil
+	if info ~= nil then d, label = DEP_HGR.DurationFromInfo(info) end
+	local source = "module"
+	if d == nil then
+		d, source = 16, "tier 1 default"
+	end
+	if DEP_HGR.lastDuration ~= d or DEP_HGR.lastDurSource ~= source then
+		DEP_HGR.lastDuration, DEP_HGR.lastDurSource = d, source
+		if DEP_DBG ~= nil and DEP_DBG.On() then
+			local extra = ""
+			if label ~= nil then extra = " stat=" .. tostring(label) end
+			if info ~= nil and label == nil then extra = " stats: " .. DEP_HGR.AttrText(info) end
+			DEP_DBG.Line("healing duration=" .. tostring(d) .. " source=" .. source .. extra)
+		end
+	end
+	return d
+end
+
+-- All attribute labels and values of an item info (debug help to find the stat name).
+function DEP_HGR.AttrText(info)
+	if type(info) ~= "table" or type(info.attributes) ~= "table" then return "(none)" end
+	local parts = {}
+	for _, a in pairs(info.attributes) do
+		if type(a) == "table" then
+			table.insert(parts, tostring(a.display_name or a.name) .. "=" .. tostring(a.value))
+		end
+	end
+	table.sort(parts)
+	return table.concat(parts, ", ")
+end
+
+-- Feed arrived or changed: resize the rings if the radius changed.
+function DEP_HGR.Changed()
+	if DEP_HG == nil then return end
+	local beforeDur = DEP_HGR.lastDuration
+	local before = DEP_HGR.appliedRadius
+	local r = DEP_HG.Radius()
+	if r ~= before then
+		DEP_HG.ApplyAll()
+	end
+	-- duration: update tracked Healing Generators when the module duration changes
+	local d = DEP_HGR.HealingDuration()
+	if d ~= beforeDur and DEP_DUR ~= nil and DEP_DUR.Refresh ~= nil then
+		DEP_DUR.Refresh()
 	end
 end

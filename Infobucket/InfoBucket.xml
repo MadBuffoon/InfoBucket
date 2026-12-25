@@ -49,7 +49,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 		<Event name="ON_ABILITY_READY" bind="ActionBarOnAbilityEvent"/>
 		<Event name="ON_ABILITY_FAILED" bind="ActionBarOnAbilityEvent"/>
 		<Event name="ON_ABILITY_SELECTED" bind="ActionBarOnAbilityEvent"/>
-		<Event name="ON_ABILITY_STATE" bind="ActionBarOnAbilityEvent"/>
+		<Event name="ON_ABILITY_STATE" bind="ActionBarOnAbilityState"/>
 		<Event name="ON_CACHE_INVENTORY_CHANGED" bind="ActionBarOnInventoryChanged"/>
 		<Event name="ON_CONSUMABLE_AUTOSELECT" bind="ActionBarOnInventoryChanged"/>
 		<Event name="ON_KEYBINDINGS_CHANGE" bind="ActionBarOnKeybindingsChanged"/>
@@ -268,6 +268,12 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 				<TextTimer name="cd_o3" dimensions="left:1; right:100%+1; top:-1; bottom:100%-1" style="font:Demi_20; halign:center; valign:center; padding:0; format:%.1s; text-color:#000000; alpha:0; clip:false; eatsmice:false"/>
 				<TextTimer name="cd_o4" dimensions="left:-1; right:100%-1; top:-1; bottom:100%-1" style="font:Demi_20; halign:center; valign:center; padding:0; format:%.1s; text-color:#000000; alpha:0; clip:false; eatsmice:false"/>
 				<TextTimer name="cd_text" dimensions="center-x:50%; center-y:50%; width:100%; height:100%" style="font:Demi_20; halign:center; valign:center; padding:0; format:%.1s; text-color:#FFFFFF; alpha:0; clip:false; eatsmice:false"/>
+				<!-- Fortify / Necrosis / Poison Trail countdown, centered in the slot (plain Text, 4-copy 1 px black outline) -->
+				<Text name="buff_o1" dimensions="left:1; right:100%+1; top:1; bottom:100%+1" style="font:Demi_20; halign:center; valign:center; padding:0; color:#000000; clip:false; wrap:false; eatsmice:false; visible:false"/>
+				<Text name="buff_o2" dimensions="left:-1; right:100%-1; top:1; bottom:100%+1" style="font:Demi_20; halign:center; valign:center; padding:0; color:#000000; clip:false; wrap:false; eatsmice:false; visible:false"/>
+				<Text name="buff_o3" dimensions="left:1; right:100%+1; top:-1; bottom:100%-1" style="font:Demi_20; halign:center; valign:center; padding:0; color:#000000; clip:false; wrap:false; eatsmice:false; visible:false"/>
+				<Text name="buff_o4" dimensions="left:-1; right:100%-1; top:-1; bottom:100%-1" style="font:Demi_20; halign:center; valign:center; padding:0; color:#000000; clip:false; wrap:false; eatsmice:false; visible:false"/>
+				<Text name="buff_text" dimensions="left:0; right:100%; top:0; bottom:100%" style="font:Demi_20; halign:center; valign:center; padding:0; color:#FFFFFF; clip:false; wrap:false; eatsmice:false; visible:false"/>
 				<!-- charges left: big number in the middle of the slot -->
 				<Text name="charge_num_o1" dimensions="left:1; right:100%+1; top:-31; height:22" style="font:Demi_20; color:#000000; halign:center; valign:center; padding:0; clip:false; wrap:false; eatsmice:false; visible:false"/>
 				<Text name="charge_num_o2" dimensions="left:-1; right:100%-1; top:-31; height:22" style="font:Demi_20; color:#000000; halign:center; valign:center; padding:0; clip:false; wrap:false; eatsmice:false; visible:false"/>
@@ -386,6 +392,12 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 		<!-- Nameplates map info -->
 	
 		<!-- frame never shows up -->
+		<!-- Action Bar Preview: status hint, only visible while a preview is on -->
+		<HUDFrame name="ABPreviewStatusFrame" dimensions="center-x:50%; top:4%; width:1000; height:26" visible="false">
+			<Children>
+				<Text id="ABPreviewStatus" dimensions="dock:fill" style="font:Demi_12; halign:center; valign:center; color:#FFFFFF; bgcolor:#000000; clip:false; wrap:false"/>
+			</Children>
+		</HUDFrame>
 	</Frames>
 
 </Component>

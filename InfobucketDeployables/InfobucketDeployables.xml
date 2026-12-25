@@ -22,6 +22,7 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 		<Event name="IB_DEP_PLATE_SYNC_REQ"       bind="DEP_OnPlateSyncReq"/>
 		<Event name="IB_MIGRATE_READY"            bind="DEP_OnMigrateReady"/>
 		<Event name="IB_MIGRATE_DATA"             bind="DEP_OnMigrateData"/>
+		<Event name="ON_COMPONENT_DESTROY"        bind="IB_Deployables_OnDestroy"/>
 	</Events>
 
 	<Textures>
@@ -35,6 +36,15 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 		<!-- Deployable timer circles on nameplates -->
 		<Texture name="dep_circle" src="./textures/circle.png" premultiplied="false" />
 		<Texture name="dep_ring" src="./textures/chromeCircle.png" premultiplied="false" />
+		<!-- Fortify Buff range test ring: crisp 1024x1024 white ring, tinted blue by the addon -->
+		<Texture name="dep_fortify_ring" src="./textures/fortifyRangeRing.png" premultiplied="false" />
+		<!-- Fortify buff icon on deployables: white lightning bolt with a thin dark outline, tinted blue -->
+		<Texture name="dep_fortify_bolt" src="./textures/fortifyBolt.png" premultiplied="false" />
+		<!-- Healing Generator overhead icon: white serrated tactical knife with a thin dark outline -->
+		<Texture name="dep_healing_knife" src="./textures/healingKnife.png" premultiplied="false" />
+		<!-- Healing Generator ground ribbon ring icons: white health + (archived ring_health.png) and white knife, tinted by the addon -->
+		<Texture name="dep_ring_health" src="./textures/ring_health.png" premultiplied="false" />
+		<Texture name="dep_ring_healing_knife" src="./textures/ring_healing_knife.png" premultiplied="false" />
 		<!-- Draining timer ring: same sheet as the Skill Slots slot 4 charge ring.
 		     100 frames (1%..100%) filled clockwise from the top, 10x10 grid of 91x91, frame n = region "c<n>". -->
 		<Texture name="dep_charge" src="./textures/chargeCircleSheet.png" premultiplied="false">
@@ -149,7 +159,16 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 					<StillArt name="ring" dimensions="dock:fill" style="texture:dep_charge; region:c100; tint:#33FF33;" />
 					<StillArt name="solid" dimensions="center-x:50%; center-y:50%; width:100%; height:100%" style="texture:dep_ring; tint:#33FF33; visible:false;" />
 					<StillArt name="health" dimensions="dock:fill" style="texture:dep_charge; region:c100; tint:#33FF33; visible:false;" />
-					<Text name="text" dimensions="dock:fill" style="font:UbuntuBold_9; halign:center; valign:center; color:#FFFFFF;" />
+					<!-- high-res timer text: UbuntuBold_26 drawn 3x bigger, scaled to 1/3 (Lua) = same size as the old font, sharper -->
+					<Group name="texthi" dimensions="center-x:50%; center-y:50%; width:132; height:132">
+						<Text name="text" dimensions="dock:fill" style="font:UbuntuBold_26; halign:center; valign:center; color:#FFFFFF;" />
+					</Group>
+				</Group>
+				<!-- Deployable Shield health bar: sits directly below the timer circle (placed by Lua, DEP_WF.DrawShieldHealth) -->
+				<Group name="shield_hp" dimensions="center-x:50%; top:50%+34; width:48; height:6" style="visible:false;">
+					<StillArt name="border" dimensions="dock:fill" style="texture:colors; region:white; tint:#000000; alpha:0.9;" />
+					<StillArt name="track" dimensions="left:1; right:100%-1; top:1; bottom:100%-1" style="texture:colors; region:white; tint:#1A1A1A; alpha:0.85;" />
+					<StillArt name="fill" dimensions="left:1; width:0; top:1; bottom:100%-1" style="texture:colors; region:white; tint:#5AE332;" />
 				</Group>
 				<Group name="rs_plus" dimensions="center-x:50%; center-y:50%; width:44; height:44" style="visible:false;">
 					<StillArt name="bg" dimensions="dock:fill" style="texture:dep_circle; tint:#000000; alpha:0.75;" />
@@ -157,6 +176,38 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 					<StillArt name="bar_h" dimensions="center-x:50%; center-y:50%; width:58%; height:16%" style="texture:colors; region:white; tint:#FFFFFF;" />
 					<StillArt name="bar_v" dimensions="center-x:50%; center-y:50%; width:16%; height:58%" style="texture:colors; region:white; tint:#FFFFFF;" />
 				</Group>
+				<!-- Healing Generator: same green circle as the station +, with a white knife instead of the + (placed by Lua) -->
+				<Group name="hg_knife" dimensions="center-x:50%; center-y:50%; width:44; height:44" style="visible:false;">
+					<StillArt name="bg" dimensions="dock:fill" style="texture:dep_circle; tint:#000000; alpha:0.75;" />
+					<StillArt name="ring" dimensions="dock:fill" style="texture:dep_ring; tint:#33FF33;" />
+					<StillArt name="knife" dimensions="center-x:50%; center-y:50%; width:78%; height:78%" style="texture:dep_healing_knife;" />
+				</Group>
+		</BluePrint>
+		<!-- Fortify Buff range test ring: one flat blue ring laid on the ground around the player -->
+		<BluePrint name="world_dep_test_ring" instantiable="true">
+			<StillArt name="ring" dimensions="dock:fill" style="texture:dep_fortify_ring; tint:#3BA8FF; alpha:0.85;" />
+		</BluePrint>
+		<!-- Fortify buff on a deployable: blue lightning bolt + Fortify seconds left, low inside the body -->
+		<BluePrint name="world_dep_fortify" instantiable="true">
+			<!-- bolt + countdown are placed by Lua (DEP_FB.Layout) so the pair is centered on the turret -->
+			<StillArt name="bolt" dimensions="center-x:50%; center-y:50%; width:24; height:30" style="texture:dep_fortify_bolt; tint:#3BA8FF;" />
+			<Group name="num" dimensions="center-x:50%; center-y:50%; width:16; height:30">
+				<!-- high-res countdown: UbuntuBold_26 in a 3x bigger box, scaled to 1/3 (Lua) -->
+				<Group name="hi" dimensions="center-x:50%; center-y:50%; width:48; height:90">
+				<Text name="o_left" dimensions="left:-3; right:100%-3; top:0; bottom:100%" style="font:UbuntuBold_26; halign:center; valign:center; color:#000000;" />
+				<Text name="o_right" dimensions="left:3; right:100%+3; top:0; bottom:100%" style="font:UbuntuBold_26; halign:center; valign:center; color:#000000;" />
+				<Text name="o_up" dimensions="left:0; right:100%; top:-3; bottom:100%-3" style="font:UbuntuBold_26; halign:center; valign:center; color:#000000;" />
+				<Text name="o_down" dimensions="left:0; right:100%; top:3; bottom:100%+3" style="font:UbuntuBold_26; halign:center; valign:center; color:#000000;" />
+					<Text name="text" dimensions="dock:fill" style="font:UbuntuBold_26; halign:center; valign:center; color:#3BA8FF;" />
+				</Group>
+			</Group>
+		</BluePrint>
+		<!-- one upright panel of the Healing Generator rotating holographic ribbon ring (archived Restock ring panel) -->
+		<BluePrint name="world_dep_ribbon_panel" instantiable="true">
+			<StillArt name="fill" dimensions="dock:fill" style="texture:colors; region:white; tint:#33FF33; alpha:0.26;" />
+			<StillArt name="top" dimensions="top:0%; left:0%; width:100%; height:9%" style="texture:colors; region:white; tint:#33FF33; alpha:0.75;" />
+			<StillArt name="bottom" dimensions="bottom:100%; left:0%; width:100%; height:9%" style="texture:colors; region:white; tint:#33FF33; alpha:0.75;" />
+			<StillArt name="icon" dimensions="center-x:50%; center-y:50%; width:24; height:24" style="texture:dep_ring_health; tint:#33FF33; alpha:0.7; visible:false;" />
 		</BluePrint>
 	</BluePrints>
 

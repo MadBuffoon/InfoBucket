@@ -57,17 +57,20 @@ end
 InterfaceOptions.NotifyOnDisplay(true)
 InterfaceOptions.NotifyOnLoaded(true)
 
-InterfaceOptions.StartGroup({ id = "ThumperEnabled", label = "Show Thumper Monitor", checkbox = true, default = true })
-InterfaceOptions.AddCheckBox({ id = "ThumperBackGround", label = "Show background", default = true })
-InterfaceOptions.AddSlider({ id = "BackGroundOpacity", label = "Background darkness", default = 100, min = 10, max = 100, inc = 5, suffix = "%" })
-InterfaceOptions.AddCheckBox({ id = "ThumperDistance", label = "Show distance", default = true })
-InterfaceOptions.AddCheckBox({ id = "ThumperOthers", label = "Show other players' thumpers", default = true })
-InterfaceOptions.AddCheckBox({ id = "ThumperVehicle", label = "Show while in a vehicle", default = true })
-InterfaceOptions.AddSlider({ id = "ThumperMax", label = "Most thumpers to show", default = 3, min = 1, max = 3, inc = 1 })
-InterfaceOptions.AddCheckBox({ id = "ThumperMapMarkers", label = "Show Map Markers", default = true, tooltip = "Show a live thumper marker on the world map and mini-map for each thumper in the Thumper Monitor." })
-InterfaceOptions.AddCheckBox({ id = "ThumperMapRing", label = "Show 100m spacing ring", default = true, tooltip = "Draw a ring on the world map around each thumper in the Thumper Monitor. The ring is 100 m from the thumper in every direction: the closest another thumper can be placed. On by default. You can also switch it with /ibthumper ring." })
-InterfaceOptions.AddCheckBox({ id = "ResetThumperPos", label = "Reset position and scale", default = false, tooltip = "Tick this box to put this frame back where it started, at 100% size. Click it again to untick it; every click resets." })
-InterfaceOptions.StopGroup({})
+InterfaceOptions.StartGroup({ id = "ThumperEnabled", label = "Enable Thumper Monitor", checkbox = true, default = true, subtab = {"General"} })
+InterfaceOptions.AddCheckBox({ id = "ThumperBackGround", label = "Show background", default = true, subtab = {"General"} })
+InterfaceOptions.AddSlider({ id = "BackGroundOpacity", label = "Background darkness", default = 100, min = 10, max = 100, inc = 5, suffix = "%", subtab = {"General"} })
+InterfaceOptions.AddCheckBox({ id = "ThumperDistance", label = "Show distance", default = true, subtab = {"General"} })
+InterfaceOptions.AddCheckBox({ id = "ThumperOthers", label = "Show other players' thumpers", default = true, subtab = {"General"} })
+InterfaceOptions.AddCheckBox({ id = "ThumperVehicle", label = "Show while in a vehicle", default = true, subtab = {"General"} })
+InterfaceOptions.AddSlider({ id = "ThumperMax", label = "Most thumpers to show", default = 3, min = 1, max = 3, inc = 1, subtab = {"General"} })
+InterfaceOptions.AddCheckBox({ id = "ResetThumperPos", label = "Reset position and scale", default = false, subtab = {"General"}, tooltip = "Tick this box to put this frame back where it started, at 100% size. Click it again to untick it; every click resets." })
+InterfaceOptions.StopGroup({ subtab = {"General"} })
+
+InterfaceOptions.StartGroup({ label = "Map", subtab = {"Map"} })
+InterfaceOptions.AddCheckBox({ id = "ThumperMapMarkers", label = "Show map markers", default = true, subtab = {"Map"}, tooltip = "Show a live thumper marker on the world map and mini-map for each thumper in the Thumper Monitor." })
+InterfaceOptions.AddCheckBox({ id = "ThumperMapRing", label = "Show 100 m spacing ring", default = true, subtab = {"Map"}, tooltip = "Draw a ring on the world map around each thumper in the Thumper Monitor. The ring is 100 m from the thumper in every direction: the closest another thumper can be placed. On by default. You can also switch it with /ibthumper ring." })
+InterfaceOptions.StopGroup({ subtab = {"Map"} })
 
 --   * Game.GetTargetStatus(id) -> state, progress (0 to 1), durationSec
 --   * Game.GetTargetBounds(id) and Player.GetPosition() -> distance
@@ -100,6 +103,83 @@ UI.Thumper =
 	Timer = nil,             -- refreshes the panel about once a second
 	MissingLimit = 10        -- drop a thumper after its health/time info was missing this many refreshes in a row (10 = about 1 second)
 }
+
+-- Dynamic font fallback for owner player names (same check as Core Chat's IBCHAT_FONTFB).
+-- Eurostile Demi has no Cyrillic. An owner line switches to Ubuntu Medium when its
+-- text has a character Demi cannot draw, and switches back to Demi when the slot
+-- shows a supported name again. Self-contained: does not need Core Chat loaded.
+UI.Thumper.FontFB = {}
+-- Extra characters Demi can draw, besides ASCII 0x20-0x7E and Latin-1 0xA0-0xFF.
+UI.Thumper.FontFB.extra = {
+	[0x131] = true, [0x141] = true, [0x142] = true, [0x152] = true, [0x153] = true,
+	[0x160] = true, [0x161] = true, [0x178] = true, [0x17D] = true, [0x17E] = true,
+	[0x192] = true, [0x2C6] = true, [0x2C7] = true, [0x2C9] = true,
+	[0x2D8] = true, [0x2D9] = true, [0x2DA] = true, [0x2DB] = true, [0x2DC] = true, [0x2DD] = true,
+	[0x3A9] = true, [0x3BC] = true, [0x3C0] = true,
+	[0x2010] = true, [0x2013] = true, [0x2014] = true,
+	[0x2018] = true, [0x2019] = true, [0x201A] = true,
+	[0x201C] = true, [0x201D] = true, [0x201E] = true,
+	[0x2020] = true, [0x2021] = true, [0x2022] = true, [0x2026] = true,
+	[0x2030] = true, [0x2039] = true, [0x203A] = true, [0x2044] = true,
+	[0x20AC] = true, [0x2113] = true, [0x2122] = true, [0x2126] = true, [0x212E] = true,
+	[0x2202] = true, [0x2206] = true, [0x220F] = true, [0x2211] = true, [0x2212] = true,
+	[0x2215] = true, [0x2219] = true, [0x221A] = true, [0x221E] = true, [0x222B] = true,
+	[0x2248] = true, [0x2260] = true, [0x2264] = true, [0x2265] = true,
+	[0x2460] = true, [0x25CA] = true, [0xFB01] = true, [0xFB02] = true,
+}
+
+function UI.Thumper.FontFB.Supported(cp)
+	if cp == nil then return false end
+	if cp < 0x20 then return true end
+	if cp >= 0x20 and cp <= 0x7E then return true end
+	if cp >= 0xA0 and cp <= 0xFF then return true end
+	return UI.Thumper.FontFB.extra[cp] == true
+end
+
+-- True when text has a character Eurostile Demi cannot draw.
+function UI.Thumper.FontFB.Needs(text)
+	if type(text) ~= "string" or text == "" then return false end
+	local i = 1
+	local n = string.len(text)
+	while i <= n do
+		local b1 = string.byte(text, i)
+		if b1 < 0x80 then
+			if b1 == 0x7F then return true end
+			i = i + 1
+		else
+			local cp, len = nil, 1
+			local b2 = string.byte(text, i + 1)
+			local b3 = string.byte(text, i + 2)
+			local b4 = string.byte(text, i + 3)
+			if b1 >= 0xC2 and b1 <= 0xDF and b2 ~= nil and b2 >= 0x80 and b2 <= 0xBF then
+				cp = (b1 - 0xC0) * 64 + (b2 - 0x80)
+				len = 2
+			elseif b1 >= 0xE0 and b1 <= 0xEF and b2 ~= nil and b3 ~= nil
+				and b2 >= 0x80 and b2 <= 0xBF and b3 >= 0x80 and b3 <= 0xBF then
+				cp = (b1 - 0xE0) * 4096 + (b2 - 0x80) * 64 + (b3 - 0x80)
+				len = 3
+			elseif b1 >= 0xF0 and b1 <= 0xF4 and b2 ~= nil and b3 ~= nil and b4 ~= nil
+				and b2 >= 0x80 and b2 <= 0xBF and b3 >= 0x80 and b3 <= 0xBF and b4 >= 0x80 and b4 <= 0xBF then
+				cp = (b1 - 0xF0) * 262144 + (b2 - 0x80) * 4096 + (b3 - 0x80) * 64 + (b4 - 0x80)
+				len = 4
+			end
+			if cp == nil or not UI.Thumper.FontFB.Supported(cp) then return true end
+			i = i + len
+		end
+	end
+	return false
+end
+
+-- Owner lines use Demi_11 (XML). SetFont can clear a widget's text, so call this
+-- before SetText. Always sets the font, so a reused slot goes back to Demi_11.
+function UI.Thumper.FontFB.ApplyOwner(widget, text)
+	if widget == nil or widget.SetFont == nil then return end
+	if UI.Thumper.FontFB.Needs(text) then
+		widget:SetFont("UbuntuMedium_11")
+	else
+		widget:SetFont("Demi_11")
+	end
+end
 local NextThumperNumber = 0
 
 -- Which kind of thumper is this?
@@ -468,6 +548,8 @@ function UI.Thumper.FillRow(comp, n, d)
 		else
 			ownerText = UI.Thumper.Possessive(ownerText)
 		end
+		-- Cyrillic / unsupported owner names fall back to Ubuntu Medium (before SetText)
+		UI.Thumper.FontFB.ApplyOwner(ownerLabel, ownerText)
 		ownerLabel:SetText(ownerText)
 		ownerLabel:SetTextColor(nameColour:toRGB())
 	end
@@ -1444,7 +1526,7 @@ function IBThumper_OnComponentLoad()
 	if f ~= nil then f:Hide() end
 	InterfaceOptions.SetCallbackFunc(function(id, val)
 		IBThumper_HandleOption(id, val)
-	end, "InfoBucket Thumper")
+	end, "Infobucket Thumper")
 	IBRestoreFrameScale(f, "FrameScale:ThumperInfo")
 	IBThumper_RequestMigration()
 	UI.Thumper.ReadSavedMapRing("component load")

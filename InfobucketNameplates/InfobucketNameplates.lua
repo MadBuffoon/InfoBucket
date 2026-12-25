@@ -19,49 +19,51 @@ InterfaceOptions.NotifyOnLoaded(true)
 
 	-- General
 	InterfaceOptions.StartGroup({subtab = {"General"}, label="General"});
-	InterfaceOptions.AddCheckBox({subtab = {"General"}, id="NP_ENABLED", label="Enable Nameplates", default=true, tooltip="Enable or Disable PlayerPlates"})
+	InterfaceOptions.AddCheckBox({subtab = {"General"}, id="NP_ENABLED", label="Enable Nameplates", default=true, tooltip="Turns Infobucket Nameplates on or off"})
 	InterfaceOptions.StopGroup({subtab = {"General"}});
 
 	InterfaceOptions.StartGroup({subtab = {"General"}, label="Style & Layout"});
-	InterfaceOptions.AddChoiceMenu({subtab = {"General"}, id="NP_PLATE_STYLE", label="Plate Style", default="tenths", tooltip="Changes Healthbar Style"});
+	InterfaceOptions.AddChoiceMenu({subtab = {"General"}, id="NP_PLATE_STYLE", label="Plate style", default="tenths", tooltip="Changes Healthbar Style"});
 		InterfaceOptions.AddChoiceEntry({subtab = {"General"}, menuId="NP_PLATE_STYLE", label="SlimHP", val="slimhp"});
 		InterfaceOptions.AddChoiceEntry({subtab = {"General"}, menuId="NP_PLATE_STYLE", label="Tenths", val="tenths"});
 		InterfaceOptions.AddChoiceEntry({subtab = {"General"}, menuId="NP_PLATE_STYLE", label="Beta", val="beta"});
 		InterfaceOptions.AddChoiceEntry({subtab = {"General"}, menuId="NP_PLATE_STYLE", label="Modern", val="modern"});
-	InterfaceOptions.AddSlider({subtab = {"General"}, id="NP_PLATE_SCALE", label="Scale Plates", default=1.5, min=.5, max=2, inc=0.01, format="%0.0f", multi=100, suffix="%"})
-	InterfaceOptions.AddSlider({subtab = {"General"}, id="NP_PLATE_MOVE", label="Move Plates Up/Down", default=160, min=160, max=320, inc=10, multi=1, suffix=""})
-	InterfaceOptions.AddSlider({subtab = {"General"}, id="NP_PLATE_ALPHA", label="Plate Transparency", default=1.0, min=0, max=1, inc=0.01, format="%0.0f", multi=100, suffix="%"})
-	InterfaceOptions.AddSlider({subtab = {"General"}, id="NP_SHADOW_ALPHA", label="Shadow Transparency", default=0.8, min=0, max=1, inc=0.01, format="%0.0f", multi=100, suffix="%"})
+	InterfaceOptions.AddSlider({subtab = {"General"}, id="NP_PLATE_SCALE", label="Scale plates", default=1.5, min=.5, max=2, inc=0.01, format="%0.0f", multi=100, suffix="%"})
+	InterfaceOptions.AddSlider({subtab = {"General"}, id="NP_PLATE_MOVE", label="Move plates up/down", default=160, min=160, max=320, inc=10, multi=1, suffix=""})
+	InterfaceOptions.AddSlider({subtab = {"General"}, id="NP_PLATE_ALPHA", label="Plate transparency", default=1.0, min=0, max=1, inc=0.01, format="%0.0f", multi=100, suffix="%"})
+	InterfaceOptions.AddSlider({subtab = {"General"}, id="NP_SHADOW_ALPHA", label="Shadow transparency", default=0.8, min=0, max=1, inc=0.01, format="%0.0f", multi=100, suffix="%"})
+	-- Reset "button" (made from a tick box, because this client has no option buttons)
+	InterfaceOptions.AddCheckBox({subtab = {"General"}, id="NP_ResetPos", label="Reset position and scale", default=false, tooltip="Tick this box to put the plate scale and the up/down position back to their defaults (150% and the original height). Click it again to untick it; every click resets."})
 	InterfaceOptions.StopGroup({subtab = {"General"}});
 
 	InterfaceOptions.StartGroup({subtab = {"Display & Text"}, label="Display & Text"});
-	InterfaceOptions.AddChoiceMenu({subtab = {"Display & Text"}, id="NP_NUMBERHP", label="HP Numbers of target", default="enemyonly", tooltip="Adds HP numbers under the targets health bar"});
+	InterfaceOptions.AddChoiceMenu({subtab = {"Display & Text"}, id="NP_NUMBERHP", label="HP numbers", default="enemyonly", tooltip="Adds HP numbers under the target's health bar"});
 		InterfaceOptions.AddChoiceEntry({subtab = {"Display & Text"}, menuId="NP_NUMBERHP", label="None", val="none"});
 		InterfaceOptions.AddChoiceEntry({subtab = {"Display & Text"}, menuId="NP_NUMBERHP", label="Enemy only", val="enemyonly"});
 		InterfaceOptions.AddChoiceEntry({subtab = {"Display & Text"}, menuId="NP_NUMBERHP", label="Everything", val="both"});
-	InterfaceOptions.AddChoiceMenu({subtab = {"Display & Text"}, id="NP_SHOW_TITLES", label="Show Titles", default="sin_view_only", tooltip="Chose when to see a Players title"});
+	InterfaceOptions.AddChoiceMenu({subtab = {"Display & Text"}, id="NP_SHOW_TITLES", label="Show titles", default="sin_view_only", tooltip="Choose when to see a player's title"});
 		InterfaceOptions.AddChoiceEntry({subtab = {"Display & Text"}, menuId="NP_SHOW_TITLES", label="Always", val="always"});
-		InterfaceOptions.AddChoiceEntry({subtab = {"Display & Text"}, menuId="NP_SHOW_TITLES", label="SIN View Only", val="sin_view_only"});
+		InterfaceOptions.AddChoiceEntry({subtab = {"Display & Text"}, menuId="NP_SHOW_TITLES", label="SIN view only", val="sin_view_only"});
 		InterfaceOptions.AddChoiceEntry({subtab = {"Display & Text"}, menuId="NP_SHOW_TITLES", label="Never", val="never"});
-	InterfaceOptions.AddChoiceMenu({subtab = {"Display & Text"}, id="NP_SHOW_ARMYTAG", label="Show Army Tag", default="sin_view_only", tooltip="Chose when to see a Players Army tag"});
+	InterfaceOptions.AddChoiceMenu({subtab = {"Display & Text"}, id="NP_SHOW_ARMYTAG", label="Show army tag", default="sin_view_only", tooltip="Choose when to see a player's army tag"});
 		InterfaceOptions.AddChoiceEntry({subtab = {"Display & Text"}, menuId="NP_SHOW_ARMYTAG", label="Always", val="always"});
-		InterfaceOptions.AddChoiceEntry({subtab = {"Display & Text"}, menuId="NP_SHOW_ARMYTAG", label="SIN View Only", val="sin_view_only"});
+		InterfaceOptions.AddChoiceEntry({subtab = {"Display & Text"}, menuId="NP_SHOW_ARMYTAG", label="SIN view only", val="sin_view_only"});
 		InterfaceOptions.AddChoiceEntry({subtab = {"Display & Text"}, menuId="NP_SHOW_ARMYTAG", label="Never", val="never"});
-	InterfaceOptions.AddCheckBox({subtab = {"Display & Text"}, id="NP_INTERESTED_PLAYERS", label="Always Show Players Names", default=true})
-	InterfaceOptions.AddCheckBox({subtab = {"Display & Text"}, id="NP_INTERESTED_SQUAD", label="Always Show Squad/Army Names", default=true})
-	InterfaceOptions.AddCheckBox({subtab = {"Display & Text"}, id="NP_INTERESTED_VENDORS", label="Always Show Vendor Names", default=false, tooltip="Show vendor names and the $ icon within the Vendors visibility range without aiming at them. Off: vendor names only show when aimed at or in SIN view."})
-	InterfaceOptions.AddCheckBox({subtab = {"Display & Text"}, id="NP_HIDE_FULL_HEALTHBARS", label="Hide Full Health Bars", default=true, tooltip="Hides Healthbar of non-hostile NPC's when they are at full Health"})
-	InterfaceOptions.AddSlider({subtab = {"Display & Text"}, id="NP_CORPSE_FADE", label="Fade Corpse Delay", default=1000, min=0, max=5000, inc=1000, suffix="ms", tooltip="How long before a corpse fades (1000ms = 1second)"})
+	InterfaceOptions.AddCheckBox({subtab = {"Display & Text"}, id="NP_INTERESTED_PLAYERS", label="Always show player names", default=true})
+	InterfaceOptions.AddCheckBox({subtab = {"Display & Text"}, id="NP_INTERESTED_SQUAD", label="Always show squad/army names", default=true})
+	InterfaceOptions.AddCheckBox({subtab = {"Display & Text"}, id="NP_INTERESTED_VENDORS", label="Always show vendor names", default=false, tooltip="Show vendor names and the $ icon within the Vendors visibility range without aiming at them. Off: vendor names only show when aimed at or in SIN view."})
+	InterfaceOptions.AddCheckBox({subtab = {"Display & Text"}, id="NP_HIDE_FULL_HEALTHBARS", label="Hide full health bars", default=true, tooltip="Hides the health bar of non-hostile NPCs when they are at full health"})
+	InterfaceOptions.AddSlider({subtab = {"Display & Text"}, id="NP_CORPSE_FADE", label="Fade corpse delay", default=1000, min=0, max=5000, inc=1000, suffix="ms", tooltip="How long before a corpse fades, in milliseconds (1000 ms = 1 second)"})
 	InterfaceOptions.StopGroup({subtab = {"Display & Text"}});
 
 	-- Colors
-	InterfaceOptions.StartGroup({subtab = {"Colors"}, label="Color Modes"});
-	InterfaceOptions.AddChoiceMenu({subtab = {"Colors"}, id="NP_COLOR_SETTINGS_NAME", label="Name Color Mode", default="relationship", tooltip="Color to use for the Name"});
-		InterfaceOptions.AddChoiceEntry({subtab = {"Colors"}, menuId="NP_COLOR_SETTINGS_NAME", label="Use Relationship Color", val="relationship"});
-		InterfaceOptions.AddChoiceEntry({subtab = {"Colors"}, menuId="NP_COLOR_SETTINGS_NAME", label="Use Difficulty Color", val="stage"});
-	InterfaceOptions.AddChoiceMenu({subtab = {"Colors"}, id="NP_COLOR_SETTINGS_HEALTH_BAR", label="Health Bar Color Mode", default="stage", tooltip="Color to use for the Health Bar"});
-		InterfaceOptions.AddChoiceEntry({subtab = {"Colors"}, menuId="NP_COLOR_SETTINGS_HEALTH_BAR", label="Use Relationship Color", val="relationship"});
-		InterfaceOptions.AddChoiceEntry({subtab = {"Colors"}, menuId="NP_COLOR_SETTINGS_HEALTH_BAR", label="Use Difficulty Color", val="stage"});
+	InterfaceOptions.StartGroup({subtab = {"Colors"}, label="Color modes"});
+	InterfaceOptions.AddChoiceMenu({subtab = {"Colors"}, id="NP_COLOR_SETTINGS_NAME", label="Name color mode", default="relationship", tooltip="Color to use for the Name"});
+		InterfaceOptions.AddChoiceEntry({subtab = {"Colors"}, menuId="NP_COLOR_SETTINGS_NAME", label="Use relationship color", val="relationship"});
+		InterfaceOptions.AddChoiceEntry({subtab = {"Colors"}, menuId="NP_COLOR_SETTINGS_NAME", label="Use difficulty color", val="stage"});
+	InterfaceOptions.AddChoiceMenu({subtab = {"Colors"}, id="NP_COLOR_SETTINGS_HEALTH_BAR", label="Health bar color mode", default="stage", tooltip="Color to use for the Health Bar"});
+		InterfaceOptions.AddChoiceEntry({subtab = {"Colors"}, menuId="NP_COLOR_SETTINGS_HEALTH_BAR", label="Use relationship color", val="relationship"});
+		InterfaceOptions.AddChoiceEntry({subtab = {"Colors"}, menuId="NP_COLOR_SETTINGS_HEALTH_BAR", label="Use difficulty color", val="stage"});
 	InterfaceOptions.StopGroup({subtab = {"Colors"}});
 
 	InterfaceOptions.StartGroup({subtab = {"Colors"}, label="Relationship Colors"});
@@ -88,13 +90,13 @@ InterfaceOptions.NotifyOnLoaded(true)
 	InterfaceOptions.StopGroup({subtab = {"Visibility Range"}});
 
 	InterfaceOptions.StartGroup({subtab = {"Powerups & Loot"}, label="Powerups & Loot"});
-	InterfaceOptions.AddCheckBox({subtab = {"Powerups & Loot"}, id="NP_HIDE_POWERUPS", label="Hide Powerups", default=false, tooltip="Hide nameplates for powerups (Ammo/Health Powerups, Damage Up!, Refresh!, Supercharge!) and Ammo/Health Stations"})
+	InterfaceOptions.AddCheckBox({subtab = {"Powerups & Loot"}, id="NP_HIDE_POWERUPS", label="Hide powerups", default=false, tooltip="Hide nameplates for powerups (Ammo/Health Powerups, Damage Up!, Refresh!, Supercharge!) and Ammo/Health Stations"})
 
-	InterfaceOptions.AddCheckBox({subtab = {"Powerups & Loot"}, id="NP_HIDE_SALVAGE", label="Hide Salvage Loot", default=false, tooltip="Don't show Salvage quality Loot"})
-	InterfaceOptions.AddCheckBox({subtab = {"Powerups & Loot"}, id="NP_HIDE_COMMON", label="Hide Common Loot", default=false, tooltip="Don't show Common quality Loot"})
-	InterfaceOptions.AddCheckBox({subtab = {"Powerups & Loot"}, id="NP_HIDE_UNCOMMON", label="Hide Uncommon Loot", default=false, tooltip="Don't show Uncommon quality Loot"})
-	InterfaceOptions.AddCheckBox({subtab = {"Powerups & Loot"}, id="NP_HIDE_RARE", label="Hide Rare Loot", default=false, tooltip="Don't show Rare quality Loot"})
-	InterfaceOptions.AddCheckBox({subtab = {"Powerups & Loot"}, id="NP_HIDE_EPIC", label="Hide Epic Loot", default=false, tooltip="Don't show Epic quality Loot"})
+	InterfaceOptions.AddCheckBox({subtab = {"Powerups & Loot"}, id="NP_HIDE_SALVAGE", label="Hide salvage loot", default=false, tooltip="Don't show Salvage quality Loot"})
+	InterfaceOptions.AddCheckBox({subtab = {"Powerups & Loot"}, id="NP_HIDE_COMMON", label="Hide common loot", default=false, tooltip="Don't show Common quality Loot"})
+	InterfaceOptions.AddCheckBox({subtab = {"Powerups & Loot"}, id="NP_HIDE_UNCOMMON", label="Hide uncommon loot", default=false, tooltip="Don't show Uncommon quality Loot"})
+	InterfaceOptions.AddCheckBox({subtab = {"Powerups & Loot"}, id="NP_HIDE_RARE", label="Hide rare loot", default=false, tooltip="Don't show Rare quality Loot"})
+	InterfaceOptions.AddCheckBox({subtab = {"Powerups & Loot"}, id="NP_HIDE_EPIC", label="Hide epic loot", default=false, tooltip="Don't show Epic quality Loot"})
 	InterfaceOptions.StopGroup({subtab = {"Powerups & Loot"}});
 
 local NP_IDS = {
@@ -190,7 +192,25 @@ local function NP_UpdateAvailability()
 end
 
 -- Called for every option message. Returns true if it was a nameplate option.
+-- "Reset position and scale" (Style & Layout): plate scale back to 150%, up/down position back to 160.
+local NP_RESET_DEFAULTS = { PLATE_SCALE = 1.5, PLATE_MOVE = 160 }
+local function NP_ResetPositionAndScale()
+	for key, value in pairs(NP_RESET_DEFAULTS) do
+		NP_Values[key] = value
+		NP_Send(key)
+		-- tell the options screen, so the sliders show the defaults again (and save them)
+		Component.PostMessage(Component.GetInfo() .. ":_Liaison", "SetOption", '{"id":"NP_' .. key .. '","value":' .. tostring(value) .. '}')
+	end
+end
+
 function NP_HandleOption(id, val)
+	if id == "NP_ResetPos" then
+		-- ignore the saved value the options send when they load
+		if NP_Loaded then
+			NP_ResetPositionAndScale()
+		end
+		return true
+	end
 	if id == "__LOADED" then
 		NP_Loaded = true
 		if IB_MarkPlatesLoaded ~= nil then IB_MarkPlatesLoaded() end
@@ -333,7 +353,7 @@ end
 function IBNP_OnComponentLoad()
 	InterfaceOptions.SetCallbackFunc(function(id, val)
 		NP_HandleOption(id, val)
-	end, "InfoBucket Nameplates")
+	end, "Infobucket Nameplates")
 	PP_OnComponentLoad()
 	IBNP_RequestMigration()
 	Component.GenerateEvent("IB_DEP_PLATE_SYNC_REQ", {})

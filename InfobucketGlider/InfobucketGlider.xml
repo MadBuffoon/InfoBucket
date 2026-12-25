@@ -1,0 +1,234 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Component xmlns="http://www.red5studios.com/"
+xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+xsi:schemaLocation="http://www.red5studios.com/ ../../../schemas/component.xsd">
+	<Info
+		title="Infobucket Glider"
+		author="MadBuffoon"
+		description="Pitch Ladder gliding HUD with speed, altimeter and climb/sink readouts."
+		url="https://github.com/MadBuffoon/InfoBucket"
+		uiVersion="1001"
+	/>
+
+	<Events>
+		<Event name="MY_HUD_SHOW" bind="OnShow"/>
+		<Event name="ON_PLAYER_GLIDE" bind="OnPlayerGlide"/>
+		<Event name="ON_EXIT_ZONE" bind="OnExitZone"/>
+		<Event name="ON_COMPONENT_LOAD" bind="OnComponentLoad"/>
+	</Events>
+
+	<BluePrints>
+		<BluePrint name="IBGStatus" instantiable="true">
+			<Group name="IBGLadder" dimensions="center-x:50%; center-y:50%-14; width:472; height:368" visible="false">
+				<Group name="LdWindow" dimensions="left:0; top:28; width:472; height:340" style="clip-children:true">
+					<Group name="LdStrip" dimensions="left:0; top:-230; width:472; height:800">
+					<StillArt name="LdBackLP90" dimensions="left:85; top:38; width:56; height:4" style="texture:colors; region:white; tint:#000000"/>
+					<StillArt name="LdBackRP90" dimensions="left:331; top:38; width:56; height:4" style="texture:colors; region:white; tint:#000000"/>
+					<StillArt name="LdRungLP90" dimensions="left:86; top:39; width:54; height:2" style="texture:colors; region:white"/>
+					<StillArt name="LdRungRP90" dimensions="left:332; top:39; width:54; height:2" style="texture:colors; region:white"/>
+					<Text name="LdTextLP90" dimensions="left:48; center-y:40; width:34; height:16" style="font:UbuntuBold_11; halign:right; valign:center; shadow:1" key="{+90°}">+90°</Text>
+					<Text name="LdTextRP90" dimensions="left:390; center-y:40; width:34; height:16" style="font:UbuntuBold_11; halign:left; valign:center; shadow:1" key="{+90°}">+90°</Text>
+					<StillArt name="LdBackLP85" dimensions="left:107; top:58; width:34; height:4" style="texture:colors; region:white; tint:#000000"/>
+					<StillArt name="LdBackRP85" dimensions="left:331; top:58; width:34; height:4" style="texture:colors; region:white; tint:#000000"/>
+					<StillArt name="LdRungLP85" dimensions="left:108; top:59; width:32; height:2" style="texture:colors; region:white"/>
+					<StillArt name="LdRungRP85" dimensions="left:332; top:59; width:32; height:2" style="texture:colors; region:white"/>
+					<StillArt name="LdBackLP80" dimensions="left:85; top:78; width:56; height:4" style="texture:colors; region:white; tint:#000000"/>
+					<StillArt name="LdBackRP80" dimensions="left:331; top:78; width:56; height:4" style="texture:colors; region:white; tint:#000000"/>
+					<StillArt name="LdRungLP80" dimensions="left:86; top:79; width:54; height:2" style="texture:colors; region:white"/>
+					<StillArt name="LdRungRP80" dimensions="left:332; top:79; width:54; height:2" style="texture:colors; region:white"/>
+					<Text name="LdTextLP80" dimensions="left:48; center-y:80; width:34; height:16" style="font:UbuntuBold_11; halign:right; valign:center; shadow:1" key="{+80°}">+80°</Text>
+					<Text name="LdTextRP80" dimensions="left:390; center-y:80; width:34; height:16" style="font:UbuntuBold_11; halign:left; valign:center; shadow:1" key="{+80°}">+80°</Text>
+					<StillArt name="LdBackLP75" dimensions="left:107; top:98; width:34; height:4" style="texture:colors; region:white; tint:#000000"/>
+					<StillArt name="LdBackRP75" dimensions="left:331; top:98; width:34; height:4" style="texture:colors; region:white; tint:#000000"/>
+					<StillArt name="LdRungLP75" dimensions="left:108; top:99; width:32; height:2" style="texture:colors; region:white"/>
+					<StillArt name="LdRungRP75" dimensions="left:332; top:99; width:32; height:2" style="texture:colors; region:white"/>
+					<StillArt name="LdBackLP70" dimensions="left:85; top:118; width:56; height:4" style="texture:colors; region:white; tint:#000000"/>
+					<StillArt name="LdBackRP70" dimensions="left:331; top:118; width:56; height:4" style="texture:colors; region:white; tint:#000000"/>
+					<StillArt name="LdRungLP70" dimensions="left:86; top:119; width:54; height:2" style="texture:colors; region:white"/>
+					<StillArt name="LdRungRP70" dimensions="left:332; top:119; width:54; height:2" style="texture:colors; region:white"/>
+					<Text name="LdTextLP70" dimensions="left:48; center-y:120; width:34; height:16" style="font:UbuntuBold_11; halign:right; valign:center; shadow:1" key="{+70°}">+70°</Text>
+					<Text name="LdTextRP70" dimensions="left:390; center-y:120; width:34; height:16" style="font:UbuntuBold_11; halign:left; valign:center; shadow:1" key="{+70°}">+70°</Text>
+					<StillArt name="LdBackLP65" dimensions="left:107; top:138; width:34; height:4" style="texture:colors; region:white; tint:#000000"/>
+					<StillArt name="LdBackRP65" dimensions="left:331; top:138; width:34; height:4" style="texture:colors; region:white; tint:#000000"/>
+					<StillArt name="LdRungLP65" dimensions="left:108; top:139; width:32; height:2" style="texture:colors; region:white"/>
+					<StillArt name="LdRungRP65" dimensions="left:332; top:139; width:32; height:2" style="texture:colors; region:white"/>
+					<StillArt name="LdBackLP60" dimensions="left:85; top:158; width:56; height:4" style="texture:colors; region:white; tint:#000000"/>
+					<StillArt name="LdBackRP60" dimensions="left:331; top:158; width:56; height:4" style="texture:colors; region:white; tint:#000000"/>
+					<StillArt name="LdRungLP60" dimensions="left:86; top:159; width:54; height:2" style="texture:colors; region:white"/>
+					<StillArt name="LdRungRP60" dimensions="left:332; top:159; width:54; height:2" style="texture:colors; region:white"/>
+					<Text name="LdTextLP60" dimensions="left:48; center-y:160; width:34; height:16" style="font:UbuntuBold_11; halign:right; valign:center; shadow:1" key="{+60°}">+60°</Text>
+					<Text name="LdTextRP60" dimensions="left:390; center-y:160; width:34; height:16" style="font:UbuntuBold_11; halign:left; valign:center; shadow:1" key="{+60°}">+60°</Text>
+					<StillArt name="LdBackLP55" dimensions="left:107; top:178; width:34; height:4" style="texture:colors; region:white; tint:#000000"/>
+					<StillArt name="LdBackRP55" dimensions="left:331; top:178; width:34; height:4" style="texture:colors; region:white; tint:#000000"/>
+					<StillArt name="LdRungLP55" dimensions="left:108; top:179; width:32; height:2" style="texture:colors; region:white"/>
+					<StillArt name="LdRungRP55" dimensions="left:332; top:179; width:32; height:2" style="texture:colors; region:white"/>
+					<StillArt name="LdBackLP50" dimensions="left:85; top:198; width:56; height:4" style="texture:colors; region:white; tint:#000000"/>
+					<StillArt name="LdBackRP50" dimensions="left:331; top:198; width:56; height:4" style="texture:colors; region:white; tint:#000000"/>
+					<StillArt name="LdRungLP50" dimensions="left:86; top:199; width:54; height:2" style="texture:colors; region:white"/>
+					<StillArt name="LdRungRP50" dimensions="left:332; top:199; width:54; height:2" style="texture:colors; region:white"/>
+					<Text name="LdTextLP50" dimensions="left:48; center-y:200; width:34; height:16" style="font:UbuntuBold_11; halign:right; valign:center; shadow:1" key="{+50°}">+50°</Text>
+					<Text name="LdTextRP50" dimensions="left:390; center-y:200; width:34; height:16" style="font:UbuntuBold_11; halign:left; valign:center; shadow:1" key="{+50°}">+50°</Text>
+					<StillArt name="LdBackLP45" dimensions="left:107; top:218; width:34; height:4" style="texture:colors; region:white; tint:#000000"/>
+					<StillArt name="LdBackRP45" dimensions="left:331; top:218; width:34; height:4" style="texture:colors; region:white; tint:#000000"/>
+					<StillArt name="LdRungLP45" dimensions="left:108; top:219; width:32; height:2" style="texture:colors; region:white"/>
+					<StillArt name="LdRungRP45" dimensions="left:332; top:219; width:32; height:2" style="texture:colors; region:white"/>
+					<StillArt name="LdBackLP40" dimensions="left:85; top:238; width:56; height:4" style="texture:colors; region:white; tint:#000000"/>
+					<StillArt name="LdBackRP40" dimensions="left:331; top:238; width:56; height:4" style="texture:colors; region:white; tint:#000000"/>
+					<StillArt name="LdRungLP40" dimensions="left:86; top:239; width:54; height:2" style="texture:colors; region:white"/>
+					<StillArt name="LdRungRP40" dimensions="left:332; top:239; width:54; height:2" style="texture:colors; region:white"/>
+					<Text name="LdTextLP40" dimensions="left:48; center-y:240; width:34; height:16" style="font:UbuntuBold_11; halign:right; valign:center; shadow:1" key="{+40°}">+40°</Text>
+					<Text name="LdTextRP40" dimensions="left:390; center-y:240; width:34; height:16" style="font:UbuntuBold_11; halign:left; valign:center; shadow:1" key="{+40°}">+40°</Text>
+					<StillArt name="LdBackLP35" dimensions="left:107; top:258; width:34; height:4" style="texture:colors; region:white; tint:#000000"/>
+					<StillArt name="LdBackRP35" dimensions="left:331; top:258; width:34; height:4" style="texture:colors; region:white; tint:#000000"/>
+					<StillArt name="LdRungLP35" dimensions="left:108; top:259; width:32; height:2" style="texture:colors; region:white"/>
+					<StillArt name="LdRungRP35" dimensions="left:332; top:259; width:32; height:2" style="texture:colors; region:white"/>
+					<StillArt name="LdBackLP30" dimensions="left:85; top:278; width:56; height:4" style="texture:colors; region:white; tint:#000000"/>
+					<StillArt name="LdBackRP30" dimensions="left:331; top:278; width:56; height:4" style="texture:colors; region:white; tint:#000000"/>
+					<StillArt name="LdRungLP30" dimensions="left:86; top:279; width:54; height:2" style="texture:colors; region:white"/>
+					<StillArt name="LdRungRP30" dimensions="left:332; top:279; width:54; height:2" style="texture:colors; region:white"/>
+					<Text name="LdTextLP30" dimensions="left:48; center-y:280; width:34; height:16" style="font:UbuntuBold_11; halign:right; valign:center; shadow:1" key="{+30°}">+30°</Text>
+					<Text name="LdTextRP30" dimensions="left:390; center-y:280; width:34; height:16" style="font:UbuntuBold_11; halign:left; valign:center; shadow:1" key="{+30°}">+30°</Text>
+					<StillArt name="LdBackLP25" dimensions="left:107; top:298; width:34; height:4" style="texture:colors; region:white; tint:#000000"/>
+					<StillArt name="LdBackRP25" dimensions="left:331; top:298; width:34; height:4" style="texture:colors; region:white; tint:#000000"/>
+					<StillArt name="LdRungLP25" dimensions="left:108; top:299; width:32; height:2" style="texture:colors; region:white"/>
+					<StillArt name="LdRungRP25" dimensions="left:332; top:299; width:32; height:2" style="texture:colors; region:white"/>
+					<StillArt name="LdBackLP20" dimensions="left:85; top:318; width:56; height:4" style="texture:colors; region:white; tint:#000000"/>
+					<StillArt name="LdBackRP20" dimensions="left:331; top:318; width:56; height:4" style="texture:colors; region:white; tint:#000000"/>
+					<StillArt name="LdRungLP20" dimensions="left:86; top:319; width:54; height:2" style="texture:colors; region:white"/>
+					<StillArt name="LdRungRP20" dimensions="left:332; top:319; width:54; height:2" style="texture:colors; region:white"/>
+					<Text name="LdTextLP20" dimensions="left:48; center-y:320; width:34; height:16" style="font:UbuntuBold_11; halign:right; valign:center; shadow:1" key="{+20°}">+20°</Text>
+					<Text name="LdTextRP20" dimensions="left:390; center-y:320; width:34; height:16" style="font:UbuntuBold_11; halign:left; valign:center; shadow:1" key="{+20°}">+20°</Text>
+					<StillArt name="LdBackLP15" dimensions="left:107; top:338; width:34; height:4" style="texture:colors; region:white; tint:#000000"/>
+					<StillArt name="LdBackRP15" dimensions="left:331; top:338; width:34; height:4" style="texture:colors; region:white; tint:#000000"/>
+					<StillArt name="LdRungLP15" dimensions="left:108; top:339; width:32; height:2" style="texture:colors; region:white"/>
+					<StillArt name="LdRungRP15" dimensions="left:332; top:339; width:32; height:2" style="texture:colors; region:white"/>
+					<StillArt name="LdBackLP10" dimensions="left:85; top:358; width:56; height:4" style="texture:colors; region:white; tint:#000000"/>
+					<StillArt name="LdBackRP10" dimensions="left:331; top:358; width:56; height:4" style="texture:colors; region:white; tint:#000000"/>
+					<StillArt name="LdRungLP10" dimensions="left:86; top:359; width:54; height:2" style="texture:colors; region:white"/>
+					<StillArt name="LdRungRP10" dimensions="left:332; top:359; width:54; height:2" style="texture:colors; region:white"/>
+					<Text name="LdTextLP10" dimensions="left:48; center-y:360; width:34; height:16" style="font:UbuntuBold_11; halign:right; valign:center; shadow:1" key="{+10°}">+10°</Text>
+					<Text name="LdTextRP10" dimensions="left:390; center-y:360; width:34; height:16" style="font:UbuntuBold_11; halign:left; valign:center; shadow:1" key="{+10°}">+10°</Text>
+					<StillArt name="LdBackLP5" dimensions="left:107; top:378; width:34; height:4" style="texture:colors; region:white; tint:#000000"/>
+					<StillArt name="LdBackRP5" dimensions="left:331; top:378; width:34; height:4" style="texture:colors; region:white; tint:#000000"/>
+					<StillArt name="LdRungLP5" dimensions="left:108; top:379; width:32; height:2" style="texture:colors; region:white"/>
+					<StillArt name="LdRungRP5" dimensions="left:332; top:379; width:32; height:2" style="texture:colors; region:white"/>
+					<StillArt name="LdBackLM5" dimensions="left:107; top:418; width:34; height:4" style="texture:colors; region:white; tint:#000000"/>
+					<StillArt name="LdBackRM5" dimensions="left:331; top:418; width:34; height:4" style="texture:colors; region:white; tint:#000000"/>
+					<StillArt name="LdRungLM5" dimensions="left:108; top:419; width:32; height:2" style="texture:colors; region:white"/>
+					<StillArt name="LdRungRM5" dimensions="left:332; top:419; width:32; height:2" style="texture:colors; region:white"/>
+					<StillArt name="LdBackLM10" dimensions="left:85; top:438; width:56; height:4" style="texture:colors; region:white; tint:#000000"/>
+					<StillArt name="LdBackRM10" dimensions="left:331; top:438; width:56; height:4" style="texture:colors; region:white; tint:#000000"/>
+					<StillArt name="LdRungLM10" dimensions="left:86; top:439; width:54; height:2" style="texture:colors; region:white"/>
+					<StillArt name="LdRungRM10" dimensions="left:332; top:439; width:54; height:2" style="texture:colors; region:white"/>
+					<Text name="LdTextLM10" dimensions="left:48; center-y:440; width:34; height:16" style="font:UbuntuBold_11; halign:right; valign:center; shadow:1" key="{-10°}">-10°</Text>
+					<Text name="LdTextRM10" dimensions="left:390; center-y:440; width:34; height:16" style="font:UbuntuBold_11; halign:left; valign:center; shadow:1" key="{-10°}">-10°</Text>
+					<StillArt name="LdBackLM15" dimensions="left:107; top:458; width:34; height:4" style="texture:colors; region:white; tint:#000000"/>
+					<StillArt name="LdBackRM15" dimensions="left:331; top:458; width:34; height:4" style="texture:colors; region:white; tint:#000000"/>
+					<StillArt name="LdRungLM15" dimensions="left:108; top:459; width:32; height:2" style="texture:colors; region:white"/>
+					<StillArt name="LdRungRM15" dimensions="left:332; top:459; width:32; height:2" style="texture:colors; region:white"/>
+					<StillArt name="LdBackLM20" dimensions="left:85; top:478; width:56; height:4" style="texture:colors; region:white; tint:#000000"/>
+					<StillArt name="LdBackRM20" dimensions="left:331; top:478; width:56; height:4" style="texture:colors; region:white; tint:#000000"/>
+					<StillArt name="LdRungLM20" dimensions="left:86; top:479; width:54; height:2" style="texture:colors; region:white"/>
+					<StillArt name="LdRungRM20" dimensions="left:332; top:479; width:54; height:2" style="texture:colors; region:white"/>
+					<Text name="LdTextLM20" dimensions="left:48; center-y:480; width:34; height:16" style="font:UbuntuBold_11; halign:right; valign:center; shadow:1" key="{-20°}">-20°</Text>
+					<Text name="LdTextRM20" dimensions="left:390; center-y:480; width:34; height:16" style="font:UbuntuBold_11; halign:left; valign:center; shadow:1" key="{-20°}">-20°</Text>
+					<StillArt name="LdBackLM25" dimensions="left:107; top:498; width:34; height:4" style="texture:colors; region:white; tint:#000000"/>
+					<StillArt name="LdBackRM25" dimensions="left:331; top:498; width:34; height:4" style="texture:colors; region:white; tint:#000000"/>
+					<StillArt name="LdRungLM25" dimensions="left:108; top:499; width:32; height:2" style="texture:colors; region:white"/>
+					<StillArt name="LdRungRM25" dimensions="left:332; top:499; width:32; height:2" style="texture:colors; region:white"/>
+					<StillArt name="LdBackLM30" dimensions="left:85; top:518; width:56; height:4" style="texture:colors; region:white; tint:#000000"/>
+					<StillArt name="LdBackRM30" dimensions="left:331; top:518; width:56; height:4" style="texture:colors; region:white; tint:#000000"/>
+					<StillArt name="LdRungLM30" dimensions="left:86; top:519; width:54; height:2" style="texture:colors; region:white"/>
+					<StillArt name="LdRungRM30" dimensions="left:332; top:519; width:54; height:2" style="texture:colors; region:white"/>
+					<Text name="LdTextLM30" dimensions="left:48; center-y:520; width:34; height:16" style="font:UbuntuBold_11; halign:right; valign:center; shadow:1" key="{-30°}">-30°</Text>
+					<Text name="LdTextRM30" dimensions="left:390; center-y:520; width:34; height:16" style="font:UbuntuBold_11; halign:left; valign:center; shadow:1" key="{-30°}">-30°</Text>
+					<StillArt name="LdBackLM35" dimensions="left:107; top:538; width:34; height:4" style="texture:colors; region:white; tint:#000000"/>
+					<StillArt name="LdBackRM35" dimensions="left:331; top:538; width:34; height:4" style="texture:colors; region:white; tint:#000000"/>
+					<StillArt name="LdRungLM35" dimensions="left:108; top:539; width:32; height:2" style="texture:colors; region:white"/>
+					<StillArt name="LdRungRM35" dimensions="left:332; top:539; width:32; height:2" style="texture:colors; region:white"/>
+					<StillArt name="LdBackLM40" dimensions="left:85; top:558; width:56; height:4" style="texture:colors; region:white; tint:#000000"/>
+					<StillArt name="LdBackRM40" dimensions="left:331; top:558; width:56; height:4" style="texture:colors; region:white; tint:#000000"/>
+					<StillArt name="LdRungLM40" dimensions="left:86; top:559; width:54; height:2" style="texture:colors; region:white"/>
+					<StillArt name="LdRungRM40" dimensions="left:332; top:559; width:54; height:2" style="texture:colors; region:white"/>
+					<Text name="LdTextLM40" dimensions="left:48; center-y:560; width:34; height:16" style="font:UbuntuBold_11; halign:right; valign:center; shadow:1" key="{-40°}">-40°</Text>
+					<Text name="LdTextRM40" dimensions="left:390; center-y:560; width:34; height:16" style="font:UbuntuBold_11; halign:left; valign:center; shadow:1" key="{-40°}">-40°</Text>
+					<StillArt name="LdBackLM45" dimensions="left:107; top:578; width:34; height:4" style="texture:colors; region:white; tint:#000000"/>
+					<StillArt name="LdBackRM45" dimensions="left:331; top:578; width:34; height:4" style="texture:colors; region:white; tint:#000000"/>
+					<StillArt name="LdRungLM45" dimensions="left:108; top:579; width:32; height:2" style="texture:colors; region:white"/>
+					<StillArt name="LdRungRM45" dimensions="left:332; top:579; width:32; height:2" style="texture:colors; region:white"/>
+					<StillArt name="LdBackLM50" dimensions="left:85; top:598; width:56; height:4" style="texture:colors; region:white; tint:#000000"/>
+					<StillArt name="LdBackRM50" dimensions="left:331; top:598; width:56; height:4" style="texture:colors; region:white; tint:#000000"/>
+					<StillArt name="LdRungLM50" dimensions="left:86; top:599; width:54; height:2" style="texture:colors; region:white"/>
+					<StillArt name="LdRungRM50" dimensions="left:332; top:599; width:54; height:2" style="texture:colors; region:white"/>
+					<Text name="LdTextLM50" dimensions="left:48; center-y:600; width:34; height:16" style="font:UbuntuBold_11; halign:right; valign:center; shadow:1" key="{-50°}">-50°</Text>
+					<Text name="LdTextRM50" dimensions="left:390; center-y:600; width:34; height:16" style="font:UbuntuBold_11; halign:left; valign:center; shadow:1" key="{-50°}">-50°</Text>
+					<StillArt name="LdBackLM55" dimensions="left:107; top:618; width:34; height:4" style="texture:colors; region:white; tint:#000000"/>
+					<StillArt name="LdBackRM55" dimensions="left:331; top:618; width:34; height:4" style="texture:colors; region:white; tint:#000000"/>
+					<StillArt name="LdRungLM55" dimensions="left:108; top:619; width:32; height:2" style="texture:colors; region:white"/>
+					<StillArt name="LdRungRM55" dimensions="left:332; top:619; width:32; height:2" style="texture:colors; region:white"/>
+					<StillArt name="LdBackLM60" dimensions="left:85; top:638; width:56; height:4" style="texture:colors; region:white; tint:#000000"/>
+					<StillArt name="LdBackRM60" dimensions="left:331; top:638; width:56; height:4" style="texture:colors; region:white; tint:#000000"/>
+					<StillArt name="LdRungLM60" dimensions="left:86; top:639; width:54; height:2" style="texture:colors; region:white"/>
+					<StillArt name="LdRungRM60" dimensions="left:332; top:639; width:54; height:2" style="texture:colors; region:white"/>
+					<Text name="LdTextLM60" dimensions="left:48; center-y:640; width:34; height:16" style="font:UbuntuBold_11; halign:right; valign:center; shadow:1" key="{-60°}">-60°</Text>
+					<Text name="LdTextRM60" dimensions="left:390; center-y:640; width:34; height:16" style="font:UbuntuBold_11; halign:left; valign:center; shadow:1" key="{-60°}">-60°</Text>
+					<StillArt name="LdBackLM65" dimensions="left:107; top:658; width:34; height:4" style="texture:colors; region:white; tint:#000000"/>
+					<StillArt name="LdBackRM65" dimensions="left:331; top:658; width:34; height:4" style="texture:colors; region:white; tint:#000000"/>
+					<StillArt name="LdRungLM65" dimensions="left:108; top:659; width:32; height:2" style="texture:colors; region:white"/>
+					<StillArt name="LdRungRM65" dimensions="left:332; top:659; width:32; height:2" style="texture:colors; region:white"/>
+					<StillArt name="LdBackLM70" dimensions="left:85; top:678; width:56; height:4" style="texture:colors; region:white; tint:#000000"/>
+					<StillArt name="LdBackRM70" dimensions="left:331; top:678; width:56; height:4" style="texture:colors; region:white; tint:#000000"/>
+					<StillArt name="LdRungLM70" dimensions="left:86; top:679; width:54; height:2" style="texture:colors; region:white"/>
+					<StillArt name="LdRungRM70" dimensions="left:332; top:679; width:54; height:2" style="texture:colors; region:white"/>
+					<Text name="LdTextLM70" dimensions="left:48; center-y:680; width:34; height:16" style="font:UbuntuBold_11; halign:right; valign:center; shadow:1" key="{-70°}">-70°</Text>
+					<Text name="LdTextRM70" dimensions="left:390; center-y:680; width:34; height:16" style="font:UbuntuBold_11; halign:left; valign:center; shadow:1" key="{-70°}">-70°</Text>
+					<StillArt name="LdBackLM75" dimensions="left:107; top:698; width:34; height:4" style="texture:colors; region:white; tint:#000000"/>
+					<StillArt name="LdBackRM75" dimensions="left:331; top:698; width:34; height:4" style="texture:colors; region:white; tint:#000000"/>
+					<StillArt name="LdRungLM75" dimensions="left:108; top:699; width:32; height:2" style="texture:colors; region:white"/>
+					<StillArt name="LdRungRM75" dimensions="left:332; top:699; width:32; height:2" style="texture:colors; region:white"/>
+					<StillArt name="LdBackLM80" dimensions="left:85; top:718; width:56; height:4" style="texture:colors; region:white; tint:#000000"/>
+					<StillArt name="LdBackRM80" dimensions="left:331; top:718; width:56; height:4" style="texture:colors; region:white; tint:#000000"/>
+					<StillArt name="LdRungLM80" dimensions="left:86; top:719; width:54; height:2" style="texture:colors; region:white"/>
+					<StillArt name="LdRungRM80" dimensions="left:332; top:719; width:54; height:2" style="texture:colors; region:white"/>
+					<Text name="LdTextLM80" dimensions="left:48; center-y:720; width:34; height:16" style="font:UbuntuBold_11; halign:right; valign:center; shadow:1" key="{-80°}">-80°</Text>
+					<Text name="LdTextRM80" dimensions="left:390; center-y:720; width:34; height:16" style="font:UbuntuBold_11; halign:left; valign:center; shadow:1" key="{-80°}">-80°</Text>
+					<StillArt name="LdBackLM85" dimensions="left:107; top:738; width:34; height:4" style="texture:colors; region:white; tint:#000000"/>
+					<StillArt name="LdBackRM85" dimensions="left:331; top:738; width:34; height:4" style="texture:colors; region:white; tint:#000000"/>
+					<StillArt name="LdRungLM85" dimensions="left:108; top:739; width:32; height:2" style="texture:colors; region:white"/>
+					<StillArt name="LdRungRM85" dimensions="left:332; top:739; width:32; height:2" style="texture:colors; region:white"/>
+					<StillArt name="LdBackLM90" dimensions="left:85; top:758; width:56; height:4" style="texture:colors; region:white; tint:#000000"/>
+					<StillArt name="LdBackRM90" dimensions="left:331; top:758; width:56; height:4" style="texture:colors; region:white; tint:#000000"/>
+					<StillArt name="LdRungLM90" dimensions="left:86; top:759; width:54; height:2" style="texture:colors; region:white"/>
+					<StillArt name="LdRungRM90" dimensions="left:332; top:759; width:54; height:2" style="texture:colors; region:white"/>
+					<Text name="LdTextLM90" dimensions="left:48; center-y:760; width:34; height:16" style="font:UbuntuBold_11; halign:right; valign:center; shadow:1" key="{-90°}">-90°</Text>
+					<Text name="LdTextRM90" dimensions="left:390; center-y:760; width:34; height:16" style="font:UbuntuBold_11; halign:left; valign:center; shadow:1" key="{-90°}">-90°</Text>
+					<StillArt name="LdBackL0" dimensions="left:59; top:397.5; width:82; height:5" style="texture:colors; region:white; tint:#000000"/>
+					<StillArt name="LdBackR0" dimensions="left:331; top:397.5; width:82; height:5" style="texture:colors; region:white; tint:#000000"/>
+					<StillArt name="LdZeroL" dimensions="left:60; top:398.5; width:80; height:3" style="texture:colors; region:white"/>
+					<StillArt name="LdZeroR" dimensions="left:332; top:398.5; width:80; height:3" style="texture:colors; region:white"/>
+					<Text name="LdTextL0" dimensions="left:20; center-y:400; width:20; height:16" style="font:UbuntuBold_11; halign:center; valign:center; shadow:1" key="{0°}">0°</Text>
+					<Text name="LdTextR0" dimensions="left:434; center-y:400; width:20; height:16" style="font:UbuntuBold_11; halign:center; valign:center; shadow:1" key="{0°}">0°</Text>
+					</Group>
+				</Group>
+				<StillArt name="LdMarkerLeft" dimensions="left:2; center-y:198; width:16; height:14" style="texture:arrows; region:right; alpha:1" class="ElectricHUD"/>
+				<StillArt name="LdMarkerRight" dimensions="left:454; center-y:198; width:16; height:14" style="texture:arrows; region:left; alpha:1" class="ElectricHUD"/>
+				<StillArt name="LdReadoutBack" dimensions="center-x:50%; top:0; width:64; height:22" style="texture:colors; region:white; tint:#000000; alpha:0.45"/>
+				<Text name="LdReadout" dimensions="center-x:50%; top:0; width:64; height:22" style="font:UbuntuBold_13; halign:center; valign:center; shadow:1">0°</Text>
+				<StillArt name="LdSpdBack" dimensions="center-x:50%-108; top:372; width:104; height:22" style="texture:colors; region:white; tint:#000000; alpha:0.45"/>
+				<Text name="LdSpd" dimensions="center-x:50%-108; top:372; width:104; height:22" style="font:UbuntuBold_13; halign:center; valign:center; shadow:1"></Text>
+				<StillArt name="LdAltBack" dimensions="center-x:50%; top:372; width:96; height:22" style="texture:colors; region:white; tint:#000000; alpha:0.45"/>
+				<Text name="LdAlt" dimensions="center-x:50%; top:372; width:96; height:22" style="font:UbuntuBold_13; halign:center; valign:center; shadow:1"></Text>
+				<StillArt name="LdVsBack" dimensions="center-x:50%+108; top:372; width:104; height:22" style="texture:colors; region:white; tint:#000000; alpha:0.45"/>
+				<Text name="LdVs" dimensions="center-x:50%+108; top:372; width:104; height:22" style="font:UbuntuBold_13; halign:center; valign:center; shadow:1"></Text>
+			</Group>
+		</BluePrint>
+	</BluePrints>
+
+	<Frames>
+		<HUDFrame name="IBGMain" dimensions="center-x:50%; center-y:50%; height:10%+100; aspect:1; relative:aim" visible="true" style="alpha:1">
+		<Children/>
+		</HUDFrame>
+		<HUDFrame name="IBGPreview" dimensions="center-x:77%; center-y:42%; width:200; height:200" visible="true"/>
+	</Frames>
+
+</Component>
