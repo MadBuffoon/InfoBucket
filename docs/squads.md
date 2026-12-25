@@ -2,7 +2,9 @@
 
 [<- Back to the InfoBucket README](../README.md)
 
-New in 1.4. The Squads part (merged from the InfoSquads addon) adds squad frames to the HUD and a Squad Menu window. Since 2.0.0 it is its own addon, **InfobucketSquads**, included in the InfoBucket zip, with its own entry in the Interface Options.
+**Reference / legacy.** **InfobucketSquads** is no longer bundled in InfoBucket releases, starting in v2.1.0 (it was also left out of v2.0.3), because it has been integrated into ARES-35's core UI. The source remains in GitHub for reference only.
+
+New in 1.4. The Squads part (merged from the InfoSquads addon) adds squad frames to the HUD and a Squad Menu window. Since 2.0.0 it was its own addon, **InfobucketSquads**, with its own entry in the Interface Options. It is not included in the InfoBucket zip. The details below are kept as historical reference.
 
 ![InfoBucket 1.4 squad frames on the HUD](../screenshots/infobucket-1.4-squads.png)
 
@@ -16,7 +18,7 @@ New in 1.5: the Squad frames start where the stock squad list sits (top left), a
 
 ![InfoBucket 1.5 Squad Menu, Squad tab](../screenshots/infobucket-1.5-squad-menu.png)
 
-## Squad frames on the HUD
+## Squad frames on the HUD (reference / legacy)
 
 - One row per squad member: battleframe icon, leader star, name, voice icon, a slim health bar and the health numbers under the bar.
 - Your own name is green and squadmates are blue. Downed members turn orange and dead members turn red.
@@ -24,7 +26,7 @@ New in 1.5: the Squad frames start where the stock squad list sits (top left), a
 - If you are the squad leader, a "You are leader" line is shown on top.
 - Only shows while you are in a squad. By default your own row is left out. You can move it in layout mode.
 
-## Squad Menu (press P)
+## Squad Menu (press P) (reference / legacy)
 
 - A window that looks like the stock Friends List. The mouse cursor shows while it is open. Close it with the X, Esc, or P again.
 - **Squad tab:** members with frame, name, leader star, health and state. Buttons: Leave Squad, Join Leader, and Kick (leader only, after clicking a member).
@@ -32,7 +34,7 @@ New in 1.5: the Squad frames start where the stock squad list sits (top left), a
 - A **Friends** button opens the stock Friends List, the same as the wheel menu's "View Friends List".
 - Buttons for Auto Accept, Auto Decline and Allow friends' invites.
 
-## Options
+## Options (reference / legacy)
 
 The **Squads** tab in the Interface Options has these options:
 

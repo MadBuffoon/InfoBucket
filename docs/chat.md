@@ -2,9 +2,11 @@
 
 [<- Back to the InfoBucket README](../README.md)
 
-InfoBucket Chat is the **InfobucketChat** addon, included in the InfoBucket zip. It shows your chat in its own window and has its own entry in the Interface Options (InfoBucket Chat).
+**Reference / legacy.** **InfobucketChat** is no longer bundled in InfoBucket releases, starting in v2.1.0 (it was also left out of v2.0.3), because it has been integrated into ARES-35's core UI. The source remains in GitHub for reference only.
 
-## Features
+InfoBucket Chat was the **InfobucketChat** addon. It is not included in the InfoBucket zip. It showed chat in its own window and had its own entry in the Interface Options (InfoBucket Chat). The details below are kept as historical reference.
+
+## Features (reference / legacy)
 
 - Tabs (up to 8). The **+** button adds a tab. Right-click a tab to choose which channels it shows, rename it, undock it into its own window, dock it back, or remove it.
 - Undocked tabs get their own window that can be moved and resized.
@@ -15,7 +17,7 @@ InfoBucket Chat is the **InfobucketChat** addon, included in the InfoBucket zip.
 - Chat history is saved across `/reloadui`: up to 150 chat lines, plus a separate activity log (XP, loot, combat, awards) with XP capped at the last 20 lines.
 - Move and resize the windows directly in cursor mode with the title bar and the bottom-right corner grip.
 
-## Options
+## Options (reference / legacy)
 
 | Option | Default | What it does |
 | --- | --- | --- |

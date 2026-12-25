@@ -29,7 +29,7 @@ New in 1.6.1. The **Show / Hide Sections** group is a bordered box under the Gen
 - Show target info
 - Show skill slots
 
-Since 2.0.0, Chat, Deployables, Nameplates, Shields, Squads and Thumper Monitor are standalone addons. Each of them has its own entry in the Interface Options, where it can be turned on or off.
+Since v2.1.0, InfoBucket is 6 addons installed together from one zip: `Infobucket`, `InfobucketGlider`, `InfobucketMissions`, `InfobucketDeployables`, `InfobucketNameplates` and `InfobucketThumper`. Each one has its own entry in the Interface Options, where it can be turned on or off. `InfobucketChat` and `InfobucketSquads` have been integrated into ARES-35's core UI and are no longer bundled. `InfobucketShields` is not included in the v2.1.0 release.
 
 Each tick box does the same as the "Show ..." tick box on that section's own tab, and the two stay in sync. A change made in one place is saved as that section's own setting, so it stays after `/reloadui`.
 
