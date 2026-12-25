@@ -112,6 +112,10 @@ local DEP_ABILITIES = {
 	-- Healing Generator (Biotech): ability 34753, item 81468 (seen in console.log, Dec 25, 2026).
 	-- Its deployable type id is not known yet, so it is matched by ability id or name.
 	["34753"] = { name = "Healing Generator" },
+	-- Healing Dome (Dragonfly HKM): ability 34928, deployable typeId 718 ("Healing Dome Station", 10 s live duration, Dec 25, 2026).
+	["34928"] = { typeId = "718", name = "Healing Dome Station" },
+	-- Thunderdome (Mammoth): ability 31259, deployable typeId 209 ("Thunderdome Deployable", state_dur_total 4 s, Dec 25, 2026).
+	["31259"] = { typeId = "209", name = "Thunderdome Deployable" },
 }
 
 -- Fallback lifetimes in seconds, matched by part of the name (lower case).
@@ -129,6 +133,8 @@ local DEP_DURATIONS = {
 	{ "sin beacon", 30 },
 	{ "sentinel pod", 180 },
 	{ "healing generator", 16 },   -- Tier 1 duration 16 s (Dec 25, 2026); the equipped module's scaled duration is used when known
+	{ "healing dome", 10 },        -- Dragonfly HKM Healing Dome Station (live duration 10 s, Dec 25, 2026)
+	{ "thunderdome", 4 },         -- Mammoth Thunderdome Deployable (state_dur_total 4 s, Dec 25, 2026)
 }
 
 local function DEP_Now()

@@ -39,7 +39,6 @@ Health = {
 		Delay,
 		Alt,
 		Enabled,
-		ShowInVehicle,
 	},
 Ammo = {
 		Frame = Component.GetFrame("AmmoInfo"),
@@ -54,7 +53,6 @@ Ammo = {
 		Hide,
 		Delay,
 		Enabled,
-		ShowInVehicle,
 		UsesAmmo = true,
 	},
 Energy = {
@@ -65,7 +63,6 @@ Energy = {
 		Hide,
 		Delay,
 		Enabled,
-		ShowInVehicle,
 
 	},
 Target = {
@@ -83,7 +80,6 @@ Target = {
 		Hide,
 		Delay,
 		Enabled,
-		ShowInVehicle,
 	},
 
 
@@ -434,7 +430,6 @@ InterfaceOptions.StopGroup({subtab = {"General"}})
 --## Health
 InterfaceOptions.StartGroup({id="HealthEnabled", label="Show health", checkbox = true, default=true, subtab = {"Health"}})
 InterfaceOptions.AddCheckBox({id="HealthBackGround", label="Show background", default=true, subtab = {"Health"}})
-InterfaceOptions.AddCheckBox({id="HealthVehicle", label="Show while in a vehicle", default=true, subtab = {"Health"}})
 	InterfaceOptions.AddCheckBox({id="ResetHealthPos", label="Reset position and scale", default=false, subtab = {"Health"}, tooltip = "Tick this box to put this frame back where it started, at 100% size. Click it again to untick it; every click resets."})
 InterfaceOptions.StopGroup({subtab = {"Health"}})
 InterfaceOptions.StartGroup({label="Fade", subtab = {"Health"}})
@@ -449,7 +444,6 @@ InterfaceOptions.StopGroup({subtab = {"Health"}})
 --## Ammo
 InterfaceOptions.StartGroup({id="AmmoEnabled", label="Show ammo", checkbox = true, default=true, subtab = {"Ammo"}})
 InterfaceOptions.AddCheckBox({id="AmmoBackGround", label="Show background", default=true, subtab = {"Ammo"}})
-InterfaceOptions.AddCheckBox({id="AmmoVehicle", label="Show while in a vehicle", default=true, subtab = {"Ammo"}})
 	InterfaceOptions.AddCheckBox({id="ResetAmmoPos", label="Reset position and scale", default=false, subtab = {"Ammo"}, tooltip = "Tick this box to put this frame back where it started, at 100% size. Click it again to untick it; every click resets."})
 InterfaceOptions.StopGroup({subtab = {"Ammo"}})
 InterfaceOptions.StartGroup({label="Fade", subtab = {"Ammo"}})
@@ -463,7 +457,6 @@ InterfaceOptions.StopGroup({subtab = {"Ammo"}})
 --## Energy
 InterfaceOptions.StartGroup({id="EnergyEnabled", label="Show energy", checkbox = true, default=true, subtab = {"Energy"}})
 InterfaceOptions.AddCheckBox({id="EnergyBackGround", label="Show background", default=true, subtab = {"Energy"}})
-InterfaceOptions.AddCheckBox({id="EnergyVehicle", label="Show while in a vehicle", default=true, subtab = {"Energy"}})
 	InterfaceOptions.AddCheckBox({id="ResetEnergyPos", label="Reset position and scale", default=false, subtab = {"Energy"}, tooltip = "Tick this box to put this frame back where it started, at 100% size. Click it again to untick it; every click resets."})
 InterfaceOptions.StopGroup({subtab = {"Energy"}})
 InterfaceOptions.StartGroup({label="Fade", subtab = {"Energy"}})
@@ -473,7 +466,6 @@ InterfaceOptions.StopGroup({subtab = {"Energy"}})
 --## Target
 InterfaceOptions.StartGroup({id="TargetEnabled", label="Show target info", checkbox = true, default=true, subtab = {"Target"}})
 InterfaceOptions.AddCheckBox({id="TargetBackGround", label="Show background", default=true, subtab = {"Target"}})
-InterfaceOptions.AddCheckBox({id="TargetVehicle", label="Show while in a vehicle", default=false, subtab = {"Target"}})
 InterfaceOptions.AddCheckBox({id="ResetTargetPos", label="Reset position and scale", default=false, subtab = {"Target"}, tooltip = "Tick this box to put this frame back where it started, at 100% size. Click it again to untick it; every click resets."})
 InterfaceOptions.StopGroup({subtab = {"Target"}})
 InterfaceOptions.StartGroup({label="Fade", subtab = {"Target"}})
@@ -525,7 +517,7 @@ UI.Health.UpdateVisibility =
 	function (message)
 		if ((not UI.General.Enabled))
 		or (not UI.Health.Enabled)
-		or (UI.Player.IsInVehicle and not UI.Health.ShowInVehicle)
+		or UI.Player.IsInVehicle
 		or (not UI.General.HudShow)
 		or (UI.General.InterfaceShow) then
 			UI.Health.Frame:Hide()
@@ -543,7 +535,7 @@ UI.Ammo.UpdateVisibility =
 	function (message)
 		if ((not UI.General.Enabled))
 		or (not UI.Ammo.Enabled)
-		or (UI.Player.IsInVehicle and not UI.Ammo.ShowInVehicle)
+		or UI.Player.IsInVehicle
 		or (not UI.General.HudShow)
 		or (UI.General.InterfaceShow) then
 			UI.Ammo.Frame:Hide()
@@ -565,7 +557,7 @@ UI.Energy.UpdateVisibility =
 	function (message)
 		if ((not UI.General.Enabled))
 		or (not UI.Energy.Enabled)
-		or (UI.Player.IsInVehicle and not UI.Energy.ShowInVehicle)
+		or UI.Player.IsInVehicle
 		or (not UI.General.HudShow)
 		or (UI.General.InterfaceShow) then
 			UI.Energy.Frame:Hide()
@@ -583,7 +575,7 @@ UI.Target.UpdateVisibility =
 	function (message)
 		if ((not UI.General.Enabled))
 		or (not UI.Target.Enabled)
-		or (UI.Player.IsInVehicle and not UI.Target.ShowInVehicle)
+		or UI.Player.IsInVehicle
 		or (not UI.General.HudShow)
 		or (UI.General.InterfaceShow) then
 			UI.Target.Frame:Hide()
@@ -640,11 +632,6 @@ OnMessageOption.HealthEnabled =
 		UI.Health.UpdateVisibility()
 	end
 
-OnMessageOption.HealthVehicle =
-	function (message)
-		UI.Health.ShowInVehicle = (message)
-		UI.Health.UpdateVisibility()
-	end
 
 	
 OnMessageOption.HealthHided =
@@ -672,11 +659,6 @@ OnMessageOption.AmmoEnabled =
 		UI.Ammo.UpdateVisibility()
 	end
 
-OnMessageOption.AmmoVehicle =
-	function (message)
-		UI.Ammo.ShowInVehicle = (message)
-		UI.Ammo.UpdateVisibility()
-	end
 
 OnMessageOption.AmmoHide =
 	function (message)
@@ -705,11 +687,6 @@ OnMessageOption.EnergyEnabled =
 		UI.Energy.UpdateVisibility()
 	end
 
-OnMessageOption.EnergyVehicle =
-	function (message)
-		UI.Energy.ShowInVehicle = (message)
-		UI.Energy.UpdateVisibility()
-	end
 	
 OnMessageOption.EnergyHide =
 	function (message)
@@ -735,11 +712,6 @@ OnMessageOption.TargetEnabled =
 		UI.Target.UpdateVisibility()
 	end
 
-OnMessageOption.TargetVehicle =
-	function (message)
-		UI.Target.ShowInVehicle = (message)
-		UI.Target.UpdateVisibility()
-	end
 	
 OnMessageOption.TargetHide =
 	function (message)
@@ -2164,12 +2136,14 @@ local Settings = {
 	ChargeReadyRepeatDelay = 10,        -- seconds between repeats, 5..60
 	ChargesMultiDeployTurret = 0,   -- Skill Charges: 0 = Auto, 1 = Off, 2-6 = custom max charges
 	HkmReadyRed = true,             -- slot 4 H.K.M. ring + percent turn red at 100% ready
-	BuffTimerFortify = true,        -- Fortify countdown in the Fortify slot
+	BuffTimerFortify = false,       -- Fortify countdown in the Fortify slot (default off: the buff bar shows it)
 	BuffTimerColor = {tint = "00C9FF", alpha = 1},          -- Fortify countdown color
-	BuffTimerNecrosis = true,       -- Necrosis countdown in the Necrosis slot
+	BuffTimerNecrosis = false,      -- Necrosis countdown in the Necrosis slot (default off: the buff bar shows it)
 	NecrosisTimerColor = {tint = "CAFF00", alpha = 1},      -- Necrosis countdown color
-	BuffTimerPoisonTrail = true,    -- Poison Trail countdown in the Poison Trail slot
+	BuffTimerPoisonTrail = false,   -- Poison Trail countdown in the Poison Trail slot (default off: the buff bar shows it)
 	PoisonTrailTimerColor = {tint = "CAFF00", alpha = 1},   -- Poison Trail countdown color
+	BuffTimerTremors = false,       -- Tremors countdown in the Tremors slot (default off: the buff bar shows it)
+	TremorsTimerColor = {tint = "FFFFFF", alpha = 1},       -- Tremors countdown color
 }
 
 local KEY_LABELS = {[187] = "=", [189] = "-", [220] = "\\"}
@@ -2363,6 +2337,15 @@ if InterfaceOptions.AddColorPicker then
 end
 InterfaceOptions.StopGroup({subtab = {"Skill Slots"}})
 
+InterfaceOptions.StartGroup({label = "Tremors", subtab = {"Skill Slots"}})
+InterfaceOptions.AddCheckBox({id = "ActionBarBuffTimerTremors", label = "Show Tremors countdown", default = Settings.BuffTimerTremors, subtab = {"Skill Slots"},
+	tooltip = "Shows the Tremors duration countdown in the middle of the Tremors skill slot. Tremors still shows on the buff bar when this is off."})
+if InterfaceOptions.AddColorPicker then
+	InterfaceOptions.AddColorPicker({id = "ActionBarTremorsTimerColor", label = "Tremors countdown color", default = {tint = "FFFFFF", alpha = 1}, subtab = {"Skill Slots"},
+		tooltip = "Color of the Tremors countdown on the skill slot and the Tremors badge on the buff bar."})
+end
+InterfaceOptions.StopGroup({subtab = {"Skill Slots"}})
+
 -- Debug log, kept at the bottom of the Skill Slots tab
 InterfaceOptions.StartGroup({label = "Debug", subtab = {"Skill Slots"}})
 InterfaceOptions.AddCheckBox({id = "ActionBarDebug", label = "Debug log", default = Settings.Debug, subtab = {"Skill Slots"}})
@@ -2387,6 +2370,8 @@ local OPTION_NAMES = {
 	ActionBarNecrosisTimerColor = "NecrosisTimerColor",
 	ActionBarBuffTimerPoisonTrail = "BuffTimerPoisonTrail",
 	ActionBarPoisonTrailTimerColor = "PoisonTrailTimerColor",
+	ActionBarBuffTimerTremors = "BuffTimerTremors",
+	ActionBarTremorsTimerColor = "TremorsTimerColor",
 }
 
 -- ----------------------------------------------------------------------------
@@ -3249,6 +3234,8 @@ end
 -- event (args.amount, args.duration) and treats 99.999 or more as ready.
 -- nil = no event received yet; then we fall back to requirements.super of the slot 4 ability.
 local superCharge = nil
+local hkmSpent = false   -- true after casting slot 4 HKM until the next ON_SUPERCHARGE_CHANGED (fixes Healing Dome 34928 staying at 100%)
+local hkmSpentAt = 0     -- client time (seconds) when slot 4 HKM was cast
 local lastSuperLog = nil
 
 
@@ -3416,7 +3403,8 @@ end
 -- (requirements{super=100}) and true once the H.K.M. can be used.
 -- So whenever slot 4 is ready (and not on cooldown) show 100%.
 local function fullChargePct(pct)
-	if slot4AbilityReady() then return 1 end
+	if hkmSpent then return pct end
+	if slot4AbilityReady() and (superCharge == nil or pct >= 0.80) then return 1 end
 	return pct
 end
 
@@ -3731,6 +3719,9 @@ B.BUFF_TIMER_SPECS = {
 	  title = "Necrosis",     toggle = "BuffTimerNecrosis",    color = "NecrosisTimerColor" },
 	{ key = "poisontrail", base = "poison trail", label = "duration",     statName = "Duration",
 	  title = "Poison Trail", toggle = "BuffTimerPoisonTrail", color = "PoisonTrailTimerColor" },
+	-- Tremors (Mammoth HKM, abilityId 35367): fires ON_ABILITY_USED like Necrosis, no ON_ABILITY_STATE.
+	{ key = "tremors",     base = "tremors",      label = "duration",     statName = "Duration",
+	  title = "Tremors",      toggle = "BuffTimerTremors",     color = "TremorsTimerColor", abilityId = 35367 },
 };
 
 -- Which timed skill is this name? "Necrosis", "Necrosis IV", "Poison Trail II^Q",
@@ -3744,6 +3735,15 @@ function B.BuffSpecForName(name)
 	s = string.gsub(s, "%s+", " ");
 	for _, spec in ipairs(B.BUFF_TIMER_SPECS) do
 		if s == spec.base then return spec; end
+	end
+	return nil;
+end
+
+function B.BuffSpecForAbilityId(abilityId)
+	local want = tonumber(abilityId);
+	if want == nil then return nil; end
+	for _, spec in ipairs(B.BUFF_TIMER_SPECS) do
+		if spec.abilityId ~= nil and spec.abilityId == want then return spec; end
 	end
 	return nil;
 end
@@ -4107,6 +4107,7 @@ function B.BuffSpecForSlot(slotInfo, abilityId)
 	if not spec and itemInfo then spec = B.BuffSpecForName(itemInfo.name); end
 	if not spec and typeInfo then spec = B.BuffSpecForName(typeInfo.name); end
 	if not spec and type(slotInfo) == "table" then spec = B.BuffSpecForName(slotInfo.name); end
+	if not spec then spec = B.BuffSpecForAbilityId(abilityId); end
 	if not spec then
 		for i = 1, 4 do
 			if slots[i] and slots[i].abilityId == abilityId then
@@ -4232,10 +4233,8 @@ function B.OnBuffAbilityUsed(args)
 	if not slot then return; end
 	local spec = B.BuffSpecForSlot(slotInfo, abilityId);
 	if not spec then return; end
-	if not B.BuffSpecEnabled(spec) then
-		B.buffTimers[slot] = nil;
-		return;
-	end
+	-- The on-icon countdown toggle only hides the slot overlay (see DrawBuffTimers).
+	-- The timer is always tracked so the flat and 3D buff bars still show this buff.
 	local duration = B.ResolveBuffDuration(slot, slotInfo, abilityId, spec);
 	-- If the server already sent this skill's real duration just before the use event, keep it.
 	-- A server duration seen on an earlier cast of this skill stays valid for later casts.
@@ -4297,12 +4296,11 @@ function B.DrawBuffTimers(allAbilities)
 				bt = nil;
 				B.buffTimers[i] = nil;
 			end
-			-- switched off in options while running
+			-- switched off in options: hide only the on-icon countdown, keep tracking for the buff bars
 			if bt and not B.BuffSpecEnabled(bt.spec or B.BUFF_TIMER_SPECS[1]) then
-				bt = nil;
-				B.buffTimers[i] = nil;
-			end
-			if bt then
+				B.HideBuffText(SLOT);
+				B.RestoreCooldownNumberAfterBuff(SLOT);
+			elseif bt then
 				local text = tostring(math.ceil(left - 0.001));
 				-- the cooldown sweep / arc keeps running; only its centered number steps aside
 				if SLOT.inCooldown then B.HideCooldownNumberForBuff(SLOT); end
@@ -4435,7 +4433,7 @@ function B.OnBuffAbilityState(args)
 	local slotInfo, slot = B.FindSkillSlotForAbility(abilityId, args.index or args.slot);
 	if not slot then return; end
 	local spec = B.BuffSpecForSlot(slotInfo, abilityId);
-	if not spec or not B.BuffSpecEnabled(spec) then return; end
+	if not spec then return; end   -- tracked even when the on-icon countdown is off
 	local now = now();
 	local bt = B.buffTimers[slot];
 	local same = bt and (tonumber(bt.abilityId) or bt.abilityId) == (tonumber(abilityId) or abilityId);
@@ -4602,7 +4600,7 @@ local function onOption(id, value)
 	if id == "ChargeRingColor" and type(value) == "string" and jsontotable ~= nil then
 		value = jsontotable(value) or value
 	end
-	if (id == "BuffTimerColor" or id == "NecrosisTimerColor" or id == "PoisonTrailTimerColor")
+	if (id == "BuffTimerColor" or id == "NecrosisTimerColor" or id == "PoisonTrailTimerColor" or id == "TremorsTimerColor")
 		and type(value) == "string" and jsontotable ~= nil and string.find(value, "tint") then
 		value = jsontotable(value) or value
 	end
@@ -4613,8 +4611,8 @@ local function onOption(id, value)
 	if id == "Debug" and value then debugLog("debug log on") end
 	if id == "ChargeDisplay" then requestRedraw() end   -- apply the new choice right away
 	if id == "HkmReadyRed" and ready and slots[4] then drawChargeRing() end
-	if id == "BuffTimerFortify" or id == "BuffTimerNecrosis" or id == "BuffTimerPoisonTrail"
-		or id == "BuffTimerColor" or id == "NecrosisTimerColor" or id == "PoisonTrailTimerColor" then
+	if id == "BuffTimerFortify" or id == "BuffTimerNecrosis" or id == "BuffTimerPoisonTrail" or id == "BuffTimerTremors"
+		or id == "BuffTimerColor" or id == "NecrosisTimerColor" or id == "PoisonTrailTimerColor" or id == "TremorsTimerColor" then
 		if ready then drawBar() end   -- apply countdown toggles / colors right away
 	end
 	if id == "ChargeRingColor" then
@@ -4785,6 +4783,18 @@ end
 -- An ability was used (args.id = ability id). Count charges for multi-charge abilities.
 function ActionBarOnAbilityUsed(args)
 	if type(args) == "table" and args.id then countAbilityUse(args.id, args.cooldown, "used event") end
+	if type(args) == "table" and (tonumber(args.index) == 4 or tostring(args.id or "") == "34928") then
+		local nowSec = (System and System.GetClientTime and (tonumber(System.GetClientTime()) or 0) / 1000) or 0
+		superCharge = 0
+		hkmSpent = true
+		hkmSpentAt = nowSec
+		if type(IB3D) == "table" then
+			IB3D.superCharge = 0
+			IB3D.hkmSpent = true
+			IB3D.hkmSpentAt = nowSec
+		end
+		if ready and slots[4] then drawChargeRing() end
+	end
 	B.OnBuffAbilityUsed(args)
 	requestRedraw()
 end
@@ -4819,7 +4829,13 @@ end
 -- The HKM / super charge changed (same event the stock action bar uses for its HKM arc)
 function ActionBarOnSuperChargeChanged(args)
 	if type(args) == "table" and tonumber(args.amount) then
-		superCharge = tonumber(args.amount)
+		local amt = tonumber(args.amount)
+		local nowSec = (System and System.GetClientTime and (tonumber(System.GetClientTime()) or 0) / 1000) or 0
+		if hkmSpent and amt >= 99 and (nowSec - (hkmSpentAt or 0)) < 2.0 then
+			return
+		end
+		superCharge = amt
+		hkmSpent = false
 		if Settings.Debug then
 			local text = "supercharge amount=" .. tostring(args.amount) .. " duration=" .. tostring(args.duration)
 			if text ~= lastSuperLog then
@@ -4864,6 +4880,33 @@ OnMessageOption.__DISPLAY = function(message)
 	if ActionBarOldDisplay ~= nil then ActionBarOldDisplay(message) end
 	onOption("__DISPLAY", message)
 end
+
+-- Bridge for the Buff Bar / 3D HUD / 3D Vehicle port (appended at the end of this file).
+IBAB = {
+	B = B, slots = slots, frames = frames, Settings = Settings, chargeReady = chargeReady,
+	now = now, playable = playable, spectatingNow = spectatingNow,
+	abilityKeyLabel = abilityKeyLabel, cooldownFor = cooldownFor, slot4AbilityReady = slot4AbilityReady,
+	chargeRingColors = chargeRingColors, maxCharges = maxCharges, getChargeData = getChargeData,
+	advanceRecharge = advanceRecharge,
+	state = function()
+		return { ready = ready, inZone = inZone, hudVisible = hudVisible, inVehicle = inVehicle, spectating = spectating, superCharge = superCharge }
+	end,
+	onOption = onOption,
+	afterDraw = nil,
+	afterVisibility = nil,
+}
+local IBAB_drawBar = drawBar
+drawBar = function(...)
+	IBAB_drawBar(...)
+	if IBAB.afterDraw then IBAB.afterDraw() end
+end
+local IBAB_updateVisibility = updateVisibility
+updateVisibility = function(...)
+	IBAB_updateVisibility(...)
+	if IBAB.afterVisibility then IBAB.afterVisibility() end
+end
+IBHubUpdateSkillSlots = updateVisibility
+IBAB.updateVisibility = function(...) return updateVisibility(...) end
 end
 
 -- ##########################################################################
@@ -5100,11 +5143,24 @@ local function ReloadUiToBool(v, default)
 	return true
 end
 
+local function ReloadUiSetLabel(frame)
+	local text = Component.GetWidget("ReloadUiText")
+	if not text and frame and frame.GetChild then
+		text = frame:GetChild("ReloadUiText")
+	end
+	if text then
+		text:SetText("Reload UI")
+		if text.SetTextColor then text:SetTextColor("#FFFFFF") end
+		if text.Show then text:Show() end
+	end
+end
+
 local function ReloadUiUpdate()
 	local frame = Component.GetFrame("ReloadUiButton")
 	if not frame then return end
 	local enabled = not (UI and UI.General and UI.General.Enabled == false)
 	if ReloadUiOpen and ReloadUiWanted and enabled then
+		ReloadUiSetLabel(frame)
 		frame:Show()
 	else
 		frame:Hide()
@@ -5112,8 +5168,7 @@ local function ReloadUiUpdate()
 end
 
 function ReloadUiInit()
-	local text = Component.GetWidget("ReloadUiText")
-	if text then text:SetText("Reload UI") end
+	ReloadUiSetLabel(Component.GetFrame("ReloadUiButton"))
 	ReloadUiOpen = false
 	ReloadUiUpdate()
 end
@@ -5357,4 +5412,2646 @@ if LIB_SLASH and LIB_SLASH.BindCallback then
 		applyPreview()
 	end})
 end
+end
+
+-- ##########################################################################
+-- Buff Bar (flat + 3D), 3D Action Bar and 3D Vehicle HUD
+-- Ported from MadBuffoon's Core UI (HUD\Abilities, HUD\UBar, HUD\Vehicle) on Dec 25, 2026.
+-- Everything lives inside this addon: no stock or Core UI file is changed, and no
+-- MY_CORE_AB_* events are used, so it does not talk to the Core UI components.
+-- Option ids use the ActionBar prefix, like the other standalone Skill Slots options.
+-- No pcall on ARES-35.
+-- ##########################################################################
+do
+
+IBFEED = { enabled = false };   -- slot / buff payload builder (Core Abilities.lua HUD3D feed)
+IB3D = {};                     -- 3D Action Bar + 3D buff row (Core UBar.lua HUD3D)
+
+function IBPortToBool(v, default)
+	if v == nil then return default; end
+	if v == false or v == "false" or v == 0 or v == "0" then return false; end
+	return true;
+end
+
+function IBPortPlayerReady()
+	return Player ~= nil and (Player.IsReady == nil or Player.IsReady() == true);
+end
+
+function IBPortSkillSlotsOn()
+	local S = IBAB and IBAB.Settings;
+	if UI and UI.General and UI.General.Enabled == false then return false; end
+	return S ~= nil and S.Enabled ~= false;
+end
+
+function IBPortInCombat(t)
+	local cr = IBAB and IBAB.chargeReady;
+	if t == nil or cr == nil or cr.lastCombat == nil then return false; end
+	if cr.loadedAt ~= nil and t - cr.loadedAt <= 2 then return false; end
+	local since = t - cr.lastCombat;
+	return since >= 0 and since <= 15;
+end
+
+function IBPortShortNumber(num)
+	if ShortNumber then return ShortNumber(num); end
+	return tostring(num or "");
+end
+
+function IBPortColorHex(val)
+	local tint = val;
+	if type(val) == "table" then tint = val.tint or val.Tint or val.color; end
+	if type(tint) ~= "string" then return nil; end
+	local hex = string.upper(string.gsub(tint, "[^0-9A-Fa-f]", ""));
+	if string.len(hex) == 8 then hex = string.sub(hex, 3); end
+	if string.len(hex) ~= 6 then return nil; end
+	return "#" .. hex;
+end
+
+function IBPortCooldown(abilityId)
+	if not abilityId or not Player or not Player.GetAbilityState then return 0, 0; end
+	local st = Player.GetAbilityState(abilityId);
+	if type(st) ~= "table" or type(st.requirements) ~= "table" then return 0, 0; end
+	local rem = tonumber(st.requirements.remainingCooldown) or 0;
+	local tot = tonumber(st.requirements.totalCooldown) or tonumber(st.requirements.cooldown) or 0;
+	if tot <= 0 and Player.GetAbilityInfo then
+		local info = Player.GetAbilityInfo(abilityId);
+		if type(info) == "table" then tot = tonumber(info.cooldown) or rem; end
+	end
+	return rem, tot;
+end
+
+-- Multi-charge skills: the flat slot already worked out its charge count and recharge timer.
+function IBPortTrackedCharge(abilityId, name, slot)
+	local SLOT = IBAB.slots[slot];
+	if SLOT == nil or type(SLOT.chargeTimers) ~= "table" then return nil; end
+	local ct = SLOT.chargeTimers;
+	return ct.left, ct.soonest, ct.duration;
+end
+
+function IBPortChargeCount(abilityId, name, slot)
+	if abilityId and Player and Player.GetAbilityState then
+		local st = Player.GetAbilityState(abilityId);
+		local req = (type(st) == "table" and type(st.requirements) == "table") and st.requirements or nil;
+		local cc = req and tonumber(req.chargeCount) or nil;
+		if cc ~= nil and cc > 0 then return cc; end
+	end
+	local SLOT = IBAB.slots[slot];
+	if SLOT and type(SLOT.chargeTimers) == "table" and SLOT.chargeTimers.left ~= nil then
+		return SLOT.chargeTimers.left;
+	end
+	return nil;
+end
+
+-- Slot 4 HKM ring state for the 3D HUD, same rules as the flat slot 4 ring.
+function IBPortUpdateHkm()
+	local st = IBAB.state();
+	local super = st.superCharge;
+	if super == nil then
+		local all = (Player and Player.GetAbilities and Player.GetAbilities()) or {};
+		local info4 = (type(all.slotted) == "table") and all.slotted[4] or nil;
+		local st4 = info4 and info4.abilityId and Player.GetAbilityState and Player.GetAbilityState(info4.abilityId) or nil;
+		local needs = (type(st4) == "table" and type(st4.requirements) == "table") and tonumber(st4.requirements.super) or nil;
+		if needs or IBAB.slot4AbilityReady() then super = 0; end
+	end
+	local pct = nil;
+	if super ~= nil then
+		pct = math.max(0, math.min(1, super / 100));
+	elseif Player and Player.GetWeaponCharge and Player.GetWeaponMode then
+		local wc = Player.GetWeaponCharge(Player.GetWeaponMode() == 1);
+		if type(wc) == "table" and wc.ChargeType ~= nil then
+			local amt = tonumber(wc.ChargeAmt) or 0;
+			local rate = tonumber(wc.ChargeRate) or 0;
+			local time = tonumber(wc.ChargeTime) or 0;
+			local over = tonumber(wc.OverChargeAmt) or 0;
+			if (rate ~= 0 and time ~= 0) or amt ~= 0 or over ~= 0 then
+				pct = math.max(0, math.min(1, amt));
+				if over > 0 then pct = 1; end
+			end
+		end
+	end
+	if pct == nil then IBFEED.hkm = nil; return; end
+	if super ~= nil and (pct >= 0.995 or IBAB.slot4AbilityReady()) then pct = 1; end
+	local S = IBAB.Settings;
+	local mode = S.ChargeDisplay or "both";
+	local showRing = (mode ~= "percent");
+	local showPct = (mode ~= "ring");
+	local charging, brightFull = "#5AE332", "#5AE332";
+	if IBAB.chargeRingColors then charging, brightFull = IBAB.chargeRingColors(); end
+	local fullColor = S.HkmReadyRed and "#FF4040" or brightFull;
+	local ringColor = (pct >= 0.999) and fullColor or charging;
+	IBFEED.hkm = { pct = pct, color = ringColor, fullColor = fullColor, showRing = showRing, showPct = showPct };
+end
+
+function IBFEED.Now()
+	if System and System.GetClientTime then
+		local t = tonumber(System.GetClientTime());
+		if t ~= nil then return t / 1000; end
+	end
+	return 0;
+end
+
+function IBFEED.ColorHex(c)
+	if type(c) ~= "string" then return "#FFFFFF"; end
+	if string.sub(c, 1, 1) == "#" then return c; end
+	return "#" .. c;
+end
+
+function IBFEED.BuildPayload(allAbilities)
+	local now = IBFEED.Now();
+	local slotted = (type(allAbilities) == "table" and type(allAbilities.slotted) == "table") and allAbilities.slotted or {};
+	local payload = { slots = {}, buffs = {}, sentAt = now };
+	for i = 1, 4 do
+		local SLOT = IBAB.slots[i];
+		local entry = slotted[i];
+		local s = { key = IBAB.abilityKeyLabel(i) };
+		if SLOT and type(entry) == "table" and entry.abilityId then
+			s.abilityId = entry.abilityId;
+			local info = (Player and Player.GetAbilityInfo and Player.GetAbilityInfo(entry.abilityId)) or {};
+			if type(info) == "table" then s.iconId = info.iconId; end
+			local rem, tot = IBPortCooldown(entry.abilityId);
+			-- Multi Deploy Turret recharge arc (same as the slot)
+			if i < 4 then
+				local left, soonest, duration = IBPortTrackedCharge(entry.abilityId, SLOT.name, i);
+				if left ~= nil and soonest and soonest > 0.05 then
+					rem, tot = soonest, duration;
+				end
+			end
+			if rem and rem > 0.05 and tot and tot > 0 then
+				s.cdEnd = now + rem;
+				s.cdTotal = tot;
+			end
+			-- Charge count for multi-charge abilities in any skill slot, same source as the 2D slot number.
+			s.charges = IBPortChargeCount(entry.abilityId, SLOT.name, i);
+			local bt = IBAB.B.buffTimers[i];
+			if bt and bt.endTime and bt.endTime > now then
+				s.buffEnd = bt.endTime;
+				s.buffColor = IBFEED.ColorHex(IBAB.B.BuffSpecColor(bt.spec or IBAB.B.BUFF_TIMER_SPECS[1]));
+			end
+		end
+		if i == 4 and type(IBFEED.hkm) == "table" then
+			s.hkmPct = IBFEED.hkm.pct;
+			s.hkmColor = IBFEED.hkm.color;
+			s.hkmFullColor = IBFEED.hkm.fullColor;
+			s.hkmShowRing = IBFEED.hkm.showRing;
+			s.hkmShowPct = IBFEED.hkm.showPct;
+		end
+		if i == 4 then
+			s.hkmSuper = IBAB.state().superCharge;   -- raw super charge event amount (diagnostic)
+			s.hkmReady = IBAB.slot4AbilityReady();
+		end
+		payload.slots[i] = s;
+		-- Flat copies in case nested slot tables arrive empty on the 3D HUD.
+		payload["abilityId" .. i] = s.abilityId;
+		payload["iconId" .. i] = s.iconId;
+		payload["cdEnd" .. i] = s.cdEnd;
+		payload["cdTotal" .. i] = s.cdTotal;
+		payload["buffEnd" .. i] = s.buffEnd;
+		payload["buffColor" .. i] = s.buffColor;
+		payload["key" .. i] = s.key;
+		payload["charges" .. i] = s.charges;
+		if i == 4 then
+			payload.hkmPct = s.hkmPct;
+			payload.hkmSuper = s.hkmSuper;
+			payload.hkmReady = s.hkmReady;
+			payload.hkmColor = s.hkmColor;
+			payload.hkmFullColor = s.hkmFullColor;
+			payload.hkmShowRing = s.hkmShowRing;
+			payload.hkmShowPct = s.hkmShowPct;
+		end
+	end
+	for i = 1, 4 do
+		local bt = IBAB.B.buffTimers[i];
+		if bt and bt.endTime and bt.endTime > now then
+			local iconId = nil;
+			if bt.abilityId and Player and Player.GetAbilityInfo then
+				local info = Player.GetAbilityInfo(bt.abilityId);
+				if type(info) == "table" then iconId = info.iconId; end
+			end
+			table.insert(payload.buffs, {
+				slot = i,
+				title = bt.spec and bt.spec.title or nil,
+				buffEnd = bt.endTime,
+				duration = bt.duration,
+				iconId = iconId,
+				color = IBFEED.ColorHex(IBAB.B.BuffSpecColor(bt.spec or IBAB.B.BUFF_TIMER_SPECS[1])),
+			});
+		end
+	end
+	payload.buffCount = #payload.buffs;
+	for n, b in ipairs(payload.buffs) do
+		payload["bEnd" .. n] = b.buffEnd;
+		payload["bDur" .. n] = b.duration;
+		payload["bIcon" .. n] = b.iconId;
+		payload["bColor" .. n] = b.color;
+	end
+	return payload;
+end
+
+-- Same component: hand the payload straight to the 3D HUD and the flat buff bar.
+function IBFEED.Publish(allAbilities)
+	if IB3D ~= nil then
+		IB3D.slots = IBFEED.BuildPayload(allAbilities);
+	end
+end
+
+IBFLAT = {
+	frame = nil,
+	root = nil,
+	buffs = {},
+	combat = nil,
+	scale = 100,
+	showCombat = true,
+	show = true,        -- Buff Bar > Show buff bar (CORE_AB_BUFF_BAR_SHOW)
+	dir = "right",      -- Buff Bar > Expand direction (CORE_AB_BUFF_BAR_DIR): right/left/up/down
+	statusSeen = {},
+	MAX = 6,
+	BASE = 60,      -- same diameter as the flat skill icon circle (SLOT_SIZE 60 px)
+	PITCH = 65,     -- 41 px pitch scaled by 60/38 so the gap grows with the badge
+	-- The frame (and its HUD Edit box) is one buff square; extra badges are drawn past its
+	-- edges in the Expand direction (children are not clipped), so the dragged anchor never moves.
+	BOX = 85,       -- one buff square at 100% Buff scale (fits the 130% glow around the 60 px badge)
+	hudEdit = false, -- true while HUD Edit (Interface tab) is open: show 5 sample buffs
+	cbFast = nil,    -- fast redraw timer, runs only while a timed badge is showing
+	FAST = 0.03,     -- seconds between fast redraws (smooth ring drain)
+	animating = false,
+}
+
+function IBFLAT.Clamp(v, lo, hi)
+	v = tonumber(v) or lo;
+	if v < lo then return lo; end
+	if v > hi then return hi; end
+	return v;
+end
+
+function IBFLAT.Create()
+	if IBFLAT.frame ~= nil then return IBFLAT.root ~= nil; end
+	if Component == nil or Component.GetFrame == nil then return false; end
+	local F = Component.GetFrame("IBActionBarBuffs");
+	if F == nil then return false; end
+	IBFLAT.frame = F;
+	local G = Component.CreateWidget("FlatBuffBar", F);
+	if G == nil then return false; end
+	local R = G:GetChild("root") or G;
+	IBFLAT.root = R;
+	IBFLAT.combat = R:GetChild("combat");
+	for j = 1, IBFLAT.MAX do
+		local g = R:GetChild("buff" .. tostring(j));
+		IBFLAT.buffs[j] = {
+			group = g,
+			icon = g and g:GetChild("icon") or nil,
+			ring = g and g:GetChild("ring") or nil,
+			glow = g and g:GetChild("glow") or nil,
+			iconId = nil,
+		};
+	end
+	F:Show(false);
+	return true;
+end
+
+function IBFLAT.Collect(allAbilities)
+	local list = {};
+	local payload = IBFEED.BuildPayload(allAbilities);
+	if type(payload) == "table" and type(payload.buffs) == "table" then
+		local now = IBFEED.Now();
+		for _, b in ipairs(payload.buffs) do
+			if type(b) == "table" and b.buffEnd ~= nil then
+				local left = (tonumber(b.buffEnd) or 0) - now;
+				if left > 0 then
+					table.insert(list, { left = left, duration = tonumber(b.duration) or left, iconId = b.iconId, color = b.color or "#FFFFFF" });
+				end
+			end
+		end
+	end
+	if Player and type(Player.GetStatusEffects) == "function" then
+		local fx = Player.GetStatusEffects();
+		local now = IBFEED.Now();
+		if type(fx) == "table" then
+			local seenNow = {};
+			for _, e in pairs(fx) do
+				if type(e) == "table" then
+					local dur = tonumber(e.duration);
+					local left = nil;
+					local id = tostring(e.effect_id);
+					if dur ~= nil and dur > 0 and dur < 86400 then
+						local elapsed = tonumber(e.elapsed);
+						if elapsed ~= nil then
+							-- elapsed can arrive in coarse steps (about once a second), which made the ring
+							-- jump. Remember when this elapsed value was first seen and count on smoothly
+							-- with the client clock until the game reports a new value.
+							local seen = IBFLAT.statusSeen[id];
+							if seen == nil or seen.elapsed == nil or math.abs(seen.elapsed - elapsed) > 0.001 or math.abs((seen.dur or -1) - dur) > 0.01 then
+								seen = { at = now, dur = dur, elapsed = elapsed };
+								IBFLAT.statusSeen[id] = seen;
+							end
+							left = dur - elapsed - (now - seen.at);
+						else
+							local seen = IBFLAT.statusSeen[id];
+							if seen == nil or math.abs((seen.dur or -1) - dur) > 0.01 then
+								seen = { at = now, dur = dur };
+								IBFLAT.statusSeen[id] = seen;
+							end
+							left = dur - (now - seen.at);
+						end
+					end
+					seenNow[id] = true;
+					if left ~= nil and left > 0 and #list < IBFLAT.MAX then
+						table.insert(list, { left = left, duration = dur, iconId = tonumber(e.iconId) or tonumber(e.icon_id), color = "#FFFFFF" });
+					end
+				end
+			end
+			for id in pairs(IBFLAT.statusSeen) do
+				if not seenNow[id] then IBFLAT.statusSeen[id] = nil; end
+			end
+		end
+	end
+	return list;
+end
+
+function IBFLAT.CombatFraction()
+	if IBFLAT.showCombat == false then return 0; end
+	local t = IBAB.now();
+	if t == nil or not IBPortInCombat(t) then return 0; end
+	if IBAB.chargeReady.lastCombat == nil then return 0; end
+	local since = t - IBAB.chargeReady.lastCombat;
+	return IBFLAT.Clamp(1 - since / 15, 0, 1);
+end
+
+-- Position of badge number k (0 = first badge) relative to the one-buff frame, for the chosen direction.
+-- Badge 0 sits inside the frame. Later badges step outward: right/down use positive offsets past the
+-- frame edge, left/up use negative offsets before it. The frame itself is never moved.
+function IBFLAT.SlotPos(k, size, pitch, dir, scale)
+	local box = IBFLAT.BOX * scale;
+	local pad = (box - size) / 2;
+	if dir == "left" then
+		return pad - k * pitch, pad;
+	elseif dir == "up" then
+		return pad, pad - k * pitch;
+	elseif dir == "down" then
+		return pad, pad + k * pitch;
+	end
+	return pad + k * pitch, pad;
+end
+
+-- Keep the frame (and its HUD Edit box) the size of one buff at the current Buff scale.
+function IBFLAT.ResizeFrame(scale)
+	local box = math.floor(IBFLAT.BOX * scale + 0.5);
+	if IBFLAT.curBox == box then return; end
+	local F = IBFLAT.frame;
+	if F == nil then return; end
+	-- ChangeFrameWidth/Height re-apply the saved HUD Edit anchor, so a dragged position is kept.
+	if InterfaceOptions and InterfaceOptions.ChangeFrameWidth and InterfaceOptions.ChangeFrameHeight then
+		InterfaceOptions.ChangeFrameWidth(F, box);
+		InterfaceOptions.ChangeFrameHeight(F, box);
+	elseif F.SetDims then
+		F:SetDims("width:" .. tostring(box) .. "; height:" .. tostring(box));
+	end
+	IBFLAT.curBox = box;
+end
+
+function IBFLAT.Place(group, x, top, size)
+	if group == nil then return; end
+	group:SetDims("left:" .. tostring(math.floor(x + 0.5)) .. "; width:" .. tostring(math.floor(size + 0.5)) .. "; top:" .. tostring(math.floor(top + 0.5)) .. "; height:" .. tostring(math.floor(size + 0.5)));
+end
+
+function IBFLAT.WantVisible()
+	if IBFLAT.show == false then return false; end
+	if IBFEED.enabled then return false; end
+	if not IBPortSkillSlotsOn() then return false; end
+	if IBAB.spectatingNow() or IBAB.state().inVehicle or not IBAB.state().hudVisible then return false; end
+	return true;
+end
+
+function IBFLAT.DrawBadge(B, b, x, y, size)
+	if B == nil or B.group == nil then return; end
+	IBFLAT.Place(B.group, x, y, size);
+	B.group:Show(true);
+	if B.icon then
+		if b.iconId ~= nil then
+			if B.iconId ~= b.iconId and B.icon.SetIcon then B.icon:SetIcon(b.iconId); end
+			B.iconId = b.iconId;
+			B.icon:Show(true);
+		else
+			B.icon:Show(false);
+		end
+	end
+	if B.ring then
+		local frac = 1;
+		if b.duration and b.duration > 0 then frac = IBFLAT.Clamp(b.left / b.duration, 0, 1); end
+		local frameNum = IBFLAT.Clamp(math.ceil(frac * 100 - 0.001), 1, 100);
+		if B.ring.SetRegion then B.ring:SetRegion("c" .. tostring(frameNum)); end
+		B.ring:SetParam("tint", b.color or "#FFFFFF");
+		B.ring:Show(true);
+	end
+	if B.glow then B.glow:SetParam("tint", b.color or "#FFFFFF"); end
+end
+
+-- HUD Edit preview: 5 sample buff badges growing from the anchor in the Expand direction.
+function IBFLAT.DrawPreview(scale, dir)
+	local size = IBFLAT.BASE * scale;
+	local pitch = IBFLAT.PITCH * scale;
+	local colors = { "#FFFFFF", "#7FD4FF", "#9BE37F", "#FFD27F", "#D9A0FF" };
+	for j = 1, IBFLAT.MAX do
+		local B = IBFLAT.buffs[j];
+		if B and B.group then
+			if j <= 5 then
+				local x, y = IBFLAT.SlotPos(j - 1, size, pitch, dir, scale);
+				IBFLAT.DrawBadge(B, { left = 1, duration = 1, color = colors[j] }, x, y, size);
+			else
+				B.group:Show(false);
+			end
+		end
+	end
+	if IBFLAT.combat then IBFLAT.combat:Show(false); end
+	IBFLAT.frame:Show(true);
+end
+
+function IBFLAT.Draw(allAbilities)
+	if not IBFLAT.Create() then return; end
+	local scale = IBFLAT.Clamp((tonumber(IBFLAT.scale) or 100) / 100, 0.5, 2.0);
+	local dir = IBFLAT.dir or "right";
+	IBFLAT.ResizeFrame(scale);
+	IBFLAT.animating = false;
+	if IBFLAT.hudEdit and not IBFEED.enabled and IBPortSkillSlotsOn() and not IBAB.spectatingNow() and not IBAB.state().inVehicle then
+		IBFLAT.DrawPreview(scale, dir);
+		return;
+	end
+	if not IBFLAT.WantVisible() then
+		IBFLAT.frame:Show(false);
+		IBFLAT.StopFast();
+		return;
+	end
+	if allAbilities == nil then
+		allAbilities = (Player and Player.GetAbilities and Player.GetAbilities()) or {};
+	end
+	local list = IBFLAT.Collect(allAbilities);
+	local n = math.min(#list, IBFLAT.MAX);
+	local size = IBFLAT.BASE * scale;
+	local pitch = IBFLAT.PITCH * scale;
+	local combatFrac = IBFLAT.CombatFraction();
+	local combatOn = combatFrac > 0;
+	local shift = combatOn and 1 or 0;
+	for j = 1, IBFLAT.MAX do
+		local B = IBFLAT.buffs[j];
+		if B and B.group then
+			local b = (j <= n) and list[j] or nil;
+			if b then
+				local bx, by = IBFLAT.SlotPos(shift + j - 1, size, pitch, dir, scale);
+				IBFLAT.DrawBadge(B, b, bx, by, size);
+			else
+				B.group:Show(false);
+			end
+		end
+	end
+	local C = IBFLAT.combat;
+	if C then
+		if combatOn then
+			local cx, cy = IBFLAT.SlotPos(0, size, pitch, dir, scale);
+			IBFLAT.Place(C, cx, cy, size);
+			local ring = C:GetChild("ring");
+			if ring and ring.SetRegion then
+				local frameNum = IBFLAT.Clamp(math.ceil(combatFrac * 100 - 0.001), 1, 100);
+				ring:SetRegion("c" .. tostring(frameNum));
+				ring:SetParam("tint", "#FFB347");
+			end
+			C:Show(true);
+		else
+			C:Show(false);
+		end
+	end
+	IBFLAT.frame:Show(n > 0 or combatOn);
+	IBFLAT.animating = (n > 0 or combatOn);
+	IBFLAT.ScheduleFast();
+end
+
+-- Fast redraw loop: runs only while a timed buff or the combat badge is showing.
+function IBFLAT.StopFast()
+	if IBFLAT.cbFast and cancel_callback then cancel_callback(IBFLAT.cbFast); end
+	IBFLAT.cbFast = nil;
+end
+
+function IBFLAT.FastTick()
+	IBFLAT.cbFast = nil;
+	IBFLAT.Draw(nil);
+end
+
+function IBFLAT.ScheduleFast()
+	if not IBFLAT.animating then
+		IBFLAT.StopFast();
+		return;
+	end
+	if IBFLAT.cbFast == nil and callback then
+		IBFLAT.cbFast = callback(IBFLAT.FastTick, nil, IBFLAT.FAST);
+	end
+end
+for k, v in pairs({
+	enabled = false,
+	flip = false,
+	side = 2.0,        -- Offset X (ActionBar3DHudOffsetX), camera space: right
+	depth = 13.2,      -- Offset Y (ActionBar3DHudOffsetY), camera space: forward
+	height = -4.4,     -- Offset Z (ActionBar3DHudOffsetZ), camera space: up
+	rotX = 15, rotY = 0, rotZ = 25,   -- Angle X/Y/Z in degrees (ActionBar3DHudAngleX/Y/Z)
+	-- Movement sway (experimental): slider % and smoothed state
+	sway = 100,
+	swayCb = nil,
+	swayPhase = 0,
+	swayAmp = 0,
+	swayX = 0, swayY = 0, swayZ = 0,
+	swayLastPos = nil,
+	swayLastTime = nil,
+	swaySpeed = 0,
+	swayRate = "full",   -- full = every frame, half = every other frame
+	swayFrame = 0,
+	swayPendingDt = 0,
+	swayMoveAge = 99,  -- seconds since the position last changed
+	swayRawSpeed = 0,
+	gliding = false,     -- ON_PLAYER_GLIDE, same check Infobucket Glider uses
+	superCharge = nil,   -- ON_SUPERCHARGE_CHANGED args.amount (0..100), read here directly
+	dbgDone = false,
+	scale = 100,       -- % of the default size
+	opacity = 100,     -- %
+	backplate = true,
+	backplateAlpha = 80, -- %
+	magColor = "#E6C245",
+	resColor = "#B8860B",
+	hpBarColor = "#22C832",
+	hpTextColor = "#FFFFFF",
+	enBarColor = "#3FA9F5",
+	enTextColor = "#FFFFFF",
+	magSize = 100,
+	resSize = 100,
+	hpSize = 100,
+	enSize = 100,
+	buffScale = 100,
+	showCombat = true,
+	headroom = 120,
+	combatAt = nil,
+	combatW = nil,
+	FRAME = nil, ANCHOR = nil, PIVOT = nil, GROUP = nil, ROOT = nil,
+	playerId = nil,
+	bound = false,
+	cb = nil,
+	slots = nil,       -- last payload from Abilities.lua
+	-- Camera Attachment is the only placement (locked Dec 25, 2026).
+	W = 4400, H = 940, CONTENT_W = 1560, ORIGIN_SHIFT = 1636, TOP_SHIFT = 300, -- left pad 700 for big ammo; top pad 180 for buffs above HP
+	BASE_SCALE = 0.25 / 3, -- 3x pixel layout, so 1/3 the old scale keeps the same rendered size
+	SCREEN_SCALE_MULT = 3.0, -- keeps the rendered size of the locked Camera Attachment build
+	TICK = 0.25,
+	MAX_BUFFS = 6,
+	segs = {},
+	slotW = {},
+	buffW = {},
+	txt = {},
+	statusSeen = {},   -- [effect id] = { at = seconds, left = seconds } for effects without elapsed time
+	lastPayloadReq = 0,
+}) do
+	IB3D[k] = v;
+end
+
+function IB3D.Now()
+	if System and System.GetClientTime then
+		local t = tonumber(System.GetClientTime());
+		if t ~= nil then return t / 1000; end
+	end
+	return 0;
+end
+
+function IB3D.Clamp(n, lo, hi)
+	n = tonumber(n) or lo;
+	if n < lo then return lo; end
+	if n > hi then return hi; end
+	return n;
+end
+
+-- Health bar color from the HP ratio (0..1).
+-- 50% to 100%: the Health bar color picker (default #22C832).
+-- Below 50%: yellow #F2C924 blends down through orange to red #E62626 at 0%.
+
+function IB3D.NormalizeTint(color)
+	local hex = tostring(color or ""):gsub("#", "");
+	hex = hex:gsub("[^0-9A-Fa-f]", "");
+	if #hex == 8 then hex = hex:sub(3); end
+	if #hex ~= 6 then return "#22C832"; end
+	return "#" .. string.upper(hex);
+end
+
+function IB3D.HealthColor(ratio)
+	ratio = IB3D.Clamp(ratio, 0, 1);
+	local yellow = { 242, 201, 36 };
+	local red = { 230, 38, 38 };
+	local full = { 34, 200, 50 };
+	local hex = tostring(IB3D.hpBarColor or "#22C832"):gsub("#", "");
+	if #hex >= 6 then
+		local r = tonumber(hex:sub(1, 2), 16);
+		local g = tonumber(hex:sub(3, 4), 16);
+		local b = tonumber(hex:sub(5, 6), 16);
+		if r and g and b then full = { r, g, b }; end
+	end
+	-- Build #RRGGBB without string.format. The direct picker string stays green at full health,
+	-- while colors rebuilt with string.format turned the bar black as soon as health dropped.
+	local function hex2(n)
+		n = math.floor((tonumber(n) or 0) + 0.5);
+		if n < 0 then n = 0; end
+		if n > 255 then n = 255; end
+		local digits = "0123456789ABCDEF";
+		local hi = math.floor(n / 16);
+		local lo = n % 16;
+		return string.sub(digits, hi + 1, hi + 1) .. string.sub(digits, lo + 1, lo + 1);
+	end
+	local function mix(a, b, t)
+		t = IB3D.Clamp(t, 0, 1);
+		return "#" .. hex2(a[1] + (b[1] - a[1]) * t) .. hex2(a[2] + (b[2] - a[2]) * t) .. hex2(a[3] + (b[3] - a[3]) * t);
+	end
+	-- 50% and above stays the solid picker color, passed through as the picker string.
+	if ratio >= 0.5 then
+		return IB3D.NormalizeTint(IB3D.hpBarColor or "#22C832");
+	end
+	return mix(red, yellow, ratio / 0.5);
+end
+
+-- Fill of each of the 10 health segments for HP ratio (0..1).
+-- Returns array of 10 fractions (0..1). Segment i covers (i-1)*10% .. i*10%, so a
+-- partial segment drains smoothly. The fill side (left/right) is chosen when drawing.
+function IB3D.SegmentFills(ratio)
+	ratio = IB3D.Clamp(ratio, 0, 1);
+	local out = {};
+	for i = 1, 10 do
+		out[i] = IB3D.Clamp((ratio - (i - 1) / 10) * 10, 0, 1);
+	end
+	return out;
+end
+
+-- Dims for a fill of fraction f inside its parent. flip=false: flush left; flip=true: flush right.
+function IB3D.FillDims(f, flip, height)
+	f = IB3D.Clamp(f, 0, 1);
+	local w = string.format("%.2f", f * 100);
+	if flip then
+		return "right:100%; width:" .. w .. "%; top:0; height:" .. tostring(height);
+	end
+	return "left:0; width:" .. w .. "%; top:0; height:" .. tostring(height);
+end
+
+function IB3D.SecondsText(left)
+	left = tonumber(left) or 0;
+	if left < 0 then left = 0; end
+	return tostring(math.ceil(left - 0.001)) .. "s";
+end
+
+-- Text in the unified 3x layout: the "hi" group fills its parent and uses the large fonts directly.
+
+-- Runtime Group:SetParam("scale") crashes on this client. Size steps are prebuilt
+-- XML groups, each with its own style="scale:S", and only the chosen step is shown.
+IB3D.sizeSteps = {};
+for pct = 50, 200, 5 do IB3D.sizeSteps[#IB3D.sizeSteps + 1] = pct; end
+
+function IB3D.BindSizeVariants(R)
+	IB3D.sizeVars = { mag = {}, res = {}, hp = {}, en = {} };
+	for _, key in ipairs({ "mag", "res", "hp", "en" }) do
+		for _, pct in ipairs(IB3D.sizeSteps) do
+			local name = key;
+			if pct ~= 100 then name = key .. "_s" .. tostring(pct); end
+			IB3D.sizeVars[key][pct] = IB3D.BindText(R, name);
+		end
+	end
+	for key, vars in pairs(IB3D.sizeVars) do
+		for _, T in pairs(vars) do
+			if T then T.variantKey = key; end
+		end
+	end
+	IB3D.ApplySizeChoice();
+end
+
+function IB3D.SnapSize(val)
+	local n = tonumber(val) or 100;
+	local best = 100;
+	local bestD = 999;
+	for _, pct in ipairs(IB3D.sizeSteps) do
+		local d = math.abs(n - pct);
+		if d < bestD then best = pct; bestD = d; end
+	end
+	return best;
+end
+
+function IB3D.ApplySizeChoice()
+	if IB3D.sizeVars == nil then return; end
+	local chosen = {
+		mag = IB3D.SnapSize(IB3D.magSize),
+		res = IB3D.SnapSize(IB3D.resSize),
+		hp = IB3D.SnapSize(IB3D.hpSize),
+		en = IB3D.SnapSize(IB3D.enSize),
+	};
+	for key, pctWant in pairs(chosen) do
+		for pct, T in pairs(IB3D.sizeVars[key] or {}) do
+			if T and T.group then T.group:Show(pct == pctWant); end
+		end
+		IB3D.txt[key] = (IB3D.sizeVars[key] or {})[pctWant] or IB3D.txt[key];
+	end
+end
+
+function IB3D.BindText(parent, name)
+	if parent == nil then return nil; end
+	local g = parent:GetChild(name);
+	if g == nil then return nil; end
+	local hi = g:GetChild("hi");
+	if hi == nil then return nil; end
+	return {
+		group = g,
+		t = hi:GetChild("t"),
+		o = { hi:GetChild("o1"), hi:GetChild("o2"), hi:GetChild("o3"), hi:GetChild("o4") },
+	};
+end
+
+function IB3D.SetText(T, text, show, color)
+	if T == nil then return; end
+	if T.variantKey and not T.variantPass and IB3D.sizeVars then
+		for _, other in pairs(IB3D.sizeVars[T.variantKey] or {}) do
+			if other and other ~= T then
+				other.variantPass = true;
+				IB3D.SetText(other, text, show, color);
+				other.variantPass = nil;
+			end
+		end
+	end
+	text = text or "";
+	show = (show ~= false) and text ~= "";
+	if T.t then
+		T.t:SetText(text);
+		if color then T.t:SetTextColor(color); end
+		T.t:Show(show);
+	end
+	for _, w in ipairs(T.o or {}) do
+		if w then
+			w:SetText(text);
+			w:Show(show);
+		end
+	end
+end
+
+function IB3D.PlayerId()
+	if Player == nil or Player.GetTargetId == nil then return nil; end
+	local id = Player.GetTargetId();
+	if id == nil or tostring(id) == "0" then return nil; end
+	return id;
+end
+
+function IB3D.EnsurePivot()
+	if Component == nil or Component.CreateAnchor == nil then return nil; end
+	if IB3D.PIVOT ~= nil then return IB3D.PIVOT; end
+	local P = Component.CreateAnchor("IB3DHudPivot");
+	if P == nil then return nil; end
+	if P.SetScene then P:SetScene("world"); end
+	if P.SetParam then P:SetParam("scale", { x = 1, y = 1, z = 1 }); end
+	if IB3D.ANCHOR and IB3D.ANCHOR.SetParent then
+		IB3D.ANCHOR:SetParent(P);
+	end
+	IB3D.PIVOT = P;
+	IB3D.playerId = nil;
+	IB3D.bound = false;
+	return P;
+end
+
+function IB3D.Create()
+	if IB3D.FRAME ~= nil then return true; end
+	if Component.CreateFrame == nil then return false; end
+	local F = Component.CreateFrame("TrackingFrame", "IB3DHud");
+	if F == nil then return false; end
+	F:SetBounds(-(IB3D.CONTENT_W or IB3D.W) / 2 - (IB3D.ORIGIN_SHIFT or 0), -510 - (IB3D.TOP_SHIFT or 0), IB3D.W, IB3D.H); -- keep bars in the same screen spot -- left edge moved left by the ammo-gap shift
+	F:SetScene("world");
+	F:SetParam("cullalpha", 1);
+	if F.SetCanTakeFocus then F:SetCanTakeFocus(false); end
+	IB3D.FRAME = F;
+	IB3D.ANCHOR = F:GetAnchor();
+	IB3D.GROUP = Component.CreateWidget("H3Panel", F);
+	IB3D.backplateW = nil;
+	local G = IB3D.GROUP;
+	if G == nil then return false; end
+	local R = G:GetChild("root") or G;
+	IB3D.ROOT = R;
+	IB3D.backplateW = R and R:GetChild("backplate") or nil;
+	IB3D.ApplyBackplate();
+	IB3D.txt.mag = IB3D.BindText(R, "mag");
+	IB3D.txt.res = IB3D.BindText(R, "res");
+	IB3D.txt.hp = IB3D.BindText(R, "hp");
+	IB3D.txt.en = IB3D.BindText(R, "en");
+	IB3D.BindSizeVariants(R);
+	IB3D.txt.hkm = IB3D.BindText(R, "hkm");
+	local hpbar = R:GetChild("hpbar");
+	IB3D.segs = {};
+	for i = 1, 10 do
+		local s = hpbar and hpbar:GetChild("s" .. tostring(i)) or nil;
+		IB3D.segs[i] = s and s:GetChild("fill") or nil;
+	end
+	local enbar = R:GetChild("enbar");
+	IB3D.enFill = enbar and enbar:GetChild("fill") or nil;
+	IB3D.slotW = {};
+	for i = 1, 4 do
+		local s = R:GetChild("slot" .. tostring(i));
+		if s then
+			local kb = s:GetChild("keybox");
+			IB3D.slotW[i] = {
+				group = s,
+				icon = s:GetChild("icon"),
+				cd_back = s:GetChild("cd_back"),
+				cd_arc = s:GetChild("cd_arc"),
+				ring = s:GetChild("ring"),
+				charge_bg = s:GetChild("charge_bg"),
+				charge = s:GetChild("charge"),
+				boost = { s:GetChild("charge_boost"), s:GetChild("charge_boost2") },
+				cd = IB3D.BindText(s, "cd"),
+				buff = IB3D.BindText(s, "buff"),
+				charges = IB3D.BindText(R, "charges" .. tostring(i)),
+				key = kb and kb:GetChild("key") or nil,
+				iconId = nil,
+				cdKey = nil,
+			};
+		end
+	end
+	IB3D.combatW = R:GetChild("combat");
+	if IB3D.combatW then
+		IB3D.combatRing = IB3D.combatW:GetChild("ring");
+	end
+	IB3D.buffW = {};
+	for j = 1, IB3D.MAX_BUFFS do
+		local b = R:GetChild("buff" .. tostring(j));
+		if b then
+			IB3D.buffW[j] = {
+				group = b,
+				glow = b:GetChild("glow"),
+				icon = b:GetChild("icon"),
+				ring = b:GetChild("ring"),
+				secs = IB3D.BindText(b, "secs"),
+				iconId = nil,
+			};
+		end
+	end
+	F:Show(false);
+	IB3D.bound = false;
+	return true;
+end
+
+-- Camera Attachment rotation: Angle X/Y/Z on the frame anchor (no LookAt("screen")).
+-- Rotation format: { axis = { x, y, z }, angle = degrees } (stock axis-angle form).
+-- Euler X/Y/Z (degrees) -> quaternion (order X, then Y, then Z) -> single axis-angle.
+function IB3D.EulerToAxisAngle(rx, ry, rz)
+	rx = math.rad(tonumber(rx) or 0) / 2;
+	ry = math.rad(tonumber(ry) or 0) / 2;
+	rz = math.rad(tonumber(rz) or 0) / 2;
+	local cx, sx = math.cos(rx), math.sin(rx);
+	local cy, sy = math.cos(ry), math.sin(ry);
+	local cz, sz = math.cos(rz), math.sin(rz);
+	-- qx * qy * qz
+	local qw = cx * cy * cz - sx * sy * sz;
+	local qx = sx * cy * cz + cx * sy * sz;
+	local qy = cx * sy * cz - sx * cy * sz;
+	local qz = cx * cy * sz + sx * sy * cz;
+	if qw < 0 then qw, qx, qy, qz = -qw, -qx, -qy, -qz; end
+	local len = math.sqrt(qx * qx + qy * qy + qz * qz);
+	if len < 0.000001 then
+		return { axis = { x = 0, y = 1, z = 0 }, angle = 0 };
+	end
+	local angle = math.deg(2 * math.atan2(len, qw));
+	return { axis = { x = qx / len, y = qy / len, z = qz / len }, angle = angle };
+end
+
+function IB3D.ApplyTilt()
+	local A = IB3D.ANCHOR;
+	if A ~= nil and A.SetParam then
+		A:SetParam("rotation", IB3D.EulerToAxisAngle(IB3D.rotX, IB3D.rotY, IB3D.rotZ));
+	end
+end
+
+-- Base placement = saved Offset X/Y/Z plus the current sway offset (never changes the saved values).
+function IB3D.ApplyPlacement()
+	local A = IB3D.ANCHOR;
+	if A == nil then return; end
+	A:SetParam("translation", {
+		x = (tonumber(IB3D.side) or 0) + (IB3D.swayX or 0),
+		y = (tonumber(IB3D.depth) or 0) + (IB3D.swayY or 0),
+		z = (tonumber(IB3D.height) or 0) + (IB3D.swayZ or 0),
+	});
+end
+
+function IB3D.ApplyTransform()
+	local A = IB3D.ANCHOR;
+	if A == nil then return; end
+	local s = IB3D.BASE_SCALE * IB3D.SCREEN_SCALE_MULT * (IB3D.Clamp(IB3D.scale, 25, 400) / 100);
+	local P = IB3D.PIVOT;
+	-- Camera space: X right, Y forward, Z up (stock BindToCamera placements).
+	if P ~= nil then
+		P:SetParam("scale", { x = 1, y = 1, z = 1 });
+		if A.SetParent then A:SetParent(P); end
+		P:SetParam("translation", { x = 0, y = 0, z = 0 });
+	end
+	A:SetParam("scale", { x = s, y = s, z = s });
+	IB3D.ApplyPlacement();
+	IB3D.ApplyTilt();
+	if IB3D.ROOT and IB3D.ROOT.SetParam then
+		IB3D.ROOT:SetParam("alpha", IB3D.Clamp(IB3D.opacity, 0, 100) / 100);
+	end
+end
+
+function IB3D.Bind()
+	local A = IB3D.ANCHOR;
+	if A == nil then return false; end
+	local id = IB3D.PlayerId();
+	if id == nil then return false; end
+	local P = IB3D.EnsurePivot();
+	if IB3D.bound and IB3D.playerId == id then return true; end
+	if P ~= nil then
+		if P.BindToCamera then P:BindToCamera(); end
+	else
+		A:BindToEntity(id);
+	end
+	IB3D.playerId = id;
+	IB3D.bound = true;
+	IB3D.ApplyTransform();
+	return true;
+end
+
+-- Should the 3D HUD be on screen right now?
+function IB3D.WantVisible()
+	return IB3D.enabled == true and IBAB.state().hudVisible and not IBAB.spectatingNow() and not IBAB.state().inVehicle;
+end
+
+-- Hide the normal Health / Ammo / Energy cards and skill slots 1-4 while the 3D HUD replaces them.
+function IB3D.ReplacesNormal()
+	return IB3D.enabled == true;
+end
+
+function IB3D.TellAbilities()
+	-- same component: nothing to tell
+end
+
+function IB3D.RequestSlots()
+	if IBFEED and IBFEED.Publish then IBFEED.Publish(nil); end
+end
+
+-- ---------------- drawing ----------------
+-- Installed font sizes only. A missing font name can render blank.
+IB3D.FONT_UBUNTU = { 7, 8, 9, 10, 11, 12, 14, 18, 50 };
+IB3D.FONT_DEMI = { 7, 8, 9, 10, 11, 12, 13, 15, 17, 18, 20, 23, 25, 30, 33, 35, 40 };
+IB3D.FONT_HP = { 7, 8, 9, 10, 11, 12, 13, 15, 17, 18, 20, 23, 25, 30, 33, 35, 40, 50 };
+
+function IB3D.SnapFont(list, want)
+	want = tonumber(want) or list[#list];
+	local best = list[1];
+	local bestD = math.abs(want - best);
+	for i = 2, #list do
+		local d = math.abs(want - list[i]);
+		if d < bestD then best = list[i]; bestD = d; end
+	end
+	return best;
+end
+
+-- SetFont can clear text, so callers set the font before SetText.
+function IB3D.ApplyFont(T, prefix, size)
+	if T == nil then return; end
+	local font = prefix .. tostring(size);
+	if T.font == font then return; end
+	T.font = font;
+	if T.t and T.t.SetFont then T.t:SetFont(font); end
+	for _, w in ipairs(T.o or {}) do
+		if w and w.SetFont then w:SetFont(font); end
+	end
+end
+
+function IB3D.NoteCombat()
+	local t = nil;
+	if System and System.GetClientTime then t = tonumber(System.GetClientTime()); if t then t = t / 1000; end end
+	if t == nil then return; end
+	IB3D.combatAt = t;
+	IB3D.DrawCombat();
+end
+
+function IB3D.InCombat()
+	if IB3D.combatAt == nil then return false; end
+	if not System or not System.GetClientTime then return false; end
+	local now = tonumber(System.GetClientTime());
+	if now == nil then return false; end
+	local since = now / 1000 - IB3D.combatAt;
+	return since >= 0 and since <= 15;
+end
+
+function IB3D.CombatFraction()
+	if IB3D.showCombat == false then return 0; end
+	if IB3D.combatAt == nil then return 0; end
+	if not System or not System.GetClientTime then return 0; end
+	local now = tonumber(System.GetClientTime());
+	if now == nil then return 0; end
+	local since = now / 1000 - IB3D.combatAt;
+	if since < 0 or since > 15 then return 0; end
+	return IB3D.Clamp(1 - since / 15, 0, 1);
+end
+
+function IB3D.DrawCombat()
+	local w = IB3D.combatW;
+	if w == nil then return; end
+	if IB3D.buffBarShow == false then
+		w:Show(false);
+		return;
+	end
+	local frac = IB3D.CombatFraction();
+	local wasShown = w.shown;
+	if frac <= 0 then
+		w:Show(false);
+		if wasShown ~= false and IB3D.DrawBuffs then IB3D.DrawBuffs(); end
+		return;
+	end
+	-- Same size, baseline, and pitch as the buff badges, one pitch to the left of buff 1.
+	local scale = IB3D.Clamp((tonumber(IB3D.buffScale) or 100) / 100, 0.5, 2.0);
+	local size = 151 * scale;
+	local pitch = 165 * scale;
+	local startX = 1966;
+	local top = (276 + (IB3D.headroom or 120)) - size * 1.06;
+	w:SetDims("left:" .. string.format("%.1f", startX) .. "; width:" .. string.format("%.1f", size) .. "; top:" .. string.format("%.1f", top) .. "; height:" .. string.format("%.1f", size));
+	local ring = IB3D.combatRing;
+	if ring and ring.SetRegion then
+		local frameNum = IB3D.Clamp(math.ceil(frac * 100 - 0.001), 1, 100);
+		local prefix = IB3D.flip and "m" or "c";
+		ring:SetRegion(prefix .. tostring(frameNum));
+		if ring.SetParam then ring:SetParam("tint", "#FFB347"); end
+	end
+	w:Show(true);
+	if wasShown ~= true and IB3D.DrawBuffs then IB3D.DrawBuffs(); end
+end
+
+function IB3D.OnCombat(args)
+	IB3D.NoteCombat();
+end
+
+function IB3D.DrawHealth()
+	local info = nil;
+	if IBPortPlayerReady() and Player and Player.GetLifeInfo then info = Player.GetLifeInfo(); end
+	if type(info) ~= "table" then info = {}; end
+	local hp = tonumber(info.Health) or 0;
+	local maxHp = tonumber(info.MaxHealth) or 0;
+	local ratio = 0;
+	if maxHp > 0 then ratio = IB3D.Clamp(hp / maxHp, 0, 1); end
+	local fills = IB3D.SegmentFills(ratio);
+	local color = IB3D.HealthColor(ratio);
+	-- Keep a plain #RRGGBB tint. At full health use the picker color directly, same as before Round 20.
+	if ratio >= 0.5 then color = IB3D.NormalizeTint(IB3D.hpBarColor or "#22C832"); end
+	color = IB3D.NormalizeTint(color);
+	for i = 1, 10 do
+		local f = IB3D.segs[i];
+		if f then
+			f:SetDims(IB3D.FillDims(fills[i], IB3D.flip, 66));
+			f:SetParam("tint", color);
+			if f.SetParam then f:SetParam("alpha", 1); end
+			f:Show(fills[i] > 0);
+		end
+	end
+	IB3D.ApplyFont(IB3D.txt.hp, "UbuntuMedium_", 50);
+	IB3D.SetText(IB3D.txt.hp, IBPortShortNumber(hp), true, IB3D.hpTextColor or "#FFFFFF");
+end
+
+function IB3D.DrawEnergy()
+	local cur, maxE = 0, 0;
+	if IBPortPlayerReady() and Player and Player.GetEnergy then cur, maxE = Player.GetEnergy(); end
+	cur = tonumber(cur) or 0;
+	maxE = tonumber(maxE) or 0;
+	local ratio = 0;
+	if maxE > 0 then ratio = IB3D.Clamp(cur / maxE, 0, 1); end
+	if IB3D.enFill then
+		IB3D.enFill:SetDims(IB3D.FillDims(ratio, IB3D.flip, 36));
+		IB3D.enFill:SetParam("tint", IB3D.enBarColor or "#3FA9F5");
+		IB3D.enFill:Show(ratio > 0);
+	end
+	local pct = math.floor(ratio * 100 + 0.5);
+	IB3D.ApplyFont(IB3D.txt.en, "Demi_", 40);
+	IB3D.SetText(IB3D.txt.en, tostring(pct) .. "%", maxE > 0, IB3D.enTextColor or "#FFFFFF");
+end
+
+function IB3D.DrawAmmo()
+	local mag, reserve = "", "";
+	if Player and Player.GetWeaponInfo and Player.GetWeaponState then
+		local wi = Player.GetWeaponInfo();
+		local ws = Player.GetWeaponState();
+		if type(wi) == "table" and type(ws) == "table" and (tonumber(wi.AmmoPerBurst) or 0) > 0 then
+			mag = IBPortShortNumber(tonumber(ws.Clip) or 0);
+			local ammo = ws.Ammo;
+			if ammo == math.huge then
+				reserve = (Component.LookupText and Component.LookupText("INFINITY_SYMBOL")) or "INF";
+			else
+				reserve = IBPortShortNumber(tonumber(ammo) or 0);
+			end
+		end
+	end
+	IB3D.ApplyFont(IB3D.txt.mag, "UbuntuMedium_", 50);
+	IB3D.ApplyFont(IB3D.txt.res, "UbuntuMedium_", 50);
+	IB3D.SetText(IB3D.txt.mag, mag, true, IB3D.magColor or "#E6C245");
+	IB3D.SetText(IB3D.txt.res, reserve, true, IB3D.resColor or "#B8860B");
+end
+
+-- Slot 1-4 icon ids straight from Player.GetAbilities() + Player.GetAbilityInfo() (no event needed).
+function IB3D.ReadDirectIcons()
+	local out = {};
+	if Player and Player.GetAbilities and Player.GetAbilityInfo then
+		local all = Player.GetAbilities();
+		local slotted = (type(all) == "table" and type(all.slotted) == "table") and all.slotted or nil;
+		if slotted then
+			for i = 1, 4 do
+				local e = slotted[i];
+				if type(e) == "table" and e.abilityId then
+					local info = Player.GetAbilityInfo(e.abilityId);
+					if type(info) == "table" then out[i] = info.iconId; end
+				end
+			end
+		end
+	end
+	IB3D.directIcons = out;
+end
+
+function IB3D.DrawSlots()
+	IB3D.ReadDirectIcons();
+	local payload = IB3D.slots;
+	local slots = (type(payload) == "table" and type(payload.slots) == "table") and payload.slots or {};
+	local now = IB3D.Now();
+	for i = 1, 4 do
+		local W = IB3D.slotW[i];
+		local s = slots[i];
+		if W then
+			if type(s) ~= "table" then s = {}; end
+			-- Slot event can arrive without nested slot tables. Use flat copies when the nested slot is empty.
+			if s.abilityId == nil and s.cdEnd == nil and s.hkmPct == nil and type(payload) == "table" and (payload["abilityId" .. i] ~= nil or payload["cdEnd" .. i] ~= nil or (i == 4 and payload.hkmPct ~= nil)) then
+				s = {
+					abilityId = payload["abilityId" .. i],
+					iconId = payload["iconId" .. i],
+					cdEnd = payload["cdEnd" .. i],
+					cdTotal = payload["cdTotal" .. i],
+					buffEnd = payload["buffEnd" .. i],
+					buffColor = payload["buffColor" .. i],
+					key = payload["key" .. i],
+					hkmPct = payload.hkmPct,
+					hkmSuper = payload.hkmSuper,
+					hkmReady = payload.hkmReady,
+					hkmColor = payload.hkmColor,
+					hkmFullColor = payload.hkmFullColor,
+					hkmShowRing = payload.hkmShowRing,
+					hkmShowPct = payload.hkmShowPct,
+				};
+			end
+			-- icon
+			if W.icon then
+				local iconId = s.iconId;
+				if iconId == nil and IB3D.directIcons ~= nil then iconId = IB3D.directIcons[i]; end
+				if iconId == nil and s.abilityId ~= nil and Player and Player.GetAbilityInfo then
+					local info = Player.GetAbilityInfo(s.abilityId);
+					if type(info) == "table" then iconId = info.iconId; end
+				end
+				if iconId ~= nil then
+					if W.icon.SetIcon then W.icon:SetIcon(iconId); end
+					W.iconId = iconId;
+					W.icon:Show(true);
+				else
+					W.icon:Show(false);
+					W.iconId = nil;
+				end
+			end
+			-- cooldown sweep + number
+			local cdLeft = 0;
+			if s.cdEnd ~= nil then cdLeft = (tonumber(s.cdEnd) or 0) - now; end
+			local cdTotal = tonumber(s.cdTotal) or 0;
+			-- Read the cooldown straight from the game when the slot event did not carry it.
+			if cdLeft <= 0.05 then
+				local abilityId = s.abilityId;
+				if abilityId == nil and Player and Player.GetAbilities then
+					local all = Player.GetAbilities();
+					local slotted = (type(all) == "table" and type(all.slotted) == "table") and all.slotted or nil;
+					local entry = slotted and slotted[i] or nil;
+					if type(entry) == "table" then abilityId = entry.abilityId; end
+				end
+				if abilityId ~= nil and Player and Player.GetAbilityState then
+					local st = Player.GetAbilityState(abilityId);
+					if type(st) == "table" and type(st.requirements) == "table" then
+						local rem = tonumber(st.requirements.remainingCooldown) or 0;
+						local tot = tonumber(st.requirements.totalCooldown) or tonumber(st.requirements.cooldown) or 0;
+						if tot <= 0 and Player.GetAbilityInfo then
+							local info = Player.GetAbilityInfo(abilityId);
+							if type(info) == "table" then tot = tonumber(info.cooldown) or rem; end
+						end
+						if rem > 0.05 then
+							cdLeft = rem;
+							cdTotal = tot;
+							if cdTotal <= 0 then cdTotal = rem; end
+						end
+					end
+				end
+			end
+			local inCd = cdLeft > 0.05 and cdTotal > 0;
+			if W.icon and W.icon.SetParam then W.icon:SetParam("saturation", inCd and 0.25 or 1); end
+			if inCd then
+				local key = tostring(i) .. "/" .. tostring(math.floor(cdTotal + 0.5));
+				if W.cdKey ~= nil and W.cdLeft ~= nil and cdLeft > W.cdLeft + 0.4 then W.cdKey = nil; end
+				W.cdLeft = cdLeft;
+				if W.cdKey ~= key then
+					W.cdKey = key;
+					local pct = IB3D.Clamp(1 - (cdLeft / cdTotal), 0, 1);
+					if W.cd_arc then
+						W.cd_arc:SetParam("end-angle", -180 + pct * 360);
+						W.cd_arc:ParamTo("end-angle", 180, cdLeft);
+					end
+				end
+				if W.cd_back then W.cd_back:Show(true); end
+				if W.cd_arc then W.cd_arc:Show(true); end
+			else
+				W.cdKey = nil;
+				if W.cd_back then W.cd_back:Show(false); end
+				if W.cd_arc then W.cd_arc:Show(false); end
+			end
+			local buffLeft = nil;
+			if s.buffEnd == nil and type(payload) == "table" then
+				s.buffEnd = payload["buffEnd" .. i];
+				s.buffColor = s.buffColor or payload["buffColor" .. i];
+			end
+			if s.buffEnd ~= nil then
+				buffLeft = (tonumber(s.buffEnd) or 0) - now;
+				if buffLeft <= 0 then buffLeft = nil; end
+			end
+			local cdText = "";
+			if inCd then
+				if cdLeft >= 1 then cdText = tostring(math.ceil(cdLeft - 0.001)); else cdText = string.format("%.1f", cdLeft); end
+			end
+			IB3D.SetText(W.cd, cdText, true, "#FFFFFF");
+			-- 3D HUD slots do not show the green active-buff countdown. White cooldown stays.
+			IB3D.SetText(W.buff, "", false, s.buffColor or "#FFFFFF");
+			local charges = s.charges;
+			if charges == nil and type(payload) == "table" then charges = payload["charges" .. i]; end
+			if charges ~= nil then
+				IB3D.SetText(W.charges, tostring(math.floor(tonumber(charges) or 0)), true, "#FFFFFF");
+				if W.charges and W.charges.group then W.charges.group:Show(true); end
+			else
+				IB3D.SetText(W.charges, "", false, "#FFFFFF");
+				if W.charges and W.charges.group then W.charges.group:Show(false); end
+			end
+			-- keybind tag
+			if W.key then W.key:SetText(tostring(s.key or i)); end
+			-- slot 4 HKM charge ring
+			if i == 4 then
+				if type(payload) == "table" then
+					if s.hkmPct == nil then s.hkmPct = payload.hkmPct; end
+					if s.hkmSuper == nil then s.hkmSuper = payload.hkmSuper; end
+					if s.hkmReady == nil then s.hkmReady = payload.hkmReady; end
+					if s.hkmShowRing == nil then s.hkmShowRing = payload.hkmShowRing; end
+					if s.hkmShowPct == nil then s.hkmShowPct = payload.hkmShowPct; end
+					if s.hkmColor == nil then s.hkmColor = payload.hkmColor; end
+					if s.hkmFullColor == nil then s.hkmFullColor = payload.hkmFullColor; end
+				end
+				local pct = IB3D.HkmFraction(s.hkmPct);
+				local raw = tonumber(IB3D.superCharge);
+				if raw == nil then raw = tonumber(s.hkmSuper); end
+				-- Payload percent missing or 0: use the super-charge event UBar heard itself.
+				if pct == nil and raw ~= nil and raw == 0 then pct = 0; end
+				if (pct == nil or pct <= 0) and raw ~= nil and raw > 0 then
+					pct = IB3D.Clamp(raw / 100, 0, 1);
+					if pct >= 0.995 then pct = 1; end
+				end
+				-- Slot 4 ready (same check the live Action Bar uses to show full charge) means full.
+				local ready = (not IB3D.hkmSpent) and (pct == nil or pct >= 0.80) and ((s.hkmReady == true) or IB3D.Slot4Ready());
+				if ready and (pct == nil or pct < 0.999) then pct = 1; end
+				-- A negative super charge is not a real 0%. Do not show a fake 0%.
+				if pct ~= nil and pct <= 0 and raw ~= nil and raw < 0 and not ready then pct = nil; end
+				local showRing = pct ~= nil and s.hkmShowRing ~= false and pct > 0;
+				if W.charge_bg then W.charge_bg:Show(pct ~= nil and s.hkmShowRing ~= false); end
+				if W.charge then
+					if showRing then
+						local ringColor = s.hkmColor or "#5AE332";
+						if pct >= 0.999 then ringColor = s.hkmFullColor or "#FF4040"; end
+						local frameNum = IB3D.Clamp(math.floor(pct * 100 + 0.5), 1, 100);
+						W.charge:SetRegion("c" .. tostring(frameNum));
+						W.charge:SetParam("tint", ringColor);
+						W.charge:Show(true);
+						for _, b in ipairs(W.boost) do
+							if b then
+								b:SetRegion("c" .. tostring(frameNum));
+								b:SetParam("tint", ringColor);
+								b:Show(true);
+							end
+						end
+					else
+						W.charge:Show(false);
+						for _, b in ipairs(W.boost) do if b then b:Show(false); end end
+					end
+				end
+				local hkmText = "";
+				if pct ~= nil and s.hkmShowPct ~= false then hkmText = tostring(math.floor(pct * 100 + 0.5)) .. "%"; end
+				IB3D.SetText(IB3D.txt.hkm, hkmText, true, (pct ~= nil and pct >= 0.999) and (s.hkmFullColor or "#FF4040") or "#FFFFFF");
+			end
+		end
+	end
+end
+
+-- HKM charge as a 0..1 fraction. Accepts 0..1, 0..100 (percent) and never returns a negative.
+function IB3D.HkmFraction(v)
+	local pct = tonumber(v);
+	if pct == nil then return nil; end
+	if pct > 1.0001 then pct = pct / 100; end
+	return IB3D.Clamp(pct, 0, 1);
+end
+
+-- Bottom buff row list: active Fortify / Necrosis / Poison Trail timers from Abilities.lua,
+-- plus timed player status effects from Player.GetStatusEffects() when available.
+function IB3D.CollectBuffs()
+	local list = {};
+	local now = IB3D.Now();
+	local payload = IB3D.slots;
+	if type(payload) == "table" and type(payload.buffs) ~= "table" and tonumber(payload.buffCount) ~= nil then
+		for n = 1, tonumber(payload.buffCount) do
+			local bend = payload["bEnd" .. n];
+			if bend ~= nil then
+				local left = (tonumber(bend) or 0) - now;
+				if left > 0 then
+					table.insert(list, { left = left, duration = tonumber(payload["bDur" .. n]) or left, iconId = payload["bIcon" .. n], color = payload["bColor" .. n] or "#FFFFFF" });
+				end
+			end
+		end
+	end
+	if type(payload) == "table" and type(payload.buffs) == "table" then
+		for _, b in ipairs(payload.buffs) do
+			if type(b) == "table" and b.buffEnd ~= nil then
+				local left = (tonumber(b.buffEnd) or 0) - now;
+				if left > 0 then
+					table.insert(list, { left = left, duration = tonumber(b.duration) or left, iconId = b.iconId, color = b.color or "#FFFFFF" });
+				end
+			end
+		end
+	end
+	if Player and type(Player.GetStatusEffects) == "function" then
+		local fx = Player.GetStatusEffects();
+		if type(fx) == "table" then
+			local seenNow = {};
+			for _, e in pairs(fx) do
+				if type(e) == "table" then
+					local dur = tonumber(e.duration);
+					local left = nil;
+					local id = tostring(e.effect_id);
+					if dur ~= nil and dur > 0 and dur < 86400 then
+						local elapsed = tonumber(e.elapsed);
+						if elapsed ~= nil then
+							left = dur - elapsed;
+						else
+							-- no elapsed time reported: count down from when we first saw it
+							local seen = IB3D.statusSeen[id];
+							if seen == nil or math.abs((seen.dur or -1) - dur) > 0.01 then
+								seen = { at = now, dur = dur };
+								IB3D.statusSeen[id] = seen;
+							end
+							left = dur - (now - seen.at);
+						end
+					end
+					seenNow[id] = true;
+					if left ~= nil and left > 0 and #list < IB3D.MAX_BUFFS then
+						table.insert(list, { left = left, duration = dur, iconId = tonumber(e.iconId) or tonumber(e.icon_id), color = "#FFFFFF" });
+					end
+				end
+			end
+			for id in pairs(IB3D.statusSeen) do
+				if not seenNow[id] then IB3D.statusSeen[id] = nil; end
+			end
+		end
+	end
+	return list;
+end
+
+function IB3D.DrawBuffs()
+	if IB3D.buffBarShow == false then
+		for j = 1, IB3D.MAX_BUFFS do
+			local B = IB3D.buffW[j];
+			if B and B.group then B.group:Show(false); end
+		end
+		return;
+	end
+	local list = IB3D.CollectBuffs();
+	local n = math.min(#list, IB3D.MAX_BUFFS);
+	-- center the active badges under the skill row (slots span x 112..452, center 282)
+	local scale = IB3D.Clamp((tonumber(IB3D.buffScale) or 100) / 100, 0.5, 2.0);
+	local size = 151 * scale;
+	local pitch = 165 * scale;
+	local startX = 1966; -- left edge of the health bar, fill left to right
+	-- While the combat badge occupies slot 0 at startX, shift the buff badges right by one pitch.
+	if IB3D.CombatFraction and IB3D.CombatFraction() > 0 then startX = startX + pitch; end
+	-- Ring is 112% of the badge, so its bottom sits 1.06 * size below the group top.
+	-- Pin that bottom at 276 + headroom so the gap above the black box stays about 21 px.
+	local top = (276 + (IB3D.headroom or 120)) - size * 1.06;
+	for j = 1, IB3D.MAX_BUFFS do
+		local B = IB3D.buffW[j];
+		if B then
+			local b = (j <= n) and list[j] or nil;
+			if b then
+				B.group:SetDims("left:" .. string.format("%.1f", startX + (j - 1) * pitch) .. "; width:" .. string.format("%.1f", size) .. "; top:" .. string.format("%.1f", top) .. "; height:" .. string.format("%.1f", size));
+				B.group:Show(true);
+				if B.icon then
+					if b.iconId ~= nil then
+						if B.iconId ~= b.iconId and B.icon.SetIcon then B.icon:SetIcon(b.iconId); end
+						B.iconId = b.iconId;
+						B.icon:Show(true);
+					else
+						B.icon:Show(false);
+					end
+				end
+				if B.ring then
+					local frac = 1;
+					if b.duration and b.duration > 0 then frac = IB3D.Clamp(b.left / b.duration, 0, 1); end
+					local frameNum = IB3D.Clamp(math.ceil(frac * 100 - 0.001), 1, 100);
+					B.ring:SetRegion("c" .. tostring(frameNum));
+					B.ring:SetParam("tint", b.color or "#FFFFFF");
+					B.ring:Show(true);
+				end
+				if B.glow then B.glow:SetParam("tint", b.color or "#FFFFFF"); end
+				IB3D.SetText(B.secs, "", false, "#FFFFFF");
+			else
+				B.group:Show(false);
+			end
+		end
+	end
+end
+
+function IB3D.Draw()
+	if IB3D.FRAME == nil then return; end
+	IB3D.DrawHealth();
+	IB3D.DrawEnergy();
+	IB3D.DrawAmmo();
+	IB3D.DrawSlots();
+	IB3D.DrawBuffs();
+	IB3D.DrawCombat();
+end
+
+function IB3D.Update()
+	if not IB3D.enabled then
+		if IB3D.FRAME then IB3D.FRAME:Show(false); end
+		return;
+	end
+	if not IB3D.Create() then return; end
+	if not IB3D.WantVisible() then
+		IB3D.FRAME:Show(false);
+		return;
+	end
+	local ok = IB3D.Bind();
+	IB3D.FRAME:Show(ok);
+	if ok then IB3D.Draw(); end
+end
+
+function IB3D.Tick()
+	IB3D.cb = nil;
+	if IB3D.enabled then
+		IB3D.Update();
+		if callback then IB3D.cb = callback(IB3D.Tick, nil, IB3D.TICK); end
+	end
+end
+
+function IB3D.StartTick()
+	if IB3D.cb == nil and callback and IB3D.enabled then
+		IB3D.cb = callback(IB3D.Tick, nil, IB3D.TICK);
+	end
+end
+
+-- Re-apply normal card visibility (their own show / vehicle settings) after a toggle.
+function IB3D.RefreshNormal()
+	if UI and UI.General and UI.General.UpdateVisibility then UI.General.UpdateVisibility(); end
+	if IBAB.updateVisibility then IBAB.updateVisibility(); end
+end
+
+function IB3D.SetEnabled(on)
+	IB3D.enabled = (on == true);
+	IB3D.TellAbilities();
+	if IB3D.enabled then
+		IB3D.RequestSlots();
+		IB3D.StartTick();
+		IB3D.StartSway();
+	else
+		IB3D.SwayReset();
+	end
+	IB3D.Update();
+	IB3D.RefreshNormal();
+end
+
+-- Event from Abilities.lua with the slot 1-4 display state and active duration timers.
+-- Glide state from ON_PLAYER_GLIDE (args.gliding), the same event Infobucket Glider uses.
+function IB3D.Slot4Ready()
+	if not (Player and Player.GetAbilities and Player.GetAbilityState) then return false; end
+	local all = Player.GetAbilities();
+	local slotted = (type(all) == "table" and type(all.slotted) == "table") and all.slotted or nil;
+	local info4 = slotted and slotted[4] or nil;
+	if not info4 or not info4.abilityId then return false; end
+	local st = Player.GetAbilityState(info4.abilityId);
+	if type(st) ~= "table" or st.isReady ~= true then return false; end
+	local cd = (type(st.requirements) == "table") and tonumber(st.requirements.remainingCooldown) or 0;
+	return not (cd and cd > 0.05);
+end
+
+function IB3D.OnSuperCharge(args)
+	local amount = nil;
+	if type(args) == "table" then
+		amount = tonumber(args.amount);
+	elseif type(args) == "number" then
+		amount = args;
+	end
+	if amount ~= nil then local nowSec = (System and System.GetClientTime and (tonumber(System.GetClientTime()) or 0) / 1000) or 0; if IB3D.hkmSpent and amount >= 99 and (nowSec - (IB3D.hkmSpentAt or 0)) < 2.0 then return; end; IB3D.superCharge = amount; IB3D.hkmSpent = false; end
+	if IB3D.enabled and IB3D.FRAME and IB3D.WantVisible() then
+		IB3D.DrawSlots();
+	end
+end
+
+function IB3D.OnGlide(args)
+	local state = args and args.gliding;
+	IB3D.gliding = (state == true or tonumber(state) == 1);
+end
+
+function IB3D.OnExitZone()
+	IB3D.gliding = false;
+end
+
+function IB3D.OnSlots(args)
+	if type(args) ~= "table" then return; end
+	IB3D.slots = args;
+	if not IB3D.dbgDone and log then
+		IB3D.dbgDone = true;
+		IB3D.ReadDirectIcons();
+		local parts = {};
+		local slots = (type(args.slots) == "table") and args.slots or {};
+		for i = 1, 4 do
+			local sl = (type(slots[i]) == "table") and slots[i] or {};
+			parts[#parts + 1] = i .. ":ab=" .. tostring(sl.abilityId) .. ",icon=" .. tostring(sl.iconId) .. ",direct=" .. tostring(IB3D.directIcons[i]);
+		end
+		local s4 = (type(slots[4]) == "table") and slots[4] or {};
+		local w1 = IB3D.slotW[1];
+		log("[3DHUD-DBG] " .. table.concat(parts, " ") .. " hkmPct=" .. tostring(s4.hkmPct) .. " super=" .. tostring(s4.hkmSuper) .. " ready=" .. tostring(s4.hkmReady) .. " iconWidget=" .. tostring(w1 ~= nil and w1.icon ~= nil) .. " setIcon=" .. tostring(w1 ~= nil and w1.icon ~= nil and w1.icon.SetIcon ~= nil));
+	end
+	if IB3D.enabled and IB3D.FRAME and IB3D.WantVisible() then
+		IB3D.DrawSlots();
+		IB3D.DrawBuffs();
+	end
+end
+
+-- Event from Abilities.lua when it loads / the player is ready: resend the 3D HUD state.
+function IB3D.OnSyncRequest(args)
+	IB3D.TellAbilities();
+end
+
+-- Movement sway (experimental, Dec 25, 2026).
+-- No player velocity API exists in this client (only Player.GetPosition()), so speed is
+-- estimated from the change in Player.GetPosition() between updates.
+-- Per-frame updates: stock lib_VisualSlotter.lua schedules "a callback that's executed every
+-- frame" with callback(fn, nil, 0.001) and measures time with System.GetFrameDuration().
+IB3D.SWAY_FRAME_DELAY = 0.001;
+IB3D.SWAY_REF_DEPTH = 13.2;   -- amplitude is tuned for Offset Y 13.2 m and grows with distance
+IB3D.SWAY_X_M = 0.25;         -- max horizontal sway at 100% and reference depth (meters)
+IB3D.SWAY_Z_M = 0.12;         -- max vertical bob at 100% and reference depth (meters)
+IB3D.SWAY_Y_M = 0.30;         -- max forward/back depth sway at 100% and reference depth (meters)
+IB3D.SWAY_FULL_SPEED = 6.0;   -- m/s at which sway reaches full amplitude
+IB3D.SWAY_HOLD = 0.15;        -- seconds a measured speed is held when position has not stepped yet
+
+
+-- Sway strength from horizontal speed.
+-- 0 m/s = 0, walk 4-7 m/s = 0.45-0.65, run about 8 m/s = 1.0, sprint 11-14 m/s = 1.35-1.65, then held at 1.65.
+function IB3D.SwayGain(speed)
+	local v = tonumber(speed) or 0;
+	if v <= 0 then return 0; end
+	local pts = {
+		{ 0, 0 },
+		{ 4, 0.45 },
+		{ 7, 0.65 },
+		{ 8, 1.00 },
+		{ 11, 1.35 },
+		{ 14, 1.65 },
+	};
+	if v >= 14 then return 1.65; end
+	for i = 2, #pts do
+		if v <= pts[i][1] then
+			local a = pts[i - 1];
+			local b = pts[i];
+			local t = (v - a[1]) / (b[1] - a[1]);
+			-- smoothstep inside each segment so the change stays smooth
+			t = t * t * (3 - 2 * t);
+			return a[2] + (b[2] - a[2]) * t;
+		end
+	end
+	return 1.65;
+end
+
+function IB3D.SwayActive()
+	return IB3D.enabled == true and (tonumber(IB3D.sway) or 0) > 0;
+end
+
+function IB3D.SwayReset()
+	IB3D.swayX = 0; IB3D.swayY = 0; IB3D.swayZ = 0; IB3D.swayAmp = 0; IB3D.swaySpeed = 0;
+	IB3D.swayLastPos = nil; IB3D.swayLastTime = nil;
+	IB3D.swayFrame = 0; IB3D.swayPendingDt = 0;
+	IB3D.swayMoveAge = 99; IB3D.swayRawSpeed = 0;
+end
+
+function IB3D.FrameDt()
+	local dt = nil;
+	if System and System.GetFrameDuration then dt = tonumber(System.GetFrameDuration()); end
+	if dt == nil or dt <= 0 then
+		local now = IB3D.Now();
+		if IB3D.swayLastTime ~= nil then dt = now - IB3D.swayLastTime; end
+	end
+	IB3D.swayLastTime = IB3D.Now();
+	return IB3D.Clamp(dt or 0.016, 0.001, 0.1);
+end
+
+function IB3D.SwayTick()
+	IB3D.swayCb = nil;
+	if not IB3D.SwayActive() then
+		IB3D.SwayReset();
+		if IB3D.ANCHOR then IB3D.ApplyPlacement(); end
+		return;
+	end
+	local frameDt = IB3D.FrameDt();
+	IB3D.swayPendingDt = IB3D.swayPendingDt + frameDt;
+	IB3D.swayFrame = IB3D.swayFrame + 1;
+	local skip = (IB3D.swayRate == "half") and (IB3D.swayFrame % 2 == 1);
+	if not skip then
+		local dt = IB3D.Clamp(IB3D.swayPendingDt, 0.001, 0.1);
+		IB3D.swayPendingDt = 0;
+		IB3D.SwayStep(dt);
+	end
+	if callback then IB3D.swayCb = callback(IB3D.SwayTick, nil, IB3D.SWAY_FRAME_DELAY); end
+end
+
+function IB3D.SwayStep(dt)
+	local moved = false;
+	local measured = nil;
+	if Player and Player.GetPosition then
+		local pos = Player.GetPosition();
+		if type(pos) == "table" then
+			local last = IB3D.swayLastPos;
+			if last ~= nil then
+				local dx = (tonumber(pos.x) or 0) - (tonumber(last.x) or 0);
+				local dy = (tonumber(pos.y) or 0) - (tonumber(last.y) or 0);
+				local dz = (tonumber(pos.z) or 0) - (tonumber(last.z) or 0);
+				local dist = math.sqrt(dx * dx + dz * dz); -- horizontal speed only
+				if dist > 0.0005 then
+					moved = true;
+					measured = dist / dt;
+					IB3D.swayLastPos = { x = pos.x, y = pos.y, z = pos.z };
+				end
+			else
+				IB3D.swayLastPos = { x = pos.x, y = pos.y, z = pos.z };
+			end
+		end
+	end
+	if IB3D.gliding then
+		-- gliding: treat as not moving so sway eases back to the saved offsets
+		moved = false;
+		IB3D.swayRawSpeed = 0;
+		IB3D.swayMoveAge = 99;
+		if Player and Player.GetPosition then
+			local pos = Player.GetPosition();
+			if type(pos) == "table" then IB3D.swayLastPos = { x = pos.x, y = pos.y, z = pos.z }; end
+		end
+	end
+	if moved then
+		IB3D.swayMoveAge = 0;
+		if measured > 40 then measured = IB3D.swayRawSpeed; end   -- teleport / respawn jump: ignore
+		IB3D.swayRawSpeed = measured;
+	else
+		IB3D.swayMoveAge = IB3D.swayMoveAge + dt;
+		-- position may simply not have stepped this frame: hold the last speed briefly
+		if IB3D.swayMoveAge > IB3D.SWAY_HOLD then IB3D.swayRawSpeed = 0; end
+	end
+	-- exponential moving average on speed
+	IB3D.swaySpeed = IB3D.swaySpeed + (IB3D.swayRawSpeed - IB3D.swaySpeed) * math.min(1, dt * 8);
+	local target = IB3D.SwayGain(IB3D.swaySpeed);
+	if target < 0.03 then target = 0; end
+	if IB3D.gliding then
+		IB3D.swaySpeed = 0;
+		target = 0;
+	end
+	IB3D.swayAmp = IB3D.swayAmp + (target - IB3D.swayAmp) * math.min(1, dt * 5);
+
+	local mult = (tonumber(IB3D.sway) or 0) / 100;
+	local dist = math.max(1, math.abs(tonumber(IB3D.depth) or 0) / IB3D.SWAY_REF_DEPTH);
+	local amp = IB3D.swayAmp * mult * dist;
+	if IB3D.swayAmp > 0.001 then
+		IB3D.swayPhase = IB3D.swayPhase + dt * (5.0 + 3.0 * target);
+		if IB3D.swayPhase > math.pi * 2 then IB3D.swayPhase = IB3D.swayPhase - math.pi * 2; end
+	end
+	local tx = math.sin(IB3D.swayPhase) * IB3D.SWAY_X_M * amp;
+	local ty = math.cos(IB3D.swayPhase) * IB3D.SWAY_Y_M * amp;
+	local tz = math.sin(IB3D.swayPhase * 2) * IB3D.SWAY_Z_M * amp;
+	local nx, ny, nz;
+	if target == 0 then
+		-- standing still: ease exactly back to the saved offsets
+		local k = math.max(0, 1 - dt * 6);
+		nx = IB3D.swayX * k;
+		ny = (IB3D.swayY or 0) * k;
+		nz = IB3D.swayZ * k;
+		if math.abs(nx) < 0.002 then nx = 0; end
+		if math.abs(ny) < 0.002 then ny = 0; end
+		if math.abs(nz) < 0.002 then nz = 0; end
+	else
+		-- smooth toward the sway target so frame-rate updates stay fluid
+		local k = math.min(1, dt * 20);
+		nx = IB3D.swayX + (tx - IB3D.swayX) * k;
+		ny = (IB3D.swayY or 0) + (ty - (IB3D.swayY or 0)) * k;
+		nz = IB3D.swayZ + (tz - IB3D.swayZ) * k;
+	end
+	IB3D.swayX = nx;
+	IB3D.swayY = ny;
+	IB3D.swayZ = nz;
+	if IB3D.ANCHOR and IB3D.FRAME then IB3D.ApplyPlacement(); end
+end
+
+function IB3D.StartSway()
+	if IB3D.swayCb == nil and callback and IB3D.SwayActive() then
+		IB3D.swayLastPos = nil; IB3D.swayLastTime = nil;
+		IB3D.swayPendingDt = 0; IB3D.swayFrame = 0;
+		IB3D.swayCb = callback(IB3D.SwayTick, nil, IB3D.SWAY_FRAME_DELAY);
+	end
+end
+
+
+-- Biggest stock font is UbuntuMedium_50, so ammo is scaled up. Scale is around the center,
+-- so each group is shifted left to keep its right edge and the gap to the bars.
+IB3D.MAG_SCALE = 2.8;
+IB3D.RES_SCALE = 1.8;
+function IB3D.ScaleAmmo(R)
+	if R == nil then return; end
+	local function place(name, scale, left0, top, width, height)
+		local g = R:GetChild(name);
+		if g == nil then return; end
+		local left = left0 + width * (1 - scale) / 2;
+		if g.SetDims then
+			g:SetDims("left:" .. string.format("%.1f", left) .. "; width:" .. tostring(width) .. "; top:" .. tostring(top) .. "; height:" .. tostring(height));
+		end
+	end
+	place("mag", IB3D.MAG_SCALE, 700, 216, 324, 108);
+	place("res", IB3D.RES_SCALE, 700, 382, 324, 96);
+end
+
+function IB3D.ApplyBackplate()
+	local bp = IB3D.backplateW;
+	if bp == nil then return; end
+	local on = IB3D.backplate ~= false;
+	bp:Show(on);
+	-- Root alpha already applies overall HUD opacity, so only the backplate slider is set here.
+	bp:SetParam("alpha", IB3D.Clamp(tonumber(IB3D.backplateAlpha) or 80, 0, 100) / 100);
+end
+
+function IB3D.RegisterOptions()
+	local ST = { "3D HUD" };
+	local function Slider(id, label, default, lo, hi, inc, fmt, suffix, tip)
+		if InterfaceOptions.AddSlider then
+			InterfaceOptions.AddSlider({ id = id, label = label, default = default, min = lo, max = hi, inc = inc, format = fmt, suffix = suffix, subtab = ST, tooltip = tip });
+		end
+	end
+	InterfaceOptions.AddCheckBox({ id = "ActionBar3DHudEnable", label = "Enable 3D HUD", default = false, subtab = ST,
+		tooltip = "Shows the 3D HUD beside your character and hides the normal Health, Ammo, Energy and skill slots 1-4. Calldowns 5-8 and Target Info stay as they are." });
+	InterfaceOptions.AddCheckBox({ id = "ActionBar3DHudFlip", label = "Flip drain direction", default = false, subtab = ST,
+		tooltip = "Off: Health and Energy drain to the left (fill stays on the left). On: both drain to the right (fill stays on the right)." });
+	Slider("ActionBar3DHudScale", "Scale", 100, 25, 400, 5, nil, "%", nil);
+	Slider("ActionBar3DHudOpacity", "Opacity", 100, 10, 100, 5, nil, "%", nil);
+	InterfaceOptions.AddCheckBox({ id = "ActionBar3DHudBackplate", label = "Show backplate", default = true, subtab = ST,
+		tooltip = "Shows a faded dark backplate behind the 3D HUD." });
+	Slider("ActionBar3DHudBackplateAlpha", "Backplate opacity", 80, 0, 100, 5, nil, "%", "Opacity of the black box behind the Health and Energy bars. 100% is solid black. Overall HUD opacity still applies.");
+	Slider("ActionBar3DHudOffsetX", "Offset X", 2.0, -30, 30, 0.1, "%0.1f", " m", "Side offset in meters (positive = right).");
+	Slider("ActionBar3DHudOffsetY", "Offset Y", 13.2, -30, 30, 0.1, "%0.1f", " m", "Forward offset in meters (distance in front of the camera).");
+	Slider("ActionBar3DHudOffsetZ", "Offset Z", -4.4, -30, 30, 0.1, "%0.1f", " m", "Up/down offset in meters.");
+	Slider("ActionBar3DHudAngleX", "Angle X", 15, -90, 90, 5, nil, " deg", "Rotation around the X axis.");
+	Slider("ActionBar3DHudAngleY", "Angle Y", 0, -90, 90, 5, nil, " deg", "Rotation around the Y axis.");
+	Slider("ActionBar3DHudAngleZ", "Angle Z", 25, -90, 90, 5, nil, " deg", "Rotation around the Z axis.");
+	Slider("ActionBar3DHudSway", "Movement sway", 100, 0, 300, 10, nil, "%", "Adds a small left/right, up/down, and forward/back wiggle while you move. 0% turns it off; higher values add more wiggle.");
+	if InterfaceOptions.AddColorPicker then
+		InterfaceOptions.AddColorPicker({ id = "ActionBar3DHudMagColor", label = "Magazine ammo color", default = { tint = "E6C245", alpha = 1 }, subtab = ST });
+		InterfaceOptions.AddColorPicker({ id = "ActionBar3DHudResColor", label = "Reserve ammo color", default = { tint = "B8860B", alpha = 1 }, subtab = ST });
+		InterfaceOptions.AddColorPicker({ id = "ActionBar3DHudHpBarColor", label = "Health bar color", default = { tint = "22C832", alpha = 1 }, subtab = ST });
+		InterfaceOptions.AddColorPicker({ id = "ActionBar3DHudHpTextColor", label = "Health number color", default = { tint = "FFFFFF", alpha = 1 }, subtab = ST });
+		InterfaceOptions.AddColorPicker({ id = "ActionBar3DHudEnBarColor", label = "Energy bar color", default = { tint = "3FA9F5", alpha = 1 }, subtab = ST });
+		InterfaceOptions.AddColorPicker({ id = "ActionBar3DHudEnTextColor", label = "Energy percentage color", default = { tint = "FFFFFF", alpha = 1 }, subtab = ST });
+	end
+	Slider("ActionBar3DHudMagSize", "Magazine ammo size", 100, 50, 200, 5, nil, "%", "Scales the magazine number. 100% is the current size.");
+	Slider("ActionBar3DHudResSize", "Reserve ammo size", 100, 50, 200, 5, nil, "%", "Scales the reserve number. 100% is the current size.");
+	Slider("ActionBar3DHudHpSize", "Health number size", 100, 50, 200, 5, nil, "%", "Scales the health number. 100% is the current size. The number grows to the right of the Health bar.");
+	Slider("ActionBar3DHudEnSize", "Energy percentage size", 100, 50, 200, 5, nil, "%", "Scales the energy percentage. 100% is the current size.");
+	-- Buff scale and Show Combat Buff moved to the "Buff Bar" sub-tab (same option ids).
+	if InterfaceOptions.AddChoiceMenu and InterfaceOptions.AddChoiceEntry then
+		InterfaceOptions.AddChoiceMenu({ id = "ActionBar3DHudSwayRate", label = "Sway update rate", default = "full", subtab = ST,
+			tooltip = "Full frame rate updates the sway every frame. Half frame rate updates it every other frame." });
+		InterfaceOptions.AddChoiceEntry({ menuId = "ActionBar3DHudSwayRate", val = "full", label = "Full frame rate", subtab = ST });
+		InterfaceOptions.AddChoiceEntry({ menuId = "ActionBar3DHudSwayRate", val = "half", label = "Half frame rate", subtab = ST });
+	end
+end
+
+-- Camera Attachment sliders (same option IDs as before, so saved values carry over).
+function IB3D.SectionOption(id, val)
+	local map = {
+		ActionBar3DHudOffsetX = "side", ActionBar3DHudOffsetY = "depth", ActionBar3DHudOffsetZ = "height",
+		ActionBar3DHudAngleX = "rotX", ActionBar3DHudAngleY = "rotY", ActionBar3DHudAngleZ = "rotZ",
+	};
+	local key = map[id];
+	if key == nil then return false; end
+	local n = tonumber(val);
+	if n == nil then return true; end
+	if key == "rotX" or key == "rotY" or key == "rotZ" then
+		n = IB3D.Clamp(n, -90, 90);
+	else
+		n = IB3D.Clamp(n, -30, 30);
+	end
+	IB3D[key] = n;
+	IB3D.ApplyTransform();
+	return true;
+end
+
+-- Returns true when the option belongs to the 3D HUD.
+function IB3D.OnOption(id, val)
+	if id == "ActionBar3DHudEnable" then
+		IB3D.SetEnabled(IBPortToBool(val, false));
+	elseif id == "ActionBar3DHudFlip" then
+		IB3D.flip = IBPortToBool(val, false);
+		IB3D.DrawCombat();
+		IB3D.Update();
+	elseif id == "ActionBar3DHudScale" then
+		IB3D.scale = tonumber(val) or 100;
+		IB3D.ApplyTransform();
+	elseif id == "ActionBar3DHudOpacity" then
+		IB3D.opacity = tonumber(val) or 100;
+		IB3D.ApplyTransform();
+		IB3D.ApplyBackplate();
+	elseif id == "ActionBar3DHudBackplate" then
+		IB3D.backplate = IBPortToBool(val, true);
+		IB3D.ApplyBackplate();
+	elseif id == "ActionBar3DHudBackplateAlpha" then
+		IB3D.backplateAlpha = IB3D.Clamp(tonumber(val) or 80, 0, 100);
+		IB3D.ApplyBackplate();
+	elseif id == "ActionBar3DHudSway" then
+		IB3D.sway = IB3D.Clamp(tonumber(val) or 100, 0, 300);
+		if IB3D.SwayActive() then
+			IB3D.StartSway();
+		else
+			IB3D.SwayReset();
+			if IB3D.ANCHOR then IB3D.ApplyPlacement(); end
+		end
+	elseif id == "ActionBar3DHudSwayRate" then
+		IB3D.swayRate = (val == "half") and "half" or "full";
+		IB3D.swayFrame = 0;
+	elseif id == "ActionBar3DHudMagColor" then
+		IB3D.magColor = IBPortColorHex(val) or IB3D.magColor;
+		IB3D.DrawAmmo();
+	elseif id == "ActionBar3DHudResColor" then
+		IB3D.resColor = IBPortColorHex(val) or IB3D.resColor;
+		IB3D.DrawAmmo();
+	elseif id == "ActionBar3DHudHpBarColor" then
+		IB3D.hpBarColor = IBPortColorHex(val) or IB3D.hpBarColor;
+		IB3D.DrawHealth();
+	elseif id == "ActionBar3DHudHpTextColor" then
+		IB3D.hpTextColor = IBPortColorHex(val) or IB3D.hpTextColor;
+		IB3D.DrawHealth();
+	elseif id == "ActionBar3DHudEnBarColor" then
+		IB3D.enBarColor = IBPortColorHex(val) or IB3D.enBarColor;
+		IB3D.DrawEnergy();
+	elseif id == "ActionBar3DHudEnTextColor" then
+		IB3D.enTextColor = IBPortColorHex(val) or IB3D.enTextColor;
+		IB3D.DrawEnergy();
+	elseif id == "ActionBar3DHudMagSize" then
+		IB3D.magSize = IB3D.SnapSize(val);
+		IB3D.ApplySizeChoice();
+		IB3D.DrawAmmo();
+	elseif id == "ActionBar3DHudResSize" then
+		IB3D.resSize = IB3D.SnapSize(val);
+		IB3D.ApplySizeChoice();
+		IB3D.DrawAmmo();
+	elseif id == "ActionBar3DHudHpSize" then
+		IB3D.hpSize = IB3D.SnapSize(val);
+		IB3D.ApplySizeChoice();
+		IB3D.DrawHealth();
+	elseif id == "ActionBar3DHudEnSize" then
+		IB3D.enSize = IB3D.SnapSize(val);
+		IB3D.ApplySizeChoice();
+		IB3D.DrawEnergy();
+	elseif id == "ActionBarBuffBarShowCombat" then
+		IB3D.showCombat = IBPortToBool(val, true);
+		IB3D.DrawCombat();
+		IB3D.DrawBuffs();
+		IBPortApplyBuffBarOptions();
+	elseif id == "ActionBarBuffBarShow" then
+		IB3D.buffBarShow = IBPortToBool(val, true);
+		IB3D.DrawBuffs();
+		IB3D.DrawCombat();
+		IBPortApplyBuffBarOptions();
+	elseif id == "ActionBarBuffBarDir" then
+		IB3D.buffBarDir = tostring(val or "right");
+		IBPortApplyBuffBarOptions();
+	elseif id == "ActionBarBuffBarScale" then
+		IB3D.buffScale = IB3D.Clamp(tonumber(val) or 100, 50, 200);
+		IB3D.DrawBuffs();
+		IB3D.DrawCombat();
+		IBPortApplyBuffBarOptions();
+	elseif IB3D.SectionOption(id, val) then
+		-- handled (Camera Attachment offset/angle)
+	else
+		return false;
+	end
+	return true;
+end
+
+-- Buff Bar sub-tab (flat Action Bar buff bar and 3D Action Bar buff row).
+-- Existing option ids are kept so saved settings carry over.
+IB3D.buffBarShow = true;
+IB3D.buffBarDir = "right";
+function IB3D.RegisterBuffBarOptions()
+	local BT = { "Buff Bar" };
+	InterfaceOptions.AddCheckBox({ id = "ActionBarBuffBarShow", label = "Show buff bar", default = true, subtab = BT,
+		tooltip = "Shows the buff bar (flat Action Bar and 3D Action Bar). Off hides it." });
+	if InterfaceOptions.AddSlider then
+		InterfaceOptions.AddSlider({ id = "ActionBarBuffBarScale", label = "Buff scale", default = 100, min = 50, max = 200, inc = 5, suffix = "%", subtab = BT,
+			tooltip = "Scales the buff badges. 100% is the current size." });
+	end
+	if InterfaceOptions.AddChoiceMenu and InterfaceOptions.AddChoiceEntry then
+		InterfaceOptions.AddChoiceMenu({ id = "ActionBarBuffBarDir", label = "Expand direction", default = "right", subtab = BT,
+			tooltip = "Which way the flat buff bar grows from its first badge. Right is the default." });
+		InterfaceOptions.AddChoiceEntry({ menuId = "ActionBarBuffBarDir", val = "right", label = "Right", subtab = BT });
+		InterfaceOptions.AddChoiceEntry({ menuId = "ActionBarBuffBarDir", val = "left", label = "Left", subtab = BT });
+		InterfaceOptions.AddChoiceEntry({ menuId = "ActionBarBuffBarDir", val = "up", label = "Up", subtab = BT });
+		InterfaceOptions.AddChoiceEntry({ menuId = "ActionBarBuffBarDir", val = "down", label = "Down", subtab = BT });
+	end
+	InterfaceOptions.AddCheckBox({ id = "ActionBarBuffBarShowCombat", label = "Show Combat Buff", default = true, subtab = BT,
+		tooltip = "Shows the crossed swords badge during combat and moves the buff badges one slot over. Off hides the badge and leaves the buff badges in place." });
+end
+
+-- 3D HUD options are registered last, after IB3D.RegisterOptions is defined above,
+-- so the "3D HUD" subtab comes after the existing Action Bar subtabs.
+
+IBV3 = {
+	enabled = false,
+	hideStock = true,
+	preview = false,
+	unitMph = false,
+	offX = 2.0, offY = 13.2, offZ = -4.4,
+	angX = 15, angY = 0, angZ = 25,
+	backplate = true, backplateAlpha = 80,
+	scale = 100,
+	speedColor = "#FFFFFF",
+	hpColor = "#22C832",
+	rpmColor = "#3FA9F5",
+	style = "arc",
+	FRAME = nil, ANCHOR = nil, PIVOT = nil, ROOT = nil,
+	bound = false,
+	speed = 0, gear = "1", rpmFrac = 0,
+	hp = 850, maxHp = 850,
+	haveData = false,
+}
+
+function IBV3.Clamp(n, lo, hi)
+	n = tonumber(n) or 0;
+	if n < lo then return lo; end
+	if n > hi then return hi; end
+	return n;
+end
+
+function IBV3.ToBool(v, default)
+	if v == nil then return default; end
+	if v == false or v == "false" or v == 0 or v == "0" then return false; end
+	return true;
+end
+
+function IBV3.Hex2(n)
+	n = math.floor((tonumber(n) or 0) + 0.5);
+	if n < 0 then n = 0; end
+	if n > 255 then n = 255; end
+	local digits = "0123456789ABCDEF";
+	local hi = math.floor(n / 16);
+	local lo = n % 16;
+	return string.sub(digits, hi + 1, hi + 1) .. string.sub(digits, lo + 1, lo + 1);
+end
+
+function IBV3.NormalizeTint(color)
+	local hex = tostring(color or ""):gsub("#", "");
+	hex = hex:gsub("[^0-9A-Fa-f]", "");
+	if #hex == 8 then hex = string.sub(hex, 3); end
+	if #hex ~= 6 then return "#22C832"; end
+	return "#" .. string.upper(hex);
+end
+
+function IBV3.HealthColor(ratio)
+	ratio = IBV3.Clamp(ratio, 0, 1);
+	if ratio >= 0.5 then
+		return IBV3.NormalizeTint(IBV3.hpColor or "#22C832");
+	end
+	local yellow = { 242, 201, 36 };
+	local red = { 230, 38, 38 };
+	local t = ratio / 0.5;
+	local function mix(a, b)
+		return a + (b - a) * t;
+	end
+	return "#" .. IBV3.Hex2(mix(red[1], yellow[1])) .. IBV3.Hex2(mix(red[2], yellow[2])) .. IBV3.Hex2(mix(red[3], yellow[3]));
+end
+
+function IBV3.BindText(parent, name)
+	if parent == nil then return nil; end
+	local g = parent:GetChild(name);
+	if g == nil then return nil; end
+	local hi = g:GetChild("hi");
+	-- Speed text sits under speedscale (scale:2 at 0,0 of the positioned slot).
+	if hi == nil then
+		local sc = g:GetChild("speedscale");
+		if sc then hi = sc:GetChild("hi"); end
+	end
+	-- Arc MPH, gear, and HP text sit under textscale (scale 1.4 at 0,0).
+	if hi == nil then
+		local sc = g:GetChild("textscale");
+		if sc then hi = sc:GetChild("hi"); end
+	end
+	if hi == nil then return nil; end
+	return { t = hi:GetChild("t"), o = { hi:GetChild("o1"), hi:GetChild("o2"), hi:GetChild("o3"), hi:GetChild("o4") } };
+end
+
+function IBV3.SetText(T, text, color)
+	if T == nil then return; end
+	text = tostring(text or "");
+	if T.t then
+		T.t:SetText(text);
+		if color then T.t:SetTextColor(color); end
+	end
+	for _, w in ipairs(T.o or {}) do
+		if w then w:SetText(text); end
+	end
+end
+
+function IBV3.EulerToAxisAngle(rx, ry, rz)
+	rx = math.rad(tonumber(rx) or 0) / 2;
+	ry = math.rad(tonumber(ry) or 0) / 2;
+	rz = math.rad(tonumber(rz) or 0) / 2;
+	local cx, sx = math.cos(rx), math.sin(rx);
+	local cy, sy = math.cos(ry), math.sin(ry);
+	local cz, sz = math.cos(rz), math.sin(rz);
+	local qw = cx * cy * cz - sx * sy * sz;
+	local qx = sx * cy * cz + cx * sy * sz;
+	local qy = cx * sy * cz - sx * cy * sz;
+	local qz = cx * cy * sz + sx * sy * cz;
+	if qw < 0 then qw, qx, qy, qz = -qw, -qx, -qy, -qz; end
+	local len = math.sqrt(qx * qx + qy * qy + qz * qz);
+	if len < 0.000001 then
+		return { axis = { x = 0, y = 1, z = 0 }, angle = 0 };
+	end
+	local angle = math.deg(2 * math.atan2(len, qw));
+	return { axis = { x = qx / len, y = qy / len, z = qz / len }, angle = angle };
+end
+
+function IBV3.Create()
+	if IBV3.FRAME ~= nil then return true; end
+	if Component.CreateFrame == nil then return false; end
+	local F = Component.CreateFrame("TrackingFrame", "IB3DVehicle");
+	if F == nil then return false; end
+	F:SetBounds(-450, -210, 900, 420);
+	F:SetScene("world");
+	F:SetParam("cullalpha", 1);
+	if F.SetCanTakeFocus then F:SetCanTakeFocus(false); end
+	IBV3.FRAME = F;
+	IBV3.ANCHOR = F:GetAnchor();
+	local G = Component.CreateWidget("V3Panel", F);
+	if G == nil then return false; end
+	IBV3.ROOT = G:GetChild("root") or G;
+	local R = IBV3.ROOT;
+	IBV3.styles = {};
+	for _, name in ipairs({ "minimal", "stacked", "arc" }) do
+		local G2 = R:GetChild(name);
+		local st = { root = G2 };
+		if G2 then
+			st.backplate = G2:GetChild("backplate");
+			st.speed = IBV3.BindText(G2, "speed");
+			st.unit = IBV3.BindText(G2, "unit");
+			st.gearlbl = IBV3.BindText(G2, "gearlbl");
+			st.gear = IBV3.BindText(G2, "gear");
+			st.hp = IBV3.BindText(G2, "hp");
+			st.rpmlbl = IBV3.BindText(G2, "rpmlbl");
+			local hpbar = G2:GetChild("hpbar");
+			st.hpFill = hpbar and hpbar:GetChild("fill") or nil;
+			st.heart = G2:GetChild("heart");
+			st.ticks = {};
+			for i = 1, 22 do st.ticks[i] = G2:GetChild("tick" .. i); end
+			st.hpseg = {};
+			for i = 1, 10 do st.hpseg[i] = G2:GetChild("hpseg" .. i); end
+			st.rpm = {};
+			for i = 1, 16 do st.rpm[i] = G2:GetChild("rpm" .. i); end
+		end
+		IBV3.styles[name] = st;
+	end
+	F:Show(false);
+	return true;
+end
+
+function IBV3.ApplyTransform()
+	local A = IBV3.ANCHOR;
+	if A == nil then return; end
+	local P = IBV3.PIVOT;
+	if P == nil and Component.CreateAnchor then
+		P = Component.CreateAnchor("IB3DVehiclePivot");
+		if P then
+			if P.SetScene then P:SetScene("world"); end
+			if P.BindToCamera then P:BindToCamera(); end
+			if A.SetParent then A:SetParent(P); end
+			IBV3.PIVOT = P;
+		end
+	end
+	-- Same default scale as the 3D Action Bar: 0.25 at 100%.
+	-- Firefall widens camera FOV as vehicle speed rises, making world-anchored HUDs appear smaller;
+	-- gently scale up with speed (up to +25% at 100 km/h) so apparent size stays steady while driving.
+	local speedBoost = 1.0;
+	if IBV3.inVehicle and not IBV3.preview and not IBV3.abpVehicle then
+		local kmh = tonumber(IBV3.speedKmh) or 0;
+		speedBoost = 1.0 + 0.25 * IBV3.Clamp(kmh / 100, 0, 1);
+	end
+	local s = 0.25 * (IBV3.Clamp(IBV3.scale, 25, 400) / 100) * speedBoost;
+	A:SetParam("scale", { x = s, y = s, z = s });
+	A:SetParam("translation", {
+		x = tonumber(IBV3.offX) or 2.0,
+		y = tonumber(IBV3.offY) or 13.2,
+		z = tonumber(IBV3.offZ) or -4.4,
+	});
+	A:SetParam("rotation", IBV3.EulerToAxisAngle(IBV3.angX, IBV3.angY, IBV3.angZ));
+end
+
+function IBV3.WantVisible()
+	if not IBV3.enabled then return false; end
+	if not IBAB.state().hudVisible then return false; end
+	if IBV3.preview or IBV3.abpVehicle then return true; end
+	return IBV3.inVehicle and IBV3.driver and IBV3.isGV;
+end
+
+function IBV3.Draw()
+	if not IBV3.Create() then return; end
+	IBV3.ApplyTransform();
+	local show = IBV3.WantVisible();
+	IBV3.FRAME:Show(show);
+	local style = IBV3.style;
+	if style ~= "stacked" and style ~= "minimal" then style = "arc"; end
+	-- Arc uses a taller canvas so the enlarged circle and health row fit.
+	-- Keep the canvas centered on the anchor so position, tilt, and scale stay put.
+	if style == "arc" then
+		IBV3.FRAME:SetBounds(-450, -280, 900, 560);
+	else
+		IBV3.FRAME:SetBounds(-450, -210, 900, 420);
+	end
+	for _, name in ipairs({ "minimal", "stacked", "arc" }) do
+		local st = IBV3.styles and IBV3.styles[name];
+		if st and st.root then st.root:Show(name == style); end
+	end
+	local st = IBV3.styles and IBV3.styles[style];
+	if st == nil then return; end
+	if st.backplate then
+		st.backplate:Show(IBV3.backplate ~= false);
+		local box = st.backplate:GetChild("box");
+		if box then box:SetParam("alpha", IBV3.Clamp(IBV3.backplateAlpha, 0, 100) / 100); end
+	end
+	local useSample = (IBV3.preview or IBV3.abpVehicle) and not (IBV3.inVehicle and IBV3.haveData);
+	local speed = IBV3.speed;
+	local gear = IBV3.gear;
+	local rpm = IBV3.rpmFrac;
+	local hp = IBV3.hp;
+	local maxHp = IBV3.maxHp;
+	if useSample then
+		speed = 72; gear = "3"; rpm = 0.60; hp = 850; maxHp = 850;
+	end
+	IBV3.SetText(st.speed, tostring(math.floor(tonumber(speed) or 0)), IBV3.speedColor or "#FFFFFF");
+	IBV3.SetText(st.unit, IBV3.unitMph and "MPH" or "KM/H", "#FFFFFF");
+	IBV3.SetText(st.gearlbl, "GEAR", "#FFFFFF");
+	if style == "arc" then
+		IBV3.SetText(st.gear, "G " .. tostring(gear or ""), "#FFFFFF");
+	else
+		IBV3.SetText(st.gear, tostring(gear or ""), "#FFFFFF");
+	end
+	IBV3.SetText(st.hp, tostring(math.floor(tonumber(hp) or 0)), "#FFFFFF");
+	IBV3.SetText(st.rpmlbl, "RPM", "#FFFFFF");
+	local ratio = 0;
+	if (tonumber(maxHp) or 0) > 0 then ratio = IBV3.Clamp((tonumber(hp) or 0) / maxHp, 0, 1); end
+	local hpTint = IBV3.HealthColor(ratio);
+	if st.hpFill then
+		st.hpFill:SetDims("left:0; width:" .. tostring(math.floor(ratio * 1000) / 10) .. "%; top:0; height:100%");
+		st.hpFill:SetParam("tint", hpTint);
+		st.hpFill:SetParam("alpha", 1);
+	end
+	if st.heart then
+		st.heart:SetParam("tint", hpTint);
+	end
+	local litHp = math.floor(ratio * 10 + 0.001);
+	if ratio > 0 and litHp < 1 then litHp = 1; end
+	for i = 1, 10 do
+		local seg = st.hpseg and st.hpseg[i];
+		if seg then
+			if i <= litHp then
+				seg:SetParam("tint", hpTint);
+				seg:SetParam("alpha", 1);
+			else
+				seg:SetParam("tint", "#243028");
+				seg:SetParam("alpha", 0.7);
+			end
+		end
+	end
+	rpm = IBV3.Clamp(rpm, 0, 1);
+	local rpmTint = IBV3.NormalizeTint(IBV3.rpmColor or "#3FA9F5");
+	local customRpm = rpmTint ~= "#3FA9F5";
+	local function tickColor(i, n)
+		if customRpm then return rpmTint; end
+		local t = (i - 1) / math.max(1, n - 1);
+		if t < 0.62 then return "#3FA9F5"; end
+		if t < 0.82 then return "#F2C924"; end
+		return "#E62626";
+	end
+	local function paint(list, n, frac)
+		local lit = math.floor(frac * n + 0.001);
+		for i = 1, n do
+			local w = list and list[i];
+			if w then
+				if i <= lit then
+					w:SetParam("tint", tickColor(i, n));
+					w:SetParam("alpha", 1);
+				else
+					w:SetParam("tint", "#3A4A55");
+					w:SetParam("alpha", 0.55);
+				end
+			end
+		end
+	end
+	if style == "minimal" then paint(st.ticks, 16, rpm); end
+	if style == "arc" then paint(st.ticks, 22, rpm); end
+	if style == "stacked" then paint(st.rpm, 16, rpm); end
+end
+
+function IBV3.ApplyOptions(args)
+	if type(args) ~= "table" then return; end
+	if args.enabled ~= nil then IBV3.enabled = IBV3.ToBool(args.enabled, false); end
+	if args.hideStock ~= nil then IBV3.hideStock = IBV3.ToBool(args.hideStock, true); end
+	if args.preview ~= nil then IBV3.preview = IBV3.ToBool(args.preview, false); end
+	if args.unitMph ~= nil then IBV3.unitMph = IBV3.ToBool(args.unitMph, false); end
+	if args.offX ~= nil then IBV3.offX = tonumber(args.offX) or IBV3.offX; end
+	if args.offY ~= nil then IBV3.offY = tonumber(args.offY) or IBV3.offY; end
+	if args.offZ ~= nil then IBV3.offZ = tonumber(args.offZ) or IBV3.offZ; end
+	if args.angX ~= nil then IBV3.angX = tonumber(args.angX) or IBV3.angX; end
+	if args.angY ~= nil then IBV3.angY = tonumber(args.angY) or IBV3.angY; end
+	if args.angZ ~= nil then IBV3.angZ = tonumber(args.angZ) or IBV3.angZ; end
+	if args.backplate ~= nil then IBV3.backplate = IBV3.ToBool(args.backplate, true); end
+	if args.backplateAlpha ~= nil then IBV3.backplateAlpha = tonumber(args.backplateAlpha) or IBV3.backplateAlpha; end
+	if args.scale ~= nil then IBV3.scale = tonumber(args.scale) or IBV3.scale; end
+	if args.style ~= nil then
+		if args.style == "stacked" or args.style == "minimal" then IBV3.style = args.style; else IBV3.style = "arc"; end
+	end
+	if args.speedColor ~= nil then IBV3.speedColor = IBV3.NormalizeTint(args.speedColor); end
+	if args.hpColor ~= nil then IBV3.hpColor = IBV3.NormalizeTint(args.hpColor); end
+	if args.rpmColor ~= nil then IBV3.rpmColor = IBV3.NormalizeTint(args.rpmColor); end
+	IBV3.Draw();
+end
+
+
+-- Buff Bar options are shared by the flat buff bar and the 3D buff row.
+function IBPortApplyBuffBarOptions()
+	IBFLAT.scale = IB3D.buffScale or 100;
+	IBFLAT.showCombat = IB3D.showCombat ~= false;
+	IBFLAT.show = IB3D.buffBarShow ~= false;
+	IBFLAT.dir = IB3D.buffBarDir or "right";
+	if IBFLAT.Draw then IBFLAT.Draw(nil); end
+end
+
+-- 3D Vehicle options (Core UBar.lua V3OPT), applied directly to IBV3 in this component.
+IBV3OPT = {
+	enabled = false,
+	hideStock = true,
+	preview = false,
+	unitMph = false,
+	offX = 2.0, offY = 13.2, offZ = -4.4,
+	angX = 15, angY = 0, angZ = 25,
+	backplate = true, backplateAlpha = 80,
+	scale = 100,
+	style = "arc",
+	speedColor = "#FFFFFF",
+	hpColor = "#22C832",
+	rpmColor = "#3FA9F5",
+}
+
+function IBV3OPT.Send()
+	IBV3.ApplyOptions({
+		enabled = IBV3OPT.enabled,
+		hideStock = IBV3OPT.hideStock,
+		preview = IBV3OPT.preview,
+		unitMph = IBV3OPT.unitMph,
+		offX = IBV3OPT.offX, offY = IBV3OPT.offY, offZ = IBV3OPT.offZ,
+		angX = IBV3OPT.angX, angY = IBV3OPT.angY, angZ = IBV3OPT.angZ,
+		backplate = IBV3OPT.backplate,
+		backplateAlpha = IBV3OPT.backplateAlpha,
+		scale = IBV3OPT.scale,
+		style = IBV3OPT.style,
+		speedColor = IBV3OPT.speedColor,
+		hpColor = IBV3OPT.hpColor,
+		rpmColor = IBV3OPT.rpmColor,
+	});
+end
+
+function IBV3OPT.Register()
+	local ST = { "3D Vehicle" };
+	local function Slider(id, label, default, lo, hi, inc, fmt, suffix, tip)
+		if InterfaceOptions.AddSlider then
+			InterfaceOptions.AddSlider({ id = id, label = label, default = default, min = lo, max = hi, inc = inc, format = fmt, suffix = suffix, subtab = ST, tooltip = tip });
+		end
+	end
+	InterfaceOptions.AddCheckBox({ id = "ActionBar3DVehEnable", label = "Enable 3D Vehicle HUD", default = false, subtab = ST,
+		tooltip = "Shows the 3D vehicle HUD while driving an LGV or HGV. Off by default." });
+	InterfaceOptions.AddCheckBox({ id = "ActionBar3DVehPreview", label = "Preview 3D Vehicle HUD", default = false, subtab = ST,
+		tooltip = "Shows sample numbers: speed 72, gear 3, RPM 60%, health 850." });
+	if InterfaceOptions.AddChoiceMenu and InterfaceOptions.AddChoiceEntry then
+		InterfaceOptions.AddChoiceMenu({ id = "ActionBar3DVehUnit", label = "Speed unit", default = "kmh", subtab = ST });
+		InterfaceOptions.AddChoiceEntry({ menuId = "ActionBar3DVehUnit", val = "kmh", label = "km/h", subtab = ST });
+		InterfaceOptions.AddChoiceEntry({ menuId = "ActionBar3DVehUnit", val = "mph", label = "mph", subtab = ST });
+		InterfaceOptions.AddChoiceMenu({ id = "ActionBar3DVehStyle", label = "Style", default = "arc", subtab = ST,
+			tooltip = "Minimal Strip, Stacked Bars, or Arc Tachometer." });
+		InterfaceOptions.AddChoiceEntry({ menuId = "ActionBar3DVehStyle", val = "minimal", label = "Minimal Strip", subtab = ST });
+		InterfaceOptions.AddChoiceEntry({ menuId = "ActionBar3DVehStyle", val = "stacked", label = "Stacked Bars", subtab = ST });
+		InterfaceOptions.AddChoiceEntry({ menuId = "ActionBar3DVehStyle", val = "arc", label = "Arc Tachometer", subtab = ST });
+	end
+	Slider("ActionBar3DVehScale", "Scale", 100, 25, 400, 5, nil, "%", "100% matches the 3D Action Bar default scale.");
+	InterfaceOptions.AddCheckBox({ id = "ActionBar3DVehBackplate", label = "Show backplate", default = true, subtab = ST });
+	Slider("ActionBar3DVehBackplateAlpha", "Backplate opacity", 80, 0, 100, 5, nil, "%", nil);
+	Slider("ActionBar3DVehOffsetX", "Offset X", 2.0, -30, 30, 0.1, "%0.1f", " m", "Side offset in meters. Default matches the 3D Action Bar.");
+	Slider("ActionBar3DVehOffsetY", "Offset Y", 13.2, -30, 30, 0.1, "%0.1f", " m", "Forward offset in meters. Default matches the 3D Action Bar.");
+	Slider("ActionBar3DVehOffsetZ", "Offset Z", -4.4, -30, 30, 0.1, "%0.1f", " m", "Up/down offset in meters. Default matches the 3D Action Bar.");
+	Slider("ActionBar3DVehAngleX", "Angle X", 15, -90, 90, 5, nil, " deg", nil);
+	Slider("ActionBar3DVehAngleY", "Angle Y", 0, -90, 90, 5, nil, " deg", nil);
+	Slider("ActionBar3DVehAngleZ", "Angle Z", 25, -90, 90, 5, nil, " deg", nil);
+	InterfaceOptions.AddCheckBox({ id = "ActionBar3DVehReset", label = "Reset position", default = false, subtab = ST,
+		tooltip = "Returns Offset and Angle to the 3D Action Bar defaults." });
+	if InterfaceOptions.AddColorPicker then
+		InterfaceOptions.AddColorPicker({ id = "ActionBar3DVehSpeedColor", label = "Speed color", default = { tint = "FFFFFF", alpha = 1 }, subtab = ST });
+		InterfaceOptions.AddColorPicker({ id = "ActionBar3DVehHpColor", label = "Health bar color", default = { tint = "22C832", alpha = 1 }, subtab = ST });
+		InterfaceOptions.AddColorPicker({ id = "ActionBar3DVehRpmColor", label = "RPM bar color", default = { tint = "3FA9F5", alpha = 1 }, subtab = ST });
+	end
+end
+
+function IBV3OPT.OnOption(id, val)
+	if id == "ActionBar3DVehEnable" then IBV3OPT.enabled = IBPortToBool(val, false);
+	elseif id == "ActionBar3DVehPreview" then IBV3OPT.preview = IBPortToBool(val, false);
+	elseif id == "ActionBar3DVehUnit" then IBV3OPT.unitMph = (val == "mph");
+	elseif id == "ActionBar3DVehStyle" then
+		if val == "stacked" or val == "minimal" then IBV3OPT.style = val; else IBV3OPT.style = "arc"; end
+	elseif id == "ActionBar3DVehScale" then IBV3OPT.scale = tonumber(val) or 100;
+	elseif id == "ActionBar3DVehBackplate" then IBV3OPT.backplate = IBPortToBool(val, true);
+	elseif id == "ActionBar3DVehBackplateAlpha" then IBV3OPT.backplateAlpha = tonumber(val) or 80;
+	elseif id == "ActionBar3DVehOffsetX" then IBV3OPT.offX = tonumber(val) or 2.0;
+	elseif id == "ActionBar3DVehOffsetY" then IBV3OPT.offY = tonumber(val) or 13.2;
+	elseif id == "ActionBar3DVehOffsetZ" then IBV3OPT.offZ = tonumber(val) or -4.4;
+	elseif id == "ActionBar3DVehAngleX" then IBV3OPT.angX = tonumber(val) or 15;
+	elseif id == "ActionBar3DVehAngleY" then IBV3OPT.angY = tonumber(val) or 0;
+	elseif id == "ActionBar3DVehAngleZ" then IBV3OPT.angZ = tonumber(val) or 25;
+	elseif id == "ActionBar3DVehReset" then
+		if IBPortToBool(val, false) then
+			IBV3OPT.offX = 2.0; IBV3OPT.offY = 13.2; IBV3OPT.offZ = -4.4;
+			IBV3OPT.angX = 15; IBV3OPT.angY = 0; IBV3OPT.angZ = 25;
+			IBV3OPT.scale = 100;
+			if InterfaceOptions.SetOption then
+				InterfaceOptions.SetOption("ActionBar3DVehOffsetX", 2.0);
+				InterfaceOptions.SetOption("ActionBar3DVehOffsetY", 13.2);
+				InterfaceOptions.SetOption("ActionBar3DVehOffsetZ", -4.4);
+				InterfaceOptions.SetOption("ActionBar3DVehAngleX", 15);
+				InterfaceOptions.SetOption("ActionBar3DVehAngleY", 0);
+				InterfaceOptions.SetOption("ActionBar3DVehAngleZ", 25);
+				InterfaceOptions.SetOption("ActionBar3DVehScale", 100);
+				InterfaceOptions.SetOption("ActionBar3DVehReset", false);
+			end
+		end
+	elseif id == "ActionBar3DVehSpeedColor" then IBV3OPT.speedColor = IBPortColorHex(val) or IBV3OPT.speedColor;
+	elseif id == "ActionBar3DVehHpColor" then IBV3OPT.hpColor = IBPortColorHex(val) or IBV3OPT.hpColor;
+	elseif id == "ActionBar3DVehRpmColor" then IBV3OPT.rpmColor = IBPortColorHex(val) or IBV3OPT.rpmColor;
+	else
+		return false;
+	end
+	IBV3OPT.Send();
+	return true;
+end
+
+-- Vehicle state, the same checks the stock Vehicle component makes.
+function IBV3.RefreshSeat()
+	local attachmentId = Player and Player.GetAttachmentId and Player.GetAttachmentId() or nil;
+	IBV3.isGV = false;
+	if attachmentId then
+		local entityInfo = Game and Game.GetTargetInfo and Game.GetTargetInfo(attachmentId) or nil;
+		if entityInfo and entityInfo.vehicleTypeId and Vehicle and Vehicle.GetVehicleInfo then
+			local vehicleInfo = Vehicle.GetVehicleInfo(entityInfo.vehicleTypeId);
+			if vehicleInfo and vehicleInfo.class then
+				IBV3.isGV = (vehicleInfo.class == "LGV" or vehicleInfo.class == "HGV");
+			end
+		end
+	end
+	local seat = Player and Player.GetSeat and Player.GetSeat() or nil;
+	IBV3.driver = (seat == "VEHICLE_DRIVER");
+	IBV3.inVehicle = (Player and Player.IsInVehicle and Player.IsInVehicle()) == true;
+	if not IBV3.inVehicle then IBV3.speedKmh = 0; end
+	IBV3.Draw();
+end
+
+function IB3DVehicleOnVitals(args)
+	local vitals = Vehicle and Vehicle.GetVitals and Vehicle.GetVitals() or nil;
+	if type(vitals) == "table" then
+		IBV3.hp = tonumber(vitals.Health) or 0;
+		IBV3.maxHp = tonumber(vitals.MaxHealth) or 0;
+	end
+	IBV3.Draw();
+end
+
+function IB3DVehicleOnUpdate(args)
+	if type(args) ~= "table" then return; end
+	IBV3.haveData = true;
+	local span = (tonumber(args.rpm_max) or 0) - (tonumber(args.rpm_min) or 0);
+	local rpmFrac = 0;
+	if span ~= 0 then rpmFrac = ((tonumber(args.rpm) or 0) - (tonumber(args.rpm_min) or 0)) / span; end
+	if rpmFrac < 0 then rpmFrac = 0; end
+	if rpmFrac > 1 then rpmFrac = 1; end
+	IBV3.rpmFrac = rpmFrac;
+	IBV3.speedKmh = math.max(0, tonumber(args.kmph) or 0);
+	if IBV3.unitMph then IBV3.speed = math.floor(tonumber(args.mph) or 0); else IBV3.speed = math.floor(tonumber(args.kmph) or 0); end
+	if args.reversing then
+		IBV3.gear = "R";
+	else
+		IBV3.gear = args.gear;
+	end
+	IBV3.Draw();
+end
+
+function IB3DVehicleOnPreview(args)
+	IBV3.abpVehicle = (type(args) == "table" and args.vehicle) and true or false;
+	IBV3.Draw();
+end
+
+-- Saved enable checkboxes: re-read on player ready, like the Core startup fix.
+function IBPortApplySaved3DEnabled()
+	if Component == nil or Component.GetSetting == nil then return; end
+	local hud = Component.GetSetting("Option-checkbox:ActionBar3DHudEnable");
+	if hud == nil then hud = Component.GetSetting("option-checkbox:actionbar3dhudenable"); end
+	if hud ~= nil then IB3D.SetEnabled(IBPortToBool(hud, false)); end
+	local veh = Component.GetSetting("Option-checkbox:ActionBar3DVehEnable");
+	if veh == nil then veh = Component.GetSetting("option-checkbox:actionbar3dvehenable"); end
+	if veh ~= nil then IBV3OPT.enabled = IBPortToBool(veh, false); end
+	IBV3OPT.Send();
+end
+
+-- While the 3D Action Bar is on it replaces Health, Ammo, Energy and skill slots 1-4.
+function IBPortApply3DHiding()
+	if IB3D.enabled == true then
+		if UI and UI.Health and UI.Health.Frame then UI.Health.Frame:Hide(); end
+		if UI and UI.Ammo and UI.Ammo.Frame then UI.Ammo.Frame:Hide(); end
+		if UI and UI.Energy and UI.Energy.Frame then UI.Energy.Frame:Hide(); end
+		for i = 1, 4 do
+			if IBAB.frames[i] then IBAB.frames[i]:Show(false); end
+		end
+	end
+end
+
+IBAB.afterDraw = function()
+	IBPortUpdateHkm();
+	IBFEED.enabled = IB3D.enabled == true;
+	IBFEED.Publish((Player and Player.GetAbilities and Player.GetAbilities()) or {});
+	IBFLAT.Draw(nil);
+	if IB3D.enabled and IB3D.FRAME and IB3D.WantVisible() then
+		IB3D.DrawSlots();
+		IB3D.DrawBuffs();
+	end
+end
+
+IBAB.afterVisibility = function()
+	IBFEED.enabled = IB3D.enabled == true;   -- hide the flat buff bar as soon as the 3D HUD is switched on
+	IBPortApply3DHiding();
+	IBFLAT.Draw(nil);
+	IB3D.Update();
+end
+
+-- Options: new ids arrive here (the Skill Slots handler ignores unknown ids).
+IBPortOptionIds = {
+	ActionBar3DHudEnable = true, ActionBar3DHudFlip = true, ActionBar3DHudScale = true, ActionBar3DHudOpacity = true,
+	ActionBar3DHudBackplate = true, ActionBar3DHudBackplateAlpha = true,
+	ActionBar3DHudOffsetX = true, ActionBar3DHudOffsetY = true, ActionBar3DHudOffsetZ = true,
+	ActionBar3DHudAngleX = true, ActionBar3DHudAngleY = true, ActionBar3DHudAngleZ = true,
+	ActionBar3DHudSway = true, ActionBar3DHudSwayRate = true,
+	ActionBar3DHudMagColor = true, ActionBar3DHudResColor = true, ActionBar3DHudHpBarColor = true,
+	ActionBar3DHudHpTextColor = true, ActionBar3DHudEnBarColor = true, ActionBar3DHudEnTextColor = true,
+	ActionBar3DHudMagSize = true, ActionBar3DHudResSize = true, ActionBar3DHudHpSize = true, ActionBar3DHudEnSize = true,
+	ActionBarBuffBarShow = true, ActionBarBuffBarScale = true, ActionBarBuffBarDir = true, ActionBarBuffBarShowCombat = true,
+}
+-- Lua 5.1 shares one loop variable across closures, so each handler captures its own copy.
+function IBPortBind3DOption(optId)
+	OnMessageOption[optId] = function(message)
+		IB3D.OnOption(optId, message);
+	end
+end
+function IBPortBindVehOption(optId)
+	OnMessageOption[optId] = function(message)
+		IBV3OPT.OnOption(optId, message);
+	end
+end
+for id in pairs(IBPortOptionIds) do IBPortBind3DOption(id); end
+for _, id in ipairs({ "ActionBar3DVehEnable", "ActionBar3DVehPreview", "ActionBar3DVehUnit", "ActionBar3DVehStyle",
+	"ActionBar3DVehScale", "ActionBar3DVehBackplate", "ActionBar3DVehBackplateAlpha",
+	"ActionBar3DVehOffsetX", "ActionBar3DVehOffsetY", "ActionBar3DVehOffsetZ",
+	"ActionBar3DVehAngleX", "ActionBar3DVehAngleY", "ActionBar3DVehAngleZ", "ActionBar3DVehReset",
+	"ActionBar3DVehSpeedColor", "ActionBar3DVehHpColor", "ActionBar3DVehRpmColor" }) do
+	IBPortBindVehOption(id);
+end
+
+-- HUD Edit open/close: 5 sample buffs while the Interface tab is open.
+IBPortOldDisplay = OnMessageOption.__DISPLAY
+OnMessageOption.__DISPLAY = function(message)
+	if IBPortOldDisplay ~= nil then IBPortOldDisplay(message); end
+	IBFLAT.hudEdit = (message == true or message == "true");
+	IBFLAT.Draw(nil);
+end
+
+-- Component load / player ready / hud hooks.
+IBPortOldLoad = OnComponentLoad
+OnComponentLoad = function(...)
+	IBPortOldLoad(...);
+	IBFLAT.Create();
+	IBPortApplyBuffBarOptions();
+	IBV3OPT.Send();
+	IBV3.RefreshSeat();
+end
+
+IBPortOldReady = OnPlayerReady
+OnPlayerReady = function(...)
+	if IBPortOldReady ~= nil then IBPortOldReady(...); end
+	IBPortApplySaved3DEnabled();
+	IBV3.RefreshSeat();
+	IB3D.Update();
+	IBFLAT.Draw(nil);
+end
+
+IBPortOldHudShow = MyHudShow
+MyHudShow = function(args)
+	if IBPortOldHudShow ~= nil then IBPortOldHudShow(args); end
+	IB3D.Update();
+	IBFLAT.Draw(nil);
+	IBV3.Draw();
+end
+
+-- Hub section visibility: hide Health / Ammo / Energy while the 3D Action Bar replaces them.
+IBPortOldVis = {};
+for _, sec in ipairs({ "Health", "Ammo", "Energy" }) do
+	local s = sec;
+	if UI[s] and UI[s].UpdateVisibility then
+		IBPortOldVis[s] = UI[s].UpdateVisibility;
+		UI[s].UpdateVisibility = function(message)
+			IBPortOldVis[s](message);
+			if IB3D.enabled == true and UI[s].Frame then UI[s].Frame:Hide(); end
+		end
+	end
+end
+
+-- Flat buff bar HUD Edit box: one buff square, label "Buff Bar".
+if InterfaceOptions and InterfaceOptions.AddMovableFrame then
+	IBPortBuffFrame = Component.GetFrame("IBActionBarBuffs");
+	if IBPortBuffFrame then
+		InterfaceOptions.AddMovableFrame({ frame = IBPortBuffFrame, label = "Buff Bar", scalable = true });
+	end
+end
+
+IB3D.RegisterOptions();
+IB3D.RegisterBuffBarOptions();
+IBV3OPT.Register();
+
+-- Combat badge: same hit events the flat slot 4 charge-ready sound listens to.
+IBPortOldTookHit = ActionBarOnTookHit
+ActionBarOnTookHit = function(args)
+	if IBPortOldTookHit ~= nil then IBPortOldTookHit(args); end
+	if type(args) == "table" then
+		local dmg = tonumber(args.damage);
+		if (dmg ~= nil and dmg <= 0) or args.type == "health_buff" then return; end
+	end
+	IB3D.OnCombat(args);
+end
+IBPortOldHitTarget = ActionBarOnHitTarget
+ActionBarOnHitTarget = function(args)
+	if IBPortOldHitTarget ~= nil then IBPortOldHitTarget(args); end
+	IB3D.OnCombat(args);
+end
+IBPortOldVehicleTookHit = ActionBarOnVehicleTookHit
+ActionBarOnVehicleTookHit = function(args)
+	if IBPortOldVehicleTookHit ~= nil then IBPortOldVehicleTookHit(args); end
+	IB3D.OnCombat(args);
+end
+
+-- Seat / vehicle / zone changes (existing handlers wrapped, originals kept).
+IBPortOldSeat = OnSeatChange
+OnSeatChange = function(args)
+	if IBPortOldSeat ~= nil then IBPortOldSeat(args); end
+	IBV3.RefreshSeat();
+end
+IBPortOldExitVehicle = OnExitVehicle
+OnExitVehicle = function(args)
+	if IBPortOldExitVehicle ~= nil then IBPortOldExitVehicle(args); end
+	IBV3.inVehicle = false;
+	IBV3.speedKmh = 0;
+	IBV3.Draw();
+end
+IBPortOldExitZone = ActionBarOnExitZone
+ActionBarOnExitZone = function(args)
+	if IBPortOldExitZone ~= nil then IBPortOldExitZone(args); end
+	IB3D.OnExitZone(args);
+end
+
+
+function IB3DOnGlide(args)
+	IB3D.OnGlide(args);
+end
+
+
+IBPortOldSuperCharge = ActionBarOnSuperChargeChanged
+ActionBarOnSuperChargeChanged = function(args)
+	if IBPortOldSuperCharge ~= nil then IBPortOldSuperCharge(args); end
+	IB3D.OnSuperCharge(args);
+end
+
 end

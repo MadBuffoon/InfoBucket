@@ -167,6 +167,9 @@ local IBM = {
 	-- Molecular Printer / Manufacturing (crafting). The Sinvironment hub hides the HUD with the
 	-- reason "sinvironment" for all three (stock Hub/Sinvironment.lua, OnToggled).
 	hudSinvironment = false,
+	-- F9 fix: hudHidden = the game HUD is hidden for any other reason, for example the
+	-- player pressed F9 (Hide HUD). Set by the MY_HUD_SHOW event from args.show.
+	hudHidden = false,
 	hudReasonsKnown = false,
 	radius = 80,
 
@@ -1774,6 +1777,8 @@ end
 -- v0.4.10: should the tracker stay hidden because of the Escape menu or being down?
 -- v0.4.11: or because the Battleframe Garage, New You or the Molecular Printer is open?
 function IBM.HiddenByGameState()
+	-- F9 fix: plain F9 (or any other HUD hide) keeps the tracker hidden too.
+	if IBM.hudHidden then return true end
 	if IBM.hudEscOpen then return true end
 	-- v0.4.11: checked before the downed flag, so an overlap keeps the tracker hidden
 	-- until every reason has cleared.
@@ -3304,6 +3309,28 @@ function IBM_OnHudShow(args)
 		IBM.hudEscOpen = (args.dashboard == true or args.dashboard == 1)
 		IBM.hudDowned = (args.downed == true or args.downed == 1)
 		IBM.hudSinvironment = (args.sinvironment == true or args.sinvironment == 1)   -- v0.4.11
+	end
+	-- F9 fix: a plain F9 hide sends show = false with no dashboard / downed /
+	-- sinvironment reason, so the tracker used to stay on screen. Follow args.show
+	-- itself: hidden whenever the HUD is hidden, shown again when it comes back.
+	-- The sniper scope (reticle_scope) hides only part of the HUD, so a hide whose
+	-- only reason is the scope is ignored, same as Infobucket and InfobucketThumper.
+	if shown then
+		IBM.hudHidden = false
+	else
+		local scopeOnly = (args.reticle_scope == true or args.reticle_scope == 1)
+		if scopeOnly then
+			for reason, value in pairs(args) do
+				if reason ~= "show" and reason ~= "requests" and reason ~= "dur" and reason ~= "reticle_scope" then
+					if value == true or value == 1 then scopeOnly = false end
+				end
+			end
+			-- F9 sends no reason name, so also check the hide count: more than one
+			-- hide request while scoped means something else (like F9) hides too.
+			local requests = tonumber(args.requests)
+			if requests ~= nil and requests > 1 then scopeOnly = false end
+		end
+		IBM.hudHidden = not scopeOnly
 	end
 	IBM.ApplyVisibility()
 end
