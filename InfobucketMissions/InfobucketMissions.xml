@@ -16,6 +16,8 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 	<Events>
 		<Event name="ON_COMPONENT_LOAD"		bind="IBM_OnComponentLoad" />
 		<Event name="ON_PLAYER_READY"		bind="IBM_OnPlayerReady" />
+		<!-- core: hide this list in PvP, like the stock ActivityTracker -->
+		<Event name="ON_ENTER_ZONE"		bind="IBM_OnEnterZone" />
 		<Event name="ON_PRE_RELOADUI"		bind="IBM_OnPreReloadUI" />
 		<!-- v0.4.10: hide the tracker while the Escape menu is open or the player is down -->
 		<Event name="MY_HUD_SHOW"		bind="IBM_OnHudShow" />
@@ -33,6 +35,10 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 		<Event name="MY_ACTIVITY_TRACKER_UPDATE"	bind="IBM_OnActivityUpdate" />
 		<Event name="MY_ACTIVITY_TRACKER_DELETE"	bind="IBM_OnActivityDelete" />
 		<Event name="MY_ACTIVITY_TRACKER_CLEAR"	bind="IBM_OnActivityClear" />
+		<!-- v1.0.2: daily missions changed -->
+		<Event name="ON_NEW_DAILIES"			bind="IBM_OnDailiesChanged" />
+		<Event name="ON_DAILY_STATUS_UPDATE"	bind="IBM_OnDailiesChanged" />
+		<Event name="ON_DAILIES_COMPLETED"	bind="IBM_OnDailiesChanged" />
 	</Events>
 
 	<!-- Same bundled textures as the Thumper Monitor and the Squad panel (copied into this addon). -->
@@ -58,9 +64,9 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 				<!-- v0.3.0: no window-wide SoftPanel (its feathered edges made a muddy blob behind the rows); header stays transparent -->
 
 				<!-- compact header: title on the left, count on the right -->
-				<Text id="IBM_HeaderTitle" dimensions="left:72; right:100%-120; top:12; height:20" style="font:Bold_15; halign:left; valign:center; color:#FFFFFF; wrap:false; drop-shadow:true; eatsmice:false">Missions</Text>
+				<Text id="IBM_HeaderTitle" dimensions="left:72; right:100%-120; top:12; height:20" style="font:Bold_15; halign:left; valign:center; color:#FFFFFF; wrap:false; drop-shadow:true; eatsmice:false"/>
 				<!-- right edge lines up with the distance text column (ends left of the arrow rings) -->
-				<Text id="IBM_HeaderCount" dimensions="right:100%-14; width:110; top:12; height:20" style="font:Bold_13; halign:right; valign:center; color:#B8B8B8; wrap:false; drop-shadow:true; eatsmice:false">0 active</Text>
+				<Text id="IBM_HeaderCount" dimensions="right:100%-14; width:110; top:12; height:20" style="font:Bold_13; halign:right; valign:center; color:#B8B8B8; wrap:false; drop-shadow:true; eatsmice:false"/>
 
 				<!-- list area holds 10 pre-built rows stacked downward (clipped cleanly) -->
 				<Group id="IBM_List" dimensions="left:0; right:100%; top:34; bottom:100%-16" style="clip-children:true">
@@ -422,6 +428,388 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 							<Text id="IBM_Row10Sub" dimensions="left:0; right:100%; top:24; height:20" style="font:Demi_11; halign:left; valign:top; color:#C8D8E8; wrap:false; drop-shadow:true; eatsmice:false; clip:true"/>
 							<!-- right side of line 2: live sub-objective progress like "5/6", or the old starting badge like "6 burrows" -->
 							<Text id="IBM_Row10Badge" dimensions="left:0; right:100%; top:24; height:18" style="font:Bold_13; halign:left; valign:center; color:#38E8FF; wrap:false; drop-shadow:true; eatsmice:false; clip:true"/>
+						</Group>
+					</Group>
+				</Group>
+			</Children>
+		</HUDFrame>
+		<!--
+			v1.0.2: Daily Missions window. A copy of the Missions window above (same SoftPanel
+			rows, arrows and distances), registered as its own movable and scalable frame in Lua.
+			Default position: same right edge as Missions, starting at top 456, which is just
+			below the Missions window's default 3-row height (top 200 + 200 px) with an 8 px gap.
+			Hidden unless "Use this daily list" is on.
+		-->
+		<HUDFrame name="IBD_Window" dimensions="right:100%-20; top:456; width:460; height:100">
+			<Children>
+				<!-- faded dark background with soft edges, same as Thumper Monitor and Squad -->
+				<!-- v0.3.0: no window-wide SoftPanel (its feathered edges made a muddy blob behind the rows); header stays transparent -->
+
+				<!-- compact header: title on the left, count on the right -->
+				<Text id="IBD_HeaderTitle" dimensions="left:72; right:100%-120; top:12; height:20" style="font:Bold_15; halign:left; valign:center; color:#FFFFFF; wrap:false; drop-shadow:true; eatsmice:false"/>
+				<!-- right edge lines up with the distance text column (ends left of the arrow rings) -->
+				<Text id="IBD_HeaderCount" dimensions="right:100%-14; width:110; top:12; height:20" style="font:Bold_13; halign:right; valign:center; color:#B8B8B8; wrap:false; drop-shadow:true; eatsmice:false"/>
+
+				<!-- list area holds 10 pre-built rows stacked downward (clipped cleanly) -->
+				<Group id="IBD_List" dimensions="left:0; right:100%; top:34; bottom:100%-16" style="clip-children:true">
+					<!-- row 1 -->
+					<Group id="IBD_Row1" dimensions="left:0; right:100%; top:0; height:48" style="visible:false">
+						<!-- v0.4.8: faded dark background per mission, the same SoftPanel art the Thumper Monitor uses -->
+						<!-- v0.4.9: background stretches across the whole row, behind the arrow and distance too -->
+						<StillArt id="IBD_Row1Bg" dimensions="left:0; right:100%; top:0; bottom:100%" style="texture:SoftPanel; region:panel; visible:true; eatsmice:false"/>
+						<!-- left-side countdown badge (shown only on World Boss rows) -->
+						<Group id="IBD_Row1Timer" dimensions="left:382; width:64; top:5; height:22" style="visible:false">
+							<StillArt id="IBD_Row1TimerBorder" dimensions="dock:fill" style="texture:colors; region:white; tint:#FFCC33; alpha:0.9; eatsmice:false"/>
+							<StillArt id="IBD_Row1TimerBg" dimensions="left:1; right:100%-1; top:1; bottom:100%-1" style="texture:colors; region:black; tint:#2A1408; alpha:0.9; eatsmice:false"/>
+							<!-- 4-copy 1px black outline behind the countdown text (uses 100%-1 / 100%+1, valid Firefall offset syntax) -->
+							<Text id="IBD_Row1TimerO1" dimensions="left:-1; right:100%-1; top:0; bottom:100%" style="font:Bold_13; halign:center; valign:center; color:#000000; wrap:false; eatsmice:false"/>
+							<Text id="IBD_Row1TimerO2" dimensions="left:1; right:100%+1; top:0; bottom:100%" style="font:Bold_13; halign:center; valign:center; color:#000000; wrap:false; eatsmice:false"/>
+							<Text id="IBD_Row1TimerO3" dimensions="left:0; right:100%; top:-1; bottom:100%-1" style="font:Bold_13; halign:center; valign:center; color:#000000; wrap:false; eatsmice:false"/>
+							<Text id="IBD_Row1TimerO4" dimensions="left:0; right:100%; top:1; bottom:100%+1" style="font:Bold_13; halign:center; valign:center; color:#000000; wrap:false; eatsmice:false"/>
+							<Text id="IBD_Row1TimerText" dimensions="left:0; right:100%; top:0; bottom:100%" style="font:Bold_13; halign:center; valign:center; color:#FFCC33; wrap:false; eatsmice:false"/>
+						</Group>
+						<!--
+							Direction arrow: the SAME arrow circle the Thumper Monitor and the Squad panel use.
+							It is an <Animation> with mesh "rotater" (plain pictures cannot be rotated).
+							Lua turns it with SetPercent((angle / 360) % 1) (see IBM.SetArrow).
+						-->
+						<Animation id="IBD_Row1Arrow" mesh="rotater" dimensions="left:11; width:34; top:2; height:34" style="texture:ThumperArrow; visible:false"/>
+						<!-- v0.2.6: distance under the arrow in the transparent left gutter, 4-copy 1px black outline -->
+						<Text id="IBD_Row1DistO1" dimensions="left:0; width:56; top:38; height:16" style="font:Bold_13; halign:center; valign:center; color:#000000; wrap:false; eatsmice:false"/>
+						<Text id="IBD_Row1DistO2" dimensions="left:2; width:56; top:38; height:16" style="font:Bold_13; halign:center; valign:center; color:#000000; wrap:false; eatsmice:false"/>
+						<Text id="IBD_Row1DistO3" dimensions="left:0; width:56; top:37; height:16" style="font:Bold_13; halign:center; valign:center; color:#000000; wrap:false; eatsmice:false"/>
+						<Text id="IBD_Row1DistO4" dimensions="left:0; width:56; top:39; height:16" style="font:Bold_13; halign:center; valign:center; color:#000000; wrap:false; eatsmice:false"/>
+						<Text id="IBD_Row1Dist" dimensions="left:1; width:56; top:38; height:16" style="font:Bold_13; halign:center; valign:center; color:#B8B8B8; wrap:false; eatsmice:false"/>
+						<!-- main text area: shifts right when the boss timer badge is visible; always leaves room for the arrow -->
+						<Group id="IBD_Row1Body" dimensions="left:74; right:100%-14; top:0; bottom:100%">
+							<Text id="IBD_Row1Title" dimensions="left:0; right:100%-76; top:3; height:21" style="font:Bold_15; halign:left; valign:center; color:#FFFFFF; wrap:false; drop-shadow:true; eatsmice:false; clip:true"/>
+							<Text id="IBD_Row1Sub" dimensions="left:0; right:100%; top:24; height:20" style="font:Demi_11; halign:left; valign:top; color:#C8D8E8; wrap:false; drop-shadow:true; eatsmice:false; clip:true"/>
+							<!-- right side of line 2: live sub-objective progress like "5/6", or the old starting badge like "6 burrows" -->
+							<Text id="IBD_Row1Badge" dimensions="left:0; right:100%; top:24; height:18" style="font:Bold_13; halign:left; valign:center; color:#38E8FF; wrap:false; drop-shadow:true; eatsmice:false; clip:true"/>
+						</Group>
+					</Group>
+					<!-- row 2 -->
+					<Group id="IBD_Row2" dimensions="left:0; right:100%; top:50; height:48" style="visible:false">
+						<!-- v0.4.8: faded dark background per mission, the same SoftPanel art the Thumper Monitor uses -->
+						<!-- v0.4.9: background stretches across the whole row, behind the arrow and distance too -->
+						<StillArt id="IBD_Row2Bg" dimensions="left:0; right:100%; top:0; bottom:100%" style="texture:SoftPanel; region:panel; visible:true; eatsmice:false"/>
+						<!-- left-side countdown badge (shown only on World Boss rows) -->
+						<Group id="IBD_Row2Timer" dimensions="left:382; width:64; top:5; height:22" style="visible:false">
+							<StillArt id="IBD_Row2TimerBorder" dimensions="dock:fill" style="texture:colors; region:white; tint:#FFCC33; alpha:0.9; eatsmice:false"/>
+							<StillArt id="IBD_Row2TimerBg" dimensions="left:1; right:100%-1; top:1; bottom:100%-1" style="texture:colors; region:black; tint:#2A1408; alpha:0.9; eatsmice:false"/>
+							<!-- 4-copy 1px black outline behind the countdown text (uses 100%-1 / 100%+1, valid Firefall offset syntax) -->
+							<Text id="IBD_Row2TimerO1" dimensions="left:-1; right:100%-1; top:0; bottom:100%" style="font:Bold_13; halign:center; valign:center; color:#000000; wrap:false; eatsmice:false"/>
+							<Text id="IBD_Row2TimerO2" dimensions="left:1; right:100%+1; top:0; bottom:100%" style="font:Bold_13; halign:center; valign:center; color:#000000; wrap:false; eatsmice:false"/>
+							<Text id="IBD_Row2TimerO3" dimensions="left:0; right:100%; top:-1; bottom:100%-1" style="font:Bold_13; halign:center; valign:center; color:#000000; wrap:false; eatsmice:false"/>
+							<Text id="IBD_Row2TimerO4" dimensions="left:0; right:100%; top:1; bottom:100%+1" style="font:Bold_13; halign:center; valign:center; color:#000000; wrap:false; eatsmice:false"/>
+							<Text id="IBD_Row2TimerText" dimensions="left:0; right:100%; top:0; bottom:100%" style="font:Bold_13; halign:center; valign:center; color:#FFCC33; wrap:false; eatsmice:false"/>
+						</Group>
+						<!--
+							Direction arrow: the SAME arrow circle the Thumper Monitor and the Squad panel use.
+							It is an <Animation> with mesh "rotater" (plain pictures cannot be rotated).
+							Lua turns it with SetPercent((angle / 360) % 1) (see IBM.SetArrow).
+						-->
+						<Animation id="IBD_Row2Arrow" mesh="rotater" dimensions="left:11; width:34; top:2; height:34" style="texture:ThumperArrow; visible:false"/>
+						<!-- v0.2.6: distance under the arrow in the transparent left gutter, 4-copy 1px black outline -->
+						<Text id="IBD_Row2DistO1" dimensions="left:0; width:56; top:38; height:16" style="font:Bold_13; halign:center; valign:center; color:#000000; wrap:false; eatsmice:false"/>
+						<Text id="IBD_Row2DistO2" dimensions="left:2; width:56; top:38; height:16" style="font:Bold_13; halign:center; valign:center; color:#000000; wrap:false; eatsmice:false"/>
+						<Text id="IBD_Row2DistO3" dimensions="left:0; width:56; top:37; height:16" style="font:Bold_13; halign:center; valign:center; color:#000000; wrap:false; eatsmice:false"/>
+						<Text id="IBD_Row2DistO4" dimensions="left:0; width:56; top:39; height:16" style="font:Bold_13; halign:center; valign:center; color:#000000; wrap:false; eatsmice:false"/>
+						<Text id="IBD_Row2Dist" dimensions="left:1; width:56; top:38; height:16" style="font:Bold_13; halign:center; valign:center; color:#B8B8B8; wrap:false; eatsmice:false"/>
+						<!-- main text area: shifts right when the boss timer badge is visible; always leaves room for the arrow -->
+						<Group id="IBD_Row2Body" dimensions="left:74; right:100%-14; top:0; bottom:100%">
+							<Text id="IBD_Row2Title" dimensions="left:0; right:100%-76; top:3; height:21" style="font:Bold_15; halign:left; valign:center; color:#FFFFFF; wrap:false; drop-shadow:true; eatsmice:false; clip:true"/>
+							<Text id="IBD_Row2Sub" dimensions="left:0; right:100%; top:24; height:20" style="font:Demi_11; halign:left; valign:top; color:#C8D8E8; wrap:false; drop-shadow:true; eatsmice:false; clip:true"/>
+							<!-- right side of line 2: live sub-objective progress like "5/6", or the old starting badge like "6 burrows" -->
+							<Text id="IBD_Row2Badge" dimensions="left:0; right:100%; top:24; height:18" style="font:Bold_13; halign:left; valign:center; color:#38E8FF; wrap:false; drop-shadow:true; eatsmice:false; clip:true"/>
+						</Group>
+					</Group>
+					<!-- row 3 -->
+					<Group id="IBD_Row3" dimensions="left:0; right:100%; top:100; height:48" style="visible:false">
+						<!-- v0.4.8: faded dark background per mission, the same SoftPanel art the Thumper Monitor uses -->
+						<!-- v0.4.9: background stretches across the whole row, behind the arrow and distance too -->
+						<StillArt id="IBD_Row3Bg" dimensions="left:0; right:100%; top:0; bottom:100%" style="texture:SoftPanel; region:panel; visible:true; eatsmice:false"/>
+						<!-- left-side countdown badge (shown only on World Boss rows) -->
+						<Group id="IBD_Row3Timer" dimensions="left:382; width:64; top:5; height:22" style="visible:false">
+							<StillArt id="IBD_Row3TimerBorder" dimensions="dock:fill" style="texture:colors; region:white; tint:#FFCC33; alpha:0.9; eatsmice:false"/>
+							<StillArt id="IBD_Row3TimerBg" dimensions="left:1; right:100%-1; top:1; bottom:100%-1" style="texture:colors; region:black; tint:#2A1408; alpha:0.9; eatsmice:false"/>
+							<!-- 4-copy 1px black outline behind the countdown text (uses 100%-1 / 100%+1, valid Firefall offset syntax) -->
+							<Text id="IBD_Row3TimerO1" dimensions="left:-1; right:100%-1; top:0; bottom:100%" style="font:Bold_13; halign:center; valign:center; color:#000000; wrap:false; eatsmice:false"/>
+							<Text id="IBD_Row3TimerO2" dimensions="left:1; right:100%+1; top:0; bottom:100%" style="font:Bold_13; halign:center; valign:center; color:#000000; wrap:false; eatsmice:false"/>
+							<Text id="IBD_Row3TimerO3" dimensions="left:0; right:100%; top:-1; bottom:100%-1" style="font:Bold_13; halign:center; valign:center; color:#000000; wrap:false; eatsmice:false"/>
+							<Text id="IBD_Row3TimerO4" dimensions="left:0; right:100%; top:1; bottom:100%+1" style="font:Bold_13; halign:center; valign:center; color:#000000; wrap:false; eatsmice:false"/>
+							<Text id="IBD_Row3TimerText" dimensions="left:0; right:100%; top:0; bottom:100%" style="font:Bold_13; halign:center; valign:center; color:#FFCC33; wrap:false; eatsmice:false"/>
+						</Group>
+						<!--
+							Direction arrow: the SAME arrow circle the Thumper Monitor and the Squad panel use.
+							It is an <Animation> with mesh "rotater" (plain pictures cannot be rotated).
+							Lua turns it with SetPercent((angle / 360) % 1) (see IBM.SetArrow).
+						-->
+						<Animation id="IBD_Row3Arrow" mesh="rotater" dimensions="left:11; width:34; top:2; height:34" style="texture:ThumperArrow; visible:false"/>
+						<!-- v0.2.6: distance under the arrow in the transparent left gutter, 4-copy 1px black outline -->
+						<Text id="IBD_Row3DistO1" dimensions="left:0; width:56; top:38; height:16" style="font:Bold_13; halign:center; valign:center; color:#000000; wrap:false; eatsmice:false"/>
+						<Text id="IBD_Row3DistO2" dimensions="left:2; width:56; top:38; height:16" style="font:Bold_13; halign:center; valign:center; color:#000000; wrap:false; eatsmice:false"/>
+						<Text id="IBD_Row3DistO3" dimensions="left:0; width:56; top:37; height:16" style="font:Bold_13; halign:center; valign:center; color:#000000; wrap:false; eatsmice:false"/>
+						<Text id="IBD_Row3DistO4" dimensions="left:0; width:56; top:39; height:16" style="font:Bold_13; halign:center; valign:center; color:#000000; wrap:false; eatsmice:false"/>
+						<Text id="IBD_Row3Dist" dimensions="left:1; width:56; top:38; height:16" style="font:Bold_13; halign:center; valign:center; color:#B8B8B8; wrap:false; eatsmice:false"/>
+						<!-- main text area: shifts right when the boss timer badge is visible; always leaves room for the arrow -->
+						<Group id="IBD_Row3Body" dimensions="left:74; right:100%-14; top:0; bottom:100%">
+							<Text id="IBD_Row3Title" dimensions="left:0; right:100%-76; top:3; height:21" style="font:Bold_15; halign:left; valign:center; color:#FFFFFF; wrap:false; drop-shadow:true; eatsmice:false; clip:true"/>
+							<Text id="IBD_Row3Sub" dimensions="left:0; right:100%; top:24; height:20" style="font:Demi_11; halign:left; valign:top; color:#C8D8E8; wrap:false; drop-shadow:true; eatsmice:false; clip:true"/>
+							<!-- right side of line 2: live sub-objective progress like "5/6", or the old starting badge like "6 burrows" -->
+							<Text id="IBD_Row3Badge" dimensions="left:0; right:100%; top:24; height:18" style="font:Bold_13; halign:left; valign:center; color:#38E8FF; wrap:false; drop-shadow:true; eatsmice:false; clip:true"/>
+						</Group>
+					</Group>
+					<!-- row 4 -->
+					<Group id="IBD_Row4" dimensions="left:0; right:100%; top:150; height:48" style="visible:false">
+						<!-- v0.4.8: faded dark background per mission, the same SoftPanel art the Thumper Monitor uses -->
+						<!-- v0.4.9: background stretches across the whole row, behind the arrow and distance too -->
+						<StillArt id="IBD_Row4Bg" dimensions="left:0; right:100%; top:0; bottom:100%" style="texture:SoftPanel; region:panel; visible:true; eatsmice:false"/>
+						<!-- left-side countdown badge (shown only on World Boss rows) -->
+						<Group id="IBD_Row4Timer" dimensions="left:382; width:64; top:5; height:22" style="visible:false">
+							<StillArt id="IBD_Row4TimerBorder" dimensions="dock:fill" style="texture:colors; region:white; tint:#FFCC33; alpha:0.9; eatsmice:false"/>
+							<StillArt id="IBD_Row4TimerBg" dimensions="left:1; right:100%-1; top:1; bottom:100%-1" style="texture:colors; region:black; tint:#2A1408; alpha:0.9; eatsmice:false"/>
+							<!-- 4-copy 1px black outline behind the countdown text (uses 100%-1 / 100%+1, valid Firefall offset syntax) -->
+							<Text id="IBD_Row4TimerO1" dimensions="left:-1; right:100%-1; top:0; bottom:100%" style="font:Bold_13; halign:center; valign:center; color:#000000; wrap:false; eatsmice:false"/>
+							<Text id="IBD_Row4TimerO2" dimensions="left:1; right:100%+1; top:0; bottom:100%" style="font:Bold_13; halign:center; valign:center; color:#000000; wrap:false; eatsmice:false"/>
+							<Text id="IBD_Row4TimerO3" dimensions="left:0; right:100%; top:-1; bottom:100%-1" style="font:Bold_13; halign:center; valign:center; color:#000000; wrap:false; eatsmice:false"/>
+							<Text id="IBD_Row4TimerO4" dimensions="left:0; right:100%; top:1; bottom:100%+1" style="font:Bold_13; halign:center; valign:center; color:#000000; wrap:false; eatsmice:false"/>
+							<Text id="IBD_Row4TimerText" dimensions="left:0; right:100%; top:0; bottom:100%" style="font:Bold_13; halign:center; valign:center; color:#FFCC33; wrap:false; eatsmice:false"/>
+						</Group>
+						<!--
+							Direction arrow: the SAME arrow circle the Thumper Monitor and the Squad panel use.
+							It is an <Animation> with mesh "rotater" (plain pictures cannot be rotated).
+							Lua turns it with SetPercent((angle / 360) % 1) (see IBM.SetArrow).
+						-->
+						<Animation id="IBD_Row4Arrow" mesh="rotater" dimensions="left:11; width:34; top:2; height:34" style="texture:ThumperArrow; visible:false"/>
+						<!-- v0.2.6: distance under the arrow in the transparent left gutter, 4-copy 1px black outline -->
+						<Text id="IBD_Row4DistO1" dimensions="left:0; width:56; top:38; height:16" style="font:Bold_13; halign:center; valign:center; color:#000000; wrap:false; eatsmice:false"/>
+						<Text id="IBD_Row4DistO2" dimensions="left:2; width:56; top:38; height:16" style="font:Bold_13; halign:center; valign:center; color:#000000; wrap:false; eatsmice:false"/>
+						<Text id="IBD_Row4DistO3" dimensions="left:0; width:56; top:37; height:16" style="font:Bold_13; halign:center; valign:center; color:#000000; wrap:false; eatsmice:false"/>
+						<Text id="IBD_Row4DistO4" dimensions="left:0; width:56; top:39; height:16" style="font:Bold_13; halign:center; valign:center; color:#000000; wrap:false; eatsmice:false"/>
+						<Text id="IBD_Row4Dist" dimensions="left:1; width:56; top:38; height:16" style="font:Bold_13; halign:center; valign:center; color:#B8B8B8; wrap:false; eatsmice:false"/>
+						<!-- main text area: shifts right when the boss timer badge is visible; always leaves room for the arrow -->
+						<Group id="IBD_Row4Body" dimensions="left:74; right:100%-14; top:0; bottom:100%">
+							<Text id="IBD_Row4Title" dimensions="left:0; right:100%-76; top:3; height:21" style="font:Bold_15; halign:left; valign:center; color:#FFFFFF; wrap:false; drop-shadow:true; eatsmice:false; clip:true"/>
+							<Text id="IBD_Row4Sub" dimensions="left:0; right:100%; top:24; height:20" style="font:Demi_11; halign:left; valign:top; color:#C8D8E8; wrap:false; drop-shadow:true; eatsmice:false; clip:true"/>
+							<!-- right side of line 2: live sub-objective progress like "5/6", or the old starting badge like "6 burrows" -->
+							<Text id="IBD_Row4Badge" dimensions="left:0; right:100%; top:24; height:18" style="font:Bold_13; halign:left; valign:center; color:#38E8FF; wrap:false; drop-shadow:true; eatsmice:false; clip:true"/>
+						</Group>
+					</Group>
+					<!-- row 5 -->
+					<Group id="IBD_Row5" dimensions="left:0; right:100%; top:200; height:48" style="visible:false">
+						<!-- v0.4.8: faded dark background per mission, the same SoftPanel art the Thumper Monitor uses -->
+						<!-- v0.4.9: background stretches across the whole row, behind the arrow and distance too -->
+						<StillArt id="IBD_Row5Bg" dimensions="left:0; right:100%; top:0; bottom:100%" style="texture:SoftPanel; region:panel; visible:true; eatsmice:false"/>
+						<!-- left-side countdown badge (shown only on World Boss rows) -->
+						<Group id="IBD_Row5Timer" dimensions="left:382; width:64; top:5; height:22" style="visible:false">
+							<StillArt id="IBD_Row5TimerBorder" dimensions="dock:fill" style="texture:colors; region:white; tint:#FFCC33; alpha:0.9; eatsmice:false"/>
+							<StillArt id="IBD_Row5TimerBg" dimensions="left:1; right:100%-1; top:1; bottom:100%-1" style="texture:colors; region:black; tint:#2A1408; alpha:0.9; eatsmice:false"/>
+							<!-- 4-copy 1px black outline behind the countdown text (uses 100%-1 / 100%+1, valid Firefall offset syntax) -->
+							<Text id="IBD_Row5TimerO1" dimensions="left:-1; right:100%-1; top:0; bottom:100%" style="font:Bold_13; halign:center; valign:center; color:#000000; wrap:false; eatsmice:false"/>
+							<Text id="IBD_Row5TimerO2" dimensions="left:1; right:100%+1; top:0; bottom:100%" style="font:Bold_13; halign:center; valign:center; color:#000000; wrap:false; eatsmice:false"/>
+							<Text id="IBD_Row5TimerO3" dimensions="left:0; right:100%; top:-1; bottom:100%-1" style="font:Bold_13; halign:center; valign:center; color:#000000; wrap:false; eatsmice:false"/>
+							<Text id="IBD_Row5TimerO4" dimensions="left:0; right:100%; top:1; bottom:100%+1" style="font:Bold_13; halign:center; valign:center; color:#000000; wrap:false; eatsmice:false"/>
+							<Text id="IBD_Row5TimerText" dimensions="left:0; right:100%; top:0; bottom:100%" style="font:Bold_13; halign:center; valign:center; color:#FFCC33; wrap:false; eatsmice:false"/>
+						</Group>
+						<!--
+							Direction arrow: the SAME arrow circle the Thumper Monitor and the Squad panel use.
+							It is an <Animation> with mesh "rotater" (plain pictures cannot be rotated).
+							Lua turns it with SetPercent((angle / 360) % 1) (see IBM.SetArrow).
+						-->
+						<Animation id="IBD_Row5Arrow" mesh="rotater" dimensions="left:11; width:34; top:2; height:34" style="texture:ThumperArrow; visible:false"/>
+						<!-- v0.2.6: distance under the arrow in the transparent left gutter, 4-copy 1px black outline -->
+						<Text id="IBD_Row5DistO1" dimensions="left:0; width:56; top:38; height:16" style="font:Bold_13; halign:center; valign:center; color:#000000; wrap:false; eatsmice:false"/>
+						<Text id="IBD_Row5DistO2" dimensions="left:2; width:56; top:38; height:16" style="font:Bold_13; halign:center; valign:center; color:#000000; wrap:false; eatsmice:false"/>
+						<Text id="IBD_Row5DistO3" dimensions="left:0; width:56; top:37; height:16" style="font:Bold_13; halign:center; valign:center; color:#000000; wrap:false; eatsmice:false"/>
+						<Text id="IBD_Row5DistO4" dimensions="left:0; width:56; top:39; height:16" style="font:Bold_13; halign:center; valign:center; color:#000000; wrap:false; eatsmice:false"/>
+						<Text id="IBD_Row5Dist" dimensions="left:1; width:56; top:38; height:16" style="font:Bold_13; halign:center; valign:center; color:#B8B8B8; wrap:false; eatsmice:false"/>
+						<!-- main text area: shifts right when the boss timer badge is visible; always leaves room for the arrow -->
+						<Group id="IBD_Row5Body" dimensions="left:74; right:100%-14; top:0; bottom:100%">
+							<Text id="IBD_Row5Title" dimensions="left:0; right:100%-76; top:3; height:21" style="font:Bold_15; halign:left; valign:center; color:#FFFFFF; wrap:false; drop-shadow:true; eatsmice:false; clip:true"/>
+							<Text id="IBD_Row5Sub" dimensions="left:0; right:100%; top:24; height:20" style="font:Demi_11; halign:left; valign:top; color:#C8D8E8; wrap:false; drop-shadow:true; eatsmice:false; clip:true"/>
+							<!-- right side of line 2: live sub-objective progress like "5/6", or the old starting badge like "6 burrows" -->
+							<Text id="IBD_Row5Badge" dimensions="left:0; right:100%; top:24; height:18" style="font:Bold_13; halign:left; valign:center; color:#38E8FF; wrap:false; drop-shadow:true; eatsmice:false; clip:true"/>
+						</Group>
+					</Group>
+					<!-- row 6 -->
+					<Group id="IBD_Row6" dimensions="left:0; right:100%; top:250; height:48" style="visible:false">
+						<!-- v0.4.8: faded dark background per mission, the same SoftPanel art the Thumper Monitor uses -->
+						<!-- v0.4.9: background stretches across the whole row, behind the arrow and distance too -->
+						<StillArt id="IBD_Row6Bg" dimensions="left:0; right:100%; top:0; bottom:100%" style="texture:SoftPanel; region:panel; visible:true; eatsmice:false"/>
+						<!-- left-side countdown badge (shown only on World Boss rows) -->
+						<Group id="IBD_Row6Timer" dimensions="left:382; width:64; top:5; height:22" style="visible:false">
+							<StillArt id="IBD_Row6TimerBorder" dimensions="dock:fill" style="texture:colors; region:white; tint:#FFCC33; alpha:0.9; eatsmice:false"/>
+							<StillArt id="IBD_Row6TimerBg" dimensions="left:1; right:100%-1; top:1; bottom:100%-1" style="texture:colors; region:black; tint:#2A1408; alpha:0.9; eatsmice:false"/>
+							<!-- 4-copy 1px black outline behind the countdown text (uses 100%-1 / 100%+1, valid Firefall offset syntax) -->
+							<Text id="IBD_Row6TimerO1" dimensions="left:-1; right:100%-1; top:0; bottom:100%" style="font:Bold_13; halign:center; valign:center; color:#000000; wrap:false; eatsmice:false"/>
+							<Text id="IBD_Row6TimerO2" dimensions="left:1; right:100%+1; top:0; bottom:100%" style="font:Bold_13; halign:center; valign:center; color:#000000; wrap:false; eatsmice:false"/>
+							<Text id="IBD_Row6TimerO3" dimensions="left:0; right:100%; top:-1; bottom:100%-1" style="font:Bold_13; halign:center; valign:center; color:#000000; wrap:false; eatsmice:false"/>
+							<Text id="IBD_Row6TimerO4" dimensions="left:0; right:100%; top:1; bottom:100%+1" style="font:Bold_13; halign:center; valign:center; color:#000000; wrap:false; eatsmice:false"/>
+							<Text id="IBD_Row6TimerText" dimensions="left:0; right:100%; top:0; bottom:100%" style="font:Bold_13; halign:center; valign:center; color:#FFCC33; wrap:false; eatsmice:false"/>
+						</Group>
+						<!--
+							Direction arrow: the SAME arrow circle the Thumper Monitor and the Squad panel use.
+							It is an <Animation> with mesh "rotater" (plain pictures cannot be rotated).
+							Lua turns it with SetPercent((angle / 360) % 1) (see IBM.SetArrow).
+						-->
+						<Animation id="IBD_Row6Arrow" mesh="rotater" dimensions="left:11; width:34; top:2; height:34" style="texture:ThumperArrow; visible:false"/>
+						<!-- v0.2.6: distance under the arrow in the transparent left gutter, 4-copy 1px black outline -->
+						<Text id="IBD_Row6DistO1" dimensions="left:0; width:56; top:38; height:16" style="font:Bold_13; halign:center; valign:center; color:#000000; wrap:false; eatsmice:false"/>
+						<Text id="IBD_Row6DistO2" dimensions="left:2; width:56; top:38; height:16" style="font:Bold_13; halign:center; valign:center; color:#000000; wrap:false; eatsmice:false"/>
+						<Text id="IBD_Row6DistO3" dimensions="left:0; width:56; top:37; height:16" style="font:Bold_13; halign:center; valign:center; color:#000000; wrap:false; eatsmice:false"/>
+						<Text id="IBD_Row6DistO4" dimensions="left:0; width:56; top:39; height:16" style="font:Bold_13; halign:center; valign:center; color:#000000; wrap:false; eatsmice:false"/>
+						<Text id="IBD_Row6Dist" dimensions="left:1; width:56; top:38; height:16" style="font:Bold_13; halign:center; valign:center; color:#B8B8B8; wrap:false; eatsmice:false"/>
+						<!-- main text area: shifts right when the boss timer badge is visible; always leaves room for the arrow -->
+						<Group id="IBD_Row6Body" dimensions="left:74; right:100%-14; top:0; bottom:100%">
+							<Text id="IBD_Row6Title" dimensions="left:0; right:100%-76; top:3; height:21" style="font:Bold_15; halign:left; valign:center; color:#FFFFFF; wrap:false; drop-shadow:true; eatsmice:false; clip:true"/>
+							<Text id="IBD_Row6Sub" dimensions="left:0; right:100%; top:24; height:20" style="font:Demi_11; halign:left; valign:top; color:#C8D8E8; wrap:false; drop-shadow:true; eatsmice:false; clip:true"/>
+							<!-- right side of line 2: live sub-objective progress like "5/6", or the old starting badge like "6 burrows" -->
+							<Text id="IBD_Row6Badge" dimensions="left:0; right:100%; top:24; height:18" style="font:Bold_13; halign:left; valign:center; color:#38E8FF; wrap:false; drop-shadow:true; eatsmice:false; clip:true"/>
+						</Group>
+					</Group>
+					<!-- row 7 -->
+					<Group id="IBD_Row7" dimensions="left:0; right:100%; top:300; height:48" style="visible:false">
+						<!-- v0.4.8: faded dark background per mission, the same SoftPanel art the Thumper Monitor uses -->
+						<!-- v0.4.9: background stretches across the whole row, behind the arrow and distance too -->
+						<StillArt id="IBD_Row7Bg" dimensions="left:0; right:100%; top:0; bottom:100%" style="texture:SoftPanel; region:panel; visible:true; eatsmice:false"/>
+						<!-- left-side countdown badge (shown only on World Boss rows) -->
+						<Group id="IBD_Row7Timer" dimensions="left:382; width:64; top:5; height:22" style="visible:false">
+							<StillArt id="IBD_Row7TimerBorder" dimensions="dock:fill" style="texture:colors; region:white; tint:#FFCC33; alpha:0.9; eatsmice:false"/>
+							<StillArt id="IBD_Row7TimerBg" dimensions="left:1; right:100%-1; top:1; bottom:100%-1" style="texture:colors; region:black; tint:#2A1408; alpha:0.9; eatsmice:false"/>
+							<!-- 4-copy 1px black outline behind the countdown text (uses 100%-1 / 100%+1, valid Firefall offset syntax) -->
+							<Text id="IBD_Row7TimerO1" dimensions="left:-1; right:100%-1; top:0; bottom:100%" style="font:Bold_13; halign:center; valign:center; color:#000000; wrap:false; eatsmice:false"/>
+							<Text id="IBD_Row7TimerO2" dimensions="left:1; right:100%+1; top:0; bottom:100%" style="font:Bold_13; halign:center; valign:center; color:#000000; wrap:false; eatsmice:false"/>
+							<Text id="IBD_Row7TimerO3" dimensions="left:0; right:100%; top:-1; bottom:100%-1" style="font:Bold_13; halign:center; valign:center; color:#000000; wrap:false; eatsmice:false"/>
+							<Text id="IBD_Row7TimerO4" dimensions="left:0; right:100%; top:1; bottom:100%+1" style="font:Bold_13; halign:center; valign:center; color:#000000; wrap:false; eatsmice:false"/>
+							<Text id="IBD_Row7TimerText" dimensions="left:0; right:100%; top:0; bottom:100%" style="font:Bold_13; halign:center; valign:center; color:#FFCC33; wrap:false; eatsmice:false"/>
+						</Group>
+						<!--
+							Direction arrow: the SAME arrow circle the Thumper Monitor and the Squad panel use.
+							It is an <Animation> with mesh "rotater" (plain pictures cannot be rotated).
+							Lua turns it with SetPercent((angle / 360) % 1) (see IBM.SetArrow).
+						-->
+						<Animation id="IBD_Row7Arrow" mesh="rotater" dimensions="left:11; width:34; top:2; height:34" style="texture:ThumperArrow; visible:false"/>
+						<!-- v0.2.6: distance under the arrow in the transparent left gutter, 4-copy 1px black outline -->
+						<Text id="IBD_Row7DistO1" dimensions="left:0; width:56; top:38; height:16" style="font:Bold_13; halign:center; valign:center; color:#000000; wrap:false; eatsmice:false"/>
+						<Text id="IBD_Row7DistO2" dimensions="left:2; width:56; top:38; height:16" style="font:Bold_13; halign:center; valign:center; color:#000000; wrap:false; eatsmice:false"/>
+						<Text id="IBD_Row7DistO3" dimensions="left:0; width:56; top:37; height:16" style="font:Bold_13; halign:center; valign:center; color:#000000; wrap:false; eatsmice:false"/>
+						<Text id="IBD_Row7DistO4" dimensions="left:0; width:56; top:39; height:16" style="font:Bold_13; halign:center; valign:center; color:#000000; wrap:false; eatsmice:false"/>
+						<Text id="IBD_Row7Dist" dimensions="left:1; width:56; top:38; height:16" style="font:Bold_13; halign:center; valign:center; color:#B8B8B8; wrap:false; eatsmice:false"/>
+						<!-- main text area: shifts right when the boss timer badge is visible; always leaves room for the arrow -->
+						<Group id="IBD_Row7Body" dimensions="left:74; right:100%-14; top:0; bottom:100%">
+							<Text id="IBD_Row7Title" dimensions="left:0; right:100%-76; top:3; height:21" style="font:Bold_15; halign:left; valign:center; color:#FFFFFF; wrap:false; drop-shadow:true; eatsmice:false; clip:true"/>
+							<Text id="IBD_Row7Sub" dimensions="left:0; right:100%; top:24; height:20" style="font:Demi_11; halign:left; valign:top; color:#C8D8E8; wrap:false; drop-shadow:true; eatsmice:false; clip:true"/>
+							<!-- right side of line 2: live sub-objective progress like "5/6", or the old starting badge like "6 burrows" -->
+							<Text id="IBD_Row7Badge" dimensions="left:0; right:100%; top:24; height:18" style="font:Bold_13; halign:left; valign:center; color:#38E8FF; wrap:false; drop-shadow:true; eatsmice:false; clip:true"/>
+						</Group>
+					</Group>
+					<!-- row 8 -->
+					<Group id="IBD_Row8" dimensions="left:0; right:100%; top:350; height:48" style="visible:false">
+						<!-- v0.4.8: faded dark background per mission, the same SoftPanel art the Thumper Monitor uses -->
+						<!-- v0.4.9: background stretches across the whole row, behind the arrow and distance too -->
+						<StillArt id="IBD_Row8Bg" dimensions="left:0; right:100%; top:0; bottom:100%" style="texture:SoftPanel; region:panel; visible:true; eatsmice:false"/>
+						<!-- left-side countdown badge (shown only on World Boss rows) -->
+						<Group id="IBD_Row8Timer" dimensions="left:382; width:64; top:5; height:22" style="visible:false">
+							<StillArt id="IBD_Row8TimerBorder" dimensions="dock:fill" style="texture:colors; region:white; tint:#FFCC33; alpha:0.9; eatsmice:false"/>
+							<StillArt id="IBD_Row8TimerBg" dimensions="left:1; right:100%-1; top:1; bottom:100%-1" style="texture:colors; region:black; tint:#2A1408; alpha:0.9; eatsmice:false"/>
+							<!-- 4-copy 1px black outline behind the countdown text (uses 100%-1 / 100%+1, valid Firefall offset syntax) -->
+							<Text id="IBD_Row8TimerO1" dimensions="left:-1; right:100%-1; top:0; bottom:100%" style="font:Bold_13; halign:center; valign:center; color:#000000; wrap:false; eatsmice:false"/>
+							<Text id="IBD_Row8TimerO2" dimensions="left:1; right:100%+1; top:0; bottom:100%" style="font:Bold_13; halign:center; valign:center; color:#000000; wrap:false; eatsmice:false"/>
+							<Text id="IBD_Row8TimerO3" dimensions="left:0; right:100%; top:-1; bottom:100%-1" style="font:Bold_13; halign:center; valign:center; color:#000000; wrap:false; eatsmice:false"/>
+							<Text id="IBD_Row8TimerO4" dimensions="left:0; right:100%; top:1; bottom:100%+1" style="font:Bold_13; halign:center; valign:center; color:#000000; wrap:false; eatsmice:false"/>
+							<Text id="IBD_Row8TimerText" dimensions="left:0; right:100%; top:0; bottom:100%" style="font:Bold_13; halign:center; valign:center; color:#FFCC33; wrap:false; eatsmice:false"/>
+						</Group>
+						<!--
+							Direction arrow: the SAME arrow circle the Thumper Monitor and the Squad panel use.
+							It is an <Animation> with mesh "rotater" (plain pictures cannot be rotated).
+							Lua turns it with SetPercent((angle / 360) % 1) (see IBM.SetArrow).
+						-->
+						<Animation id="IBD_Row8Arrow" mesh="rotater" dimensions="left:11; width:34; top:2; height:34" style="texture:ThumperArrow; visible:false"/>
+						<!-- v0.2.6: distance under the arrow in the transparent left gutter, 4-copy 1px black outline -->
+						<Text id="IBD_Row8DistO1" dimensions="left:0; width:56; top:38; height:16" style="font:Bold_13; halign:center; valign:center; color:#000000; wrap:false; eatsmice:false"/>
+						<Text id="IBD_Row8DistO2" dimensions="left:2; width:56; top:38; height:16" style="font:Bold_13; halign:center; valign:center; color:#000000; wrap:false; eatsmice:false"/>
+						<Text id="IBD_Row8DistO3" dimensions="left:0; width:56; top:37; height:16" style="font:Bold_13; halign:center; valign:center; color:#000000; wrap:false; eatsmice:false"/>
+						<Text id="IBD_Row8DistO4" dimensions="left:0; width:56; top:39; height:16" style="font:Bold_13; halign:center; valign:center; color:#000000; wrap:false; eatsmice:false"/>
+						<Text id="IBD_Row8Dist" dimensions="left:1; width:56; top:38; height:16" style="font:Bold_13; halign:center; valign:center; color:#B8B8B8; wrap:false; eatsmice:false"/>
+						<!-- main text area: shifts right when the boss timer badge is visible; always leaves room for the arrow -->
+						<Group id="IBD_Row8Body" dimensions="left:74; right:100%-14; top:0; bottom:100%">
+							<Text id="IBD_Row8Title" dimensions="left:0; right:100%-76; top:3; height:21" style="font:Bold_15; halign:left; valign:center; color:#FFFFFF; wrap:false; drop-shadow:true; eatsmice:false; clip:true"/>
+							<Text id="IBD_Row8Sub" dimensions="left:0; right:100%; top:24; height:20" style="font:Demi_11; halign:left; valign:top; color:#C8D8E8; wrap:false; drop-shadow:true; eatsmice:false; clip:true"/>
+							<!-- right side of line 2: live sub-objective progress like "5/6", or the old starting badge like "6 burrows" -->
+							<Text id="IBD_Row8Badge" dimensions="left:0; right:100%; top:24; height:18" style="font:Bold_13; halign:left; valign:center; color:#38E8FF; wrap:false; drop-shadow:true; eatsmice:false; clip:true"/>
+						</Group>
+					</Group>
+					<!-- row 9 -->
+					<Group id="IBD_Row9" dimensions="left:0; right:100%; top:400; height:48" style="visible:false">
+						<!-- v0.4.8: faded dark background per mission, the same SoftPanel art the Thumper Monitor uses -->
+						<!-- v0.4.9: background stretches across the whole row, behind the arrow and distance too -->
+						<StillArt id="IBD_Row9Bg" dimensions="left:0; right:100%; top:0; bottom:100%" style="texture:SoftPanel; region:panel; visible:true; eatsmice:false"/>
+						<!-- left-side countdown badge (shown only on World Boss rows) -->
+						<Group id="IBD_Row9Timer" dimensions="left:382; width:64; top:5; height:22" style="visible:false">
+							<StillArt id="IBD_Row9TimerBorder" dimensions="dock:fill" style="texture:colors; region:white; tint:#FFCC33; alpha:0.9; eatsmice:false"/>
+							<StillArt id="IBD_Row9TimerBg" dimensions="left:1; right:100%-1; top:1; bottom:100%-1" style="texture:colors; region:black; tint:#2A1408; alpha:0.9; eatsmice:false"/>
+							<!-- 4-copy 1px black outline behind the countdown text (uses 100%-1 / 100%+1, valid Firefall offset syntax) -->
+							<Text id="IBD_Row9TimerO1" dimensions="left:-1; right:100%-1; top:0; bottom:100%" style="font:Bold_13; halign:center; valign:center; color:#000000; wrap:false; eatsmice:false"/>
+							<Text id="IBD_Row9TimerO2" dimensions="left:1; right:100%+1; top:0; bottom:100%" style="font:Bold_13; halign:center; valign:center; color:#000000; wrap:false; eatsmice:false"/>
+							<Text id="IBD_Row9TimerO3" dimensions="left:0; right:100%; top:-1; bottom:100%-1" style="font:Bold_13; halign:center; valign:center; color:#000000; wrap:false; eatsmice:false"/>
+							<Text id="IBD_Row9TimerO4" dimensions="left:0; right:100%; top:1; bottom:100%+1" style="font:Bold_13; halign:center; valign:center; color:#000000; wrap:false; eatsmice:false"/>
+							<Text id="IBD_Row9TimerText" dimensions="left:0; right:100%; top:0; bottom:100%" style="font:Bold_13; halign:center; valign:center; color:#FFCC33; wrap:false; eatsmice:false"/>
+						</Group>
+						<!--
+							Direction arrow: the SAME arrow circle the Thumper Monitor and the Squad panel use.
+							It is an <Animation> with mesh "rotater" (plain pictures cannot be rotated).
+							Lua turns it with SetPercent((angle / 360) % 1) (see IBM.SetArrow).
+						-->
+						<Animation id="IBD_Row9Arrow" mesh="rotater" dimensions="left:11; width:34; top:2; height:34" style="texture:ThumperArrow; visible:false"/>
+						<!-- v0.2.6: distance under the arrow in the transparent left gutter, 4-copy 1px black outline -->
+						<Text id="IBD_Row9DistO1" dimensions="left:0; width:56; top:38; height:16" style="font:Bold_13; halign:center; valign:center; color:#000000; wrap:false; eatsmice:false"/>
+						<Text id="IBD_Row9DistO2" dimensions="left:2; width:56; top:38; height:16" style="font:Bold_13; halign:center; valign:center; color:#000000; wrap:false; eatsmice:false"/>
+						<Text id="IBD_Row9DistO3" dimensions="left:0; width:56; top:37; height:16" style="font:Bold_13; halign:center; valign:center; color:#000000; wrap:false; eatsmice:false"/>
+						<Text id="IBD_Row9DistO4" dimensions="left:0; width:56; top:39; height:16" style="font:Bold_13; halign:center; valign:center; color:#000000; wrap:false; eatsmice:false"/>
+						<Text id="IBD_Row9Dist" dimensions="left:1; width:56; top:38; height:16" style="font:Bold_13; halign:center; valign:center; color:#B8B8B8; wrap:false; eatsmice:false"/>
+						<!-- main text area: shifts right when the boss timer badge is visible; always leaves room for the arrow -->
+						<Group id="IBD_Row9Body" dimensions="left:74; right:100%-14; top:0; bottom:100%">
+							<Text id="IBD_Row9Title" dimensions="left:0; right:100%-76; top:3; height:21" style="font:Bold_15; halign:left; valign:center; color:#FFFFFF; wrap:false; drop-shadow:true; eatsmice:false; clip:true"/>
+							<Text id="IBD_Row9Sub" dimensions="left:0; right:100%; top:24; height:20" style="font:Demi_11; halign:left; valign:top; color:#C8D8E8; wrap:false; drop-shadow:true; eatsmice:false; clip:true"/>
+							<!-- right side of line 2: live sub-objective progress like "5/6", or the old starting badge like "6 burrows" -->
+							<Text id="IBD_Row9Badge" dimensions="left:0; right:100%; top:24; height:18" style="font:Bold_13; halign:left; valign:center; color:#38E8FF; wrap:false; drop-shadow:true; eatsmice:false; clip:true"/>
+						</Group>
+					</Group>
+					<!-- row 10 -->
+					<Group id="IBD_Row10" dimensions="left:0; right:100%; top:450; height:48" style="visible:false">
+						<!-- v0.4.8: faded dark background per mission, the same SoftPanel art the Thumper Monitor uses -->
+						<!-- v0.4.9: background stretches across the whole row, behind the arrow and distance too -->
+						<StillArt id="IBD_Row10Bg" dimensions="left:0; right:100%; top:0; bottom:100%" style="texture:SoftPanel; region:panel; visible:true; eatsmice:false"/>
+						<!-- left-side countdown badge (shown only on World Boss rows) -->
+						<Group id="IBD_Row10Timer" dimensions="left:382; width:64; top:5; height:22" style="visible:false">
+							<StillArt id="IBD_Row10TimerBorder" dimensions="dock:fill" style="texture:colors; region:white; tint:#FFCC33; alpha:0.9; eatsmice:false"/>
+							<StillArt id="IBD_Row10TimerBg" dimensions="left:1; right:100%-1; top:1; bottom:100%-1" style="texture:colors; region:black; tint:#2A1408; alpha:0.9; eatsmice:false"/>
+							<!-- 4-copy 1px black outline behind the countdown text (uses 100%-1 / 100%+1, valid Firefall offset syntax) -->
+							<Text id="IBD_Row10TimerO1" dimensions="left:-1; right:100%-1; top:0; bottom:100%" style="font:Bold_13; halign:center; valign:center; color:#000000; wrap:false; eatsmice:false"/>
+							<Text id="IBD_Row10TimerO2" dimensions="left:1; right:100%+1; top:0; bottom:100%" style="font:Bold_13; halign:center; valign:center; color:#000000; wrap:false; eatsmice:false"/>
+							<Text id="IBD_Row10TimerO3" dimensions="left:0; right:100%; top:-1; bottom:100%-1" style="font:Bold_13; halign:center; valign:center; color:#000000; wrap:false; eatsmice:false"/>
+							<Text id="IBD_Row10TimerO4" dimensions="left:0; right:100%; top:1; bottom:100%+1" style="font:Bold_13; halign:center; valign:center; color:#000000; wrap:false; eatsmice:false"/>
+							<Text id="IBD_Row10TimerText" dimensions="left:0; right:100%; top:0; bottom:100%" style="font:Bold_13; halign:center; valign:center; color:#FFCC33; wrap:false; eatsmice:false"/>
+						</Group>
+						<!--
+							Direction arrow: the SAME arrow circle the Thumper Monitor and the Squad panel use.
+							It is an <Animation> with mesh "rotater" (plain pictures cannot be rotated).
+							Lua turns it with SetPercent((angle / 360) % 1) (see IBM.SetArrow).
+						-->
+						<Animation id="IBD_Row10Arrow" mesh="rotater" dimensions="left:11; width:34; top:2; height:34" style="texture:ThumperArrow; visible:false"/>
+						<!-- v0.2.6: distance under the arrow in the transparent left gutter, 4-copy 1px black outline -->
+						<Text id="IBD_Row10DistO1" dimensions="left:0; width:56; top:38; height:16" style="font:Bold_13; halign:center; valign:center; color:#000000; wrap:false; eatsmice:false"/>
+						<Text id="IBD_Row10DistO2" dimensions="left:2; width:56; top:38; height:16" style="font:Bold_13; halign:center; valign:center; color:#000000; wrap:false; eatsmice:false"/>
+						<Text id="IBD_Row10DistO3" dimensions="left:0; width:56; top:37; height:16" style="font:Bold_13; halign:center; valign:center; color:#000000; wrap:false; eatsmice:false"/>
+						<Text id="IBD_Row10DistO4" dimensions="left:0; width:56; top:39; height:16" style="font:Bold_13; halign:center; valign:center; color:#000000; wrap:false; eatsmice:false"/>
+						<Text id="IBD_Row10Dist" dimensions="left:1; width:56; top:38; height:16" style="font:Bold_13; halign:center; valign:center; color:#B8B8B8; wrap:false; eatsmice:false"/>
+						<!-- main text area: shifts right when the boss timer badge is visible; always leaves room for the arrow -->
+						<Group id="IBD_Row10Body" dimensions="left:74; right:100%-14; top:0; bottom:100%">
+							<Text id="IBD_Row10Title" dimensions="left:0; right:100%-76; top:3; height:21" style="font:Bold_15; halign:left; valign:center; color:#FFFFFF; wrap:false; drop-shadow:true; eatsmice:false; clip:true"/>
+							<Text id="IBD_Row10Sub" dimensions="left:0; right:100%; top:24; height:20" style="font:Demi_11; halign:left; valign:top; color:#C8D8E8; wrap:false; drop-shadow:true; eatsmice:false; clip:true"/>
+							<!-- right side of line 2: live sub-objective progress like "5/6", or the old starting badge like "6 burrows" -->
+							<Text id="IBD_Row10Badge" dimensions="left:0; right:100%; top:24; height:18" style="font:Bold_13; halign:left; valign:center; color:#38E8FF; wrap:false; drop-shadow:true; eatsmice:false; clip:true"/>
 						</Group>
 					</Group>
 				</Group>

@@ -1,3 +1,4 @@
+-- internal version 1.3.5 | 2026-12-28 | Remove ring debug logging, world_flat probe branch, and F4/F5 test hotkeys; clean BindToEntity map rings with #F0F0F0
 -- ##########################################################################
 -- InfoBucket Thumper (standalone addon component)
 -- ##########################################################################
@@ -504,7 +505,7 @@ function UI.Thumper.Read(entry)
 	-- If the health or the time/state info is missing, the thumper is most
 	-- likely too far away. Count how many refreshes in a row it was missing.
 	-- (Refresh counts how many refreshes in a row this happens)
-	if data.health == nil or data.state == nil or data.seconds == nil then
+	if data.health == nil or data.state == nil then
 		data.tooFar = true
 	end
 
@@ -715,8 +716,8 @@ end
 UI.Thumper.MarkerColour = {
 	mine = "#5AE332",     -- same green as your thumper row
 	squad = "#70A6D0",    -- same blue as a squad thumper row
-	other = "#FFFFFF",    -- other players' thumpers: white
-	hostile = "#FFFFFF",
+	other = "#F0F0F0",    -- other players' thumpers: white -- NOTE: Never use pure "#FFFFFF" on WorldFrame map rings; Firefall hides #FFFFFF
+	hostile = "#F0F0F0",  -- NOTE: Never use pure "#FFFFFF" on WorldFrame map rings; Firefall hides #FFFFFF
 }
 
 function UI.Thumper.DestroyMarker(key)
@@ -831,15 +832,11 @@ end
 -- placed, so the ring shows where the next thumper may go.
 -- On by default. Switch: Interface Options "Show 100m spacing ring", or /ibthumper ring.
 --
--- How it is drawn (fix: same setup as the stock Heatmap spots, which are drawn
--- on the world map by a separate component): a TrackingFrame left in its default
--- scene, its own anchor bound to the world and placed at the thumper's world
--- position, facing the map camera (LookAt "screen"). The world map shows these
--- frames and they grow and shrink with the map zoom, so the ring always covers
--- the same patch of ground.
--- (The first version put the frame in the "map" scene, like the stock resource
--- scan circles. Those are made by the WorldMap component itself; a frame made by
--- an addon in the "map" scene never showed up on the map.)
+-- How it is drawn: a TrackingFrame in the "map" scene (the scene the full world
+-- map draws), its own anchor attached to the thumper (BindToEntity), laid flat
+-- with a 90 degree turn around X and scaled to 200 (200 m across). Personal,
+-- squad and other players' thumpers all use this same setup.
+-- NOTE: Never use pure "#FFFFFF" as a ring tint; Firefall hides #FFFFFF.
 -- Size: the frame is 64 x 64 pixels, which the game draws as 1 x 1 metre at
 -- scale 1 (measured earlier for the Deployables ground ring). Scaling the
 -- frame's anchor by the diameter (200) makes it 200 m across.
@@ -849,27 +846,6 @@ end
 -- and the normal thumper map markers stay exactly as they are.
 --------------------------------------------------------------------------------
 
--- Diagnostic line in console.log (Firefall's log()). Always written, so the
--- next reload shows exactly what the ring code did.
-function UI.Thumper.RingLog(msg)
-	if type(log) == "function" then
-		log("[IBThumperRing] " .. tostring(msg))
-	end
-end
-
--- Short text of an event's args, for the log
-function UI.Thumper.RingLogArgs(args)
-	if type(args) ~= "table" then
-		return tostring(args)
-	end
-	local parts = {}
-	for k, v in pairs(args) do
-		parts[#parts + 1] = tostring(k) .. "=" .. tostring(v)
-	end
-	table.sort(parts)
-	return "{" .. table.concat(parts, ", ") .. "}"
-end
-
 -- true / "true" / 1 all count as on
 function UI.Thumper.RingTruthy(v)
 	return v == true or v == "true" or v == 1
@@ -878,7 +854,7 @@ end
 -- Read the saved "Show 100m spacing ring" checkbox ourselves.
 -- The Interface Options callback normally sets it, but reading the saved value
 -- directly means the ring is on after /reloadui even if that callback is late.
-function UI.Thumper.ReadSavedMapRing(where)
+function UI.Thumper.ReadSavedMapRing()
 	local saved = nil
 	if Component.GetSetting ~= nil then
 		saved = Component.GetSetting("option-checkbox:thumpermapring")
@@ -890,8 +866,6 @@ function UI.Thumper.ReadSavedMapRing(where)
 		-- never saved: on by default
 		UI.Thumper.ShowMapRing = true
 	end
-	UI.Thumper.RingLog("load (" .. tostring(where) .. "): saved option-checkbox:thumpermapring="
-		.. tostring(saved) .. ", mapRingEnabled=" .. tostring(UI.Thumper.ShowMapRing))
 end
 
 -- Is the world map open right now?
@@ -919,6 +893,7 @@ function UI.Thumper.DestroyRing(key)
 	if r.frame ~= nil then
 		Component.RemoveFrame(r.frame)   -- also removes the frame's own anchor
 	end
+
 end
 
 function UI.Thumper.DestroyAllRings()
@@ -928,7 +903,9 @@ function UI.Thumper.DestroyAllRings()
 end
 
 -- Makes the ring for one thumper. Returns nil if the game cannot create it.
-function UI.Thumper.CreateRing(key)
+-- Proven BindToEntity path (personal, squad and other players' thumpers):
+-- SetScene("map"), 64x64 bounds, rotation X 90, anchor scale 200.
+function UI.Thumper.CreateRing(key, kind)
 	if Component.CreateFrame == nil then
 		return nil
 	end
@@ -937,38 +914,30 @@ function UI.Thumper.CreateRing(key)
 		return nil
 	end
 	local px = UI.Thumper.MapRingFramePx
-	frame:SetBounds(-px / 2, -px / 2, px, px)
-	-- "map" scene: the scene the full world map draws. Stock map circles use it:
-	-- WorldMap_ResourceScans.lua lines 87 and 94 (FRAME:SetScene("map"),
-	-- RAD_FRAME:SetScene("map")) and map markers, MapMarker_Handler.lua line 417
-	-- (RMARKER.TFRAME:SetScene("map")). The "world" scene drew the ring in the 3D
-	-- view, but not on the full world map.
+	local scale = UI.Thumper.MapRingRadius * 2 * UI.Thumper.MapRingPxPerM / px
+	frame:SetParam("cullalpha", 1)
+	local fa = frame:GetAnchor()
+
 	if frame.SetScene ~= nil then
 		frame:SetScene("map")
 	end
-	frame:SetParam("cullalpha", 1)
-	-- (no frame:SetEatsMice here: no stock or addon code uses that method, and the
-	-- ring art already has eatsmice:false, so the ring never takes map clicks)
-	local fa = frame:GetAnchor()
-	-- A default world frame stands upright. Lay it flat on the ground with a
-	-- 90 degree turn around X, the same way the flat ground ring and the stock
-	-- resource scan radius (WorldMap_ResourceScans.lua line 97) do it.
-	-- No LookAt("screen"): that would turn the ring to face the camera again.
+	frame:SetBounds(-px / 2, -px / 2, px, px)
+	frame:SetParam("alpha", 1)
+
+	-- Lay the ring flat on the map (90 degree turn around X) and size it to 200 m across
 	if fa.SetParam ~= nil then
 		fa:SetParam("rotation", { axis = { x = 1, y = 0, z = 0 }, angle = 90 })
 	end
-	-- 1 m frame x diameter = ring diameter in metres (2 x 100 m radius)
-	local scale = UI.Thumper.MapRingRadius * 2 * UI.Thumper.MapRingPxPerM / px
 	fa:SetParam("scale", { x = scale, y = scale, z = scale })
+
 	local art = Component.CreateWidget('<StillArt name="IBThumperRing" dimensions="dock:fill" style="texture:ThumperMapRing; eatsmice:false"/>', frame)
-	local r = { frame = frame, anchor = fa, art = art, scale = scale }
+	if art ~= nil then
+		art:SetParam("alpha", 1)
+	end
+	local r = { frame = frame, anchor = fa, art = art, scale = scale, kind = kind }
 	UI.Thumper.Rings[key] = r
 	frame:Show(false)   -- shown by ShowRingFrame only while the world map is open
 	r.shown = false
-	UI.Thumper.RingLog("ring frame created: id=" .. tostring(key) .. ", scale=" .. tostring(scale)
-		.. " (radius " .. tostring(UI.Thumper.MapRingRadius) .. " m), texture=ThumperMapRing, art="
-		.. tostring(art ~= nil) .. ", scene=" .. tostring(frame.scene or "map") .. ", flat=rotation X 90"
-		.. ", mapOpen=" .. tostring(UI.Thumper.IsMapOpen()))
 	return r
 end
 
@@ -982,16 +951,6 @@ function UI.Thumper.ShowRingFrame(r)
 	if r.shown ~= show then
 		r.frame:Show(show)
 		r.shown = show
-		local id = "?"
-		for key, rr in pairs(UI.Thumper.Rings) do
-			if rr == r then
-				id = key
-			end
-		end
-		UI.Thumper.RingLog("ring shown changed: id=" .. tostring(id) .. ", show=" .. tostring(show)
-			.. ", scene=" .. tostring(r.frame.scene or "map") .. ", mapOpen=" .. tostring(UI.Thumper.IsMapOpen())
-			.. ", placed=" .. tostring(r.placed == true) .. ", x,y,z=" .. tostring(r.x) .. "," .. tostring(r.y)
-			.. "," .. tostring(r.z) .. ", scale=" .. tostring(r.scale))
 	end
 end
 
@@ -1013,17 +972,6 @@ function IBThumper_OnWorldMapToggled(args)
 	elseif args ~= nil and args.visible ~= nil then
 		T.MapOpen = T.RingTruthy(args.visible)
 	end
-	local gameVis = nil
-	if Game.IsWorldMapVisible ~= nil then
-		gameVis = Game.IsWorldMapVisible()
-	end
-	local n = 0
-	for key in pairs(T.Rings) do
-		n = n + 1
-	end
-	T.RingLog("world map toggled: args=" .. T.RingLogArgs(args) .. ", Game.IsWorldMapVisible()="
-		.. tostring(gameVis) .. ", mapOpen=" .. tostring(T.IsMapOpen()) .. ", mapRingEnabled="
-		.. tostring(T.ShowMapRing) .. ", rings=" .. tostring(n))
 	T.ShowAllRingFrames()
 end
 
@@ -1031,20 +979,23 @@ end
 function UI.Thumper.UpdateRing(d)
 	local key = tostring(d.id)
 	local r = UI.Thumper.Rings[key]
+	if r ~= nil and r.kind ~= d.kind then
+		UI.Thumper.DestroyRing(key)
+		r = nil
+	end
 	if r == nil then
-		r = UI.Thumper.CreateRing(key)
+		r = UI.Thumper.CreateRing(key, d.kind)
 	end
 	if r == nil then
 		return
 	end
-	-- position: the thumper's own position (same as the thumper map markers)
 	local at = nil
 	if Game.GetTargetBounds ~= nil then
 		at = Game.GetTargetBounds(d.id)
 	end
-	-- Attach the ring straight to the thumper, like the working Deployables ground
-	-- ring. Bound to the entity, translation is an offset from the thumper, so the
-	-- ring sits 1 m above the thumper's base and follows it.
+
+	-- Proven BindToEntity placement (personal, squad and other players' thumpers):
+	-- attached to the thumper, 1 m above its base, so the ring follows it.
 	if r.placed ~= true and r.anchor.BindToEntity ~= nil and d.id ~= nil then
 		r.anchor:BindToEntity(d.id)
 		r.anchor:SetParam("translation", { x = 0, y = 0, z = 1 })
@@ -1053,21 +1004,14 @@ function UI.Thumper.UpdateRing(d)
 		if at ~= nil and at.x ~= nil then
 			r.x, r.y, r.z = at.x, at.y, at.z or 0
 		end
-		UI.Thumper.RingLog("ring attached to thumper: id=" .. tostring(key) .. ", thumper x,y,z="
-			.. tostring(at and at.x) .. "," .. tostring(at and at.y) .. "," .. tostring(at and at.z))
-	elseif r.placed ~= true and at ~= nil and at.x ~= nil and at.y ~= nil then
-		-- cannot attach: put the ring at the thumper's world position instead
-		r.anchor:SetParam("translation", { x = at.x, y = at.y, z = (at.z or 0) + 1 })
-		r.x, r.y, r.z = at.x, at.y, at.z or 0
-		r.placed = true
 	end
-	UI.Thumper.ShowRingFrame(r)
-	-- colour: same as the thumper's map marker and row (green / blue / white)
-	local colour = UI.Thumper.MarkerColour[d.kind] or "#FFFFFF"
+
+	local colour = UI.Thumper.MarkerColour[d.kind] or "#F0F0F0"
 	if r.art ~= nil and r.colour ~= colour then
 		r.art:SetParam("tint", colour)
 		r.colour = colour
 	end
+	UI.Thumper.ShowRingFrame(r)
 end
 
 -- shown = the thumper rows the panel is showing right now
@@ -1087,22 +1031,6 @@ function UI.Thumper.UpdateRings(shown)
 	end
 	for key, d in pairs(want) do
 		UI.Thumper.UpdateRing(d)
-	end
-	local keys = {}
-	for key in pairs(want) do
-		keys[#keys + 1] = key
-	end
-	table.sort(keys)
-	local sig = tostring(UI.Thumper.ShowMapRing) .. "|" .. table.concat(keys, ",")
-	if sig ~= UI.Thumper.RingWantSig then
-		UI.Thumper.RingWantSig = sig
-		local n = 0
-		for key in pairs(UI.Thumper.Rings) do
-			n = n + 1
-		end
-		UI.Thumper.RingLog("rings update: mapRingEnabled=" .. tostring(UI.Thumper.ShowMapRing)
-			.. ", monitorEnabled=" .. tostring(UI.Thumper.Info.Enabled) .. ", thumpers shown="
-			.. tostring(#keys) .. " [" .. table.concat(keys, ",") .. "], rings=" .. tostring(n))
 	end
 end
 
@@ -1343,13 +1271,6 @@ function UI.Thumper.Add(id)
 	end
 	NextThumperNumber = NextThumperNumber + 1
 	UI.Thumper.List[tostring(id)] = { id = id, seen = NextThumperNumber }
-	local at = nil
-	if Game.GetTargetBounds ~= nil then
-		at = Game.GetTargetBounds(id)
-	end
-	UI.Thumper.RingLog("thumper added: id=" .. tostring(id) .. ", name=" .. tostring(info.thumper_name)
-		.. ", x,y,z=" .. tostring(at and at.x) .. "," .. tostring(at and at.y) .. "," .. tostring(at and at.z)
-		.. ", mapRingEnabled=" .. tostring(UI.Thumper.ShowMapRing))
 	UI.Thumper.Refresh()
 	UI.Thumper.StartTimer()
 end
@@ -1384,7 +1305,6 @@ function OnThumperLost(args)
 		UI.Thumper.List[tostring(args.entityId)] = nil
 		UI.Thumper.DestroyMarker(tostring(args.entityId))
 		UI.Thumper.DestroyRing(tostring(args.entityId))
-		UI.Thumper.RingLog("thumper removed: id=" .. tostring(args.entityId))
 		UI.Thumper.Refresh()
 	end
 end
@@ -1456,7 +1376,6 @@ local function IBThumper_HandleOption(id, val)
 		UI.Thumper.ShowMapMarkers = (val == true or val == "true")
 		UI.Thumper.Refresh()
 	elseif id == "ThumperMapRing" then
-		UI.Thumper.RingLog("option ThumperMapRing from Interface Options: " .. tostring(val))
 		UI.Thumper.SetMapRing(val == true or val == "true" or val == 1, false)
 	elseif id == "ResetThumperPos" then
 		if TH_OptionsLoaded then
@@ -1529,11 +1448,11 @@ function IBThumper_OnComponentLoad()
 	end, "Infobucket Thumper")
 	IBRestoreFrameScale(f, "FrameScale:ThumperInfo")
 	IBThumper_RequestMigration()
-	UI.Thumper.ReadSavedMapRing("component load")
+	UI.Thumper.ReadSavedMapRing()
 end
 
 function IBThumper_OnPlayerReady()
-	UI.Thumper.ReadSavedMapRing("player ready")
+	UI.Thumper.ReadSavedMapRing()
 	UI.Thumper.Scan()
 	UI.Thumper.Refresh()
 end

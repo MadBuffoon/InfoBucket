@@ -1,4 +1,7 @@
--- Infobucket Missions v0.2.1
+-- Infobucket Missions v0.5.0
+-- internal version 1.0.2 | 2026-12-28 | Default Daily Missions option to on
+-- Standalone addon. The stock Current Activities bar is hidden by this addon's own
+-- "Hide Current Activities bar" option (MY_ACTIVITY_TRACKER_CLEAR), not by a core edit.
 -- Standalone Firefall UI addon for ARES-35 (no dependency on World Event Cache).
 --
 -- What it does (in plain English):
@@ -30,6 +33,7 @@ require "table"
 require "lib/lib_Slash"
 require "lib/lib_InterfaceOptions"
 require "lib/lib_MapMarker"   -- v0.4.0: cyan waypoint rings on the world map + radar
+require "lib/lib_TextFormat"  -- v1.0.4: two colors in the "N active" header count (stock library)
 
 -- One single top-level local table holds all addon state, settings, and helper functions.
 local IBM = {
@@ -156,6 +160,9 @@ local IBM = {
 	maxRows = 3,
 	hidden = false,
 	enabled = true,     -- v0.5.0: master switch (Interface Options "Enable Infobucket Missions")
+	inPvP = false,      -- core: hide in PvP, like the stock ActivityTracker
+	tracker = {},       -- core: activities from the ActivityTracker events, key -> entry
+	trackerOrder = {},  -- core: tracker keys in priority order
 	-- v0.4.10: hide the tracker while the Escape menu is open or while the player is down.
 	-- hudEscOpen  = the Escape (dashboard) menu is open. Set by the MY_HUD_SHOW event.
 	-- hudDowned   = the HUD is hidden because the player is down (downed / dead / ghost). Set by MY_HUD_SHOW.
@@ -777,6 +784,12 @@ end
 function IBM.UpdateAllDistances()
 	for _, e in pairs(IBM.events) do
 		if e.removedAt == nil and type(e.x) == "number" and type(e.y) == "number" then
+			local d2 = IBM.CalcDistance2D(e.x, e.y)
+			if d2 ~= nil then e.latestDistM = d2 end
+		end
+	end
+	for _, e in pairs(IBM.tracker) do
+		if type(e.x) == "number" and type(e.y) == "number" then
 			local d2 = IBM.CalcDistance2D(e.x, e.y)
 			if d2 ~= nil then e.latestDistM = d2 end
 		end
@@ -1578,16 +1591,184 @@ end
 -- Returns active tracked events sorted:
 --   1. World Boss events ALWAYS first (soonest countdown, then nearest distance)
 --   2. All other missions by nearest 2D distance first
--- v0.3.0: priority tier of one mission (lower = nearer the top).
-function IBM.PriorityRank(e)
-	if type(e) ~= "table" then return 4 end
-	if e.isBoss == true then
-		if IBM.look.pinBoss then return 1 end
-		return 4
+-- v1.0.1: the 9 activity types, each with its own 1-10 priority dropdown
+-- (1 = top, 10 = lowest). Used by the Priority subtab, saving and /missions reset.
+IBM.PRIO_TYPES = {
+	{ id = "PrioBoss",         key = "prioBoss",         label = "World Bosses",             default = "3" },
+	{ id = "PrioTornado",      key = "prioTornado",      label = "Melding Tornadoes",        default = "4" },
+	{ id = "PrioWarbringer",   key = "prioWarbringer",   label = "Chosen Warbringers",       default = "5" },
+	{ id = "PrioInstanceStep", key = "prioInstanceStep", label = "Instance Steps",           default = "2" },
+	{ id = "PrioEncounter",    key = "prioEncounter",    label = "Dynamic Events",           default = "8" },
+	{ id = "PrioOutpost",      key = "prioOutpost",      label = "Watchtowers",              default = "6" },
+	{ id = "PrioResourceNode", key = "prioResourceNode", label = "Tornado & Crystite Spots", default = "7" },
+	{ id = "PrioMission",      key = "prioMission",      label = "Missions",                 default = "1" },
+	{ id = "PrioAchievement",  key = "prioAchievement",  label = "Achievements",             default = "10" },
+}
+IBM.PRIO_CHOICES = {
+	{ val = "1", label = "1 (Top)" },
+	{ val = "2", label = "2" },
+	{ val = "3", label = "3" },
+	{ val = "4", label = "4" },
+	{ val = "5", label = "5" },
+	{ val = "6", label = "6" },
+	{ val = "7", label = "7" },
+	{ val = "8", label = "8" },
+	{ val = "9", label = "9" },
+	{ val = "10", label = "10 (Lowest)" },
+}
+-- ActivityTracker typeName -> look key (the 3 custom types are detected by name first).
+IBM.PRIO_TRACKER_KEYS = {
+	InstanceStep = "prioInstanceStep",
+	Encounter = "prioEncounter",
+	Outpost = "prioOutpost",
+	ResourceNode = "prioResourceNode",
+	Mission = "prioMission",
+	Achievement = "prioAchievement",
+}
+
+-- Turn a dropdown value ("1".."10", or a number) into a whole number 1-10, or nil.
+function IBM.NormalizePrio(v)
+	local n = tonumber(v)
+	if n == nil then return nil end
+	n = math.floor(n + 0.5)
+	if n < 1 or n > 10 then return nil end
+	return tostring(n)
+end
+
+-- v1.0.1: World Boss check that works for nearby map-marker rows and tracker rows.
+function IBM.IsWorldBoss(e)
+	if type(e) ~= "table" then return false end
+	if e.isBoss == true then return true end
+	return IBM.IsBossText(e.title) or IBM.IsBossText(e.description)
+end
+
+-- v1.0.1: which of the 9 priority types an entry belongs to (returns the look key).
+-- The 3 custom types are checked FIRST, so they work for map-marker rows and
+-- ActivityTracker rows alike. Then the tracker typeName. Nearby map-marker rows
+-- have no typeName: a row with an encounter id is a dynamic event, anything else
+-- counts as a mission.
+function IBM.PriorityTypeKey(e)
+	if type(e) ~= "table" then return "prioMission" end
+	if IBM.IsWorldBoss(e) then return "prioBoss" end
+	if IBM.IsTornado(e) then return "prioTornado" end
+	if IBM.IsWarbringer(e) then return "prioWarbringer" end
+	if e.fromTracker then
+		local k = IBM.PRIO_TRACKER_KEYS[tostring(e.typeName)]
+		if k ~= nil then return k end
+		return "prioMission"
 	end
-	if IBM.look.pinTornado and IBM.IsTornado(e) then return 2 end
-	if IBM.look.pinWarbringer and IBM.IsWarbringer(e) then return 3 end
-	return 4
+	local title = string.lower(tostring(e.title or ""))
+	if string.find(title, "watchtower", 1, true) ~= nil then return "prioOutpost" end
+	if e.encounterId ~= nil then return "prioEncounter" end
+	return "prioMission"
+end
+
+
+-- v1.0.6: Priority tab is 10 slots. Each slot picks a mission type, or None.
+IBM.PRIO_SLOTS = {
+	{ id = "PrioSlot1",  key = "prioSlot1",  label = "1 (Top)",     default = "prioMission" },
+	{ id = "PrioSlot2",  key = "prioSlot2",  label = "2",           default = "prioInstanceStep" },
+	{ id = "PrioSlot3",  key = "prioSlot3",  label = "3",           default = "prioBoss" },
+	{ id = "PrioSlot4",  key = "prioSlot4",  label = "4",           default = "prioTornado" },
+	{ id = "PrioSlot5",  key = "prioSlot5",  label = "5",           default = "prioWarbringer" },
+	{ id = "PrioSlot6",  key = "prioSlot6",  label = "6",           default = "prioOutpost" },
+	{ id = "PrioSlot7",  key = "prioSlot7",  label = "7",           default = "prioResourceNode" },
+	{ id = "PrioSlot8",  key = "prioSlot8",  label = "8",           default = "prioEncounter" },
+	{ id = "PrioSlot9",  key = "prioSlot9",  label = "9",           default = "none" },
+	{ id = "PrioSlot10", key = "prioSlot10", label = "10 (Lowest)", default = "prioAchievement" },
+}
+IBM.PRIO_TYPE_CHOICES = {
+	{ val = "none", label = "None" },
+	{ val = "prioMission", label = "Missions" },
+	{ val = "prioInstanceStep", label = "Instance Steps" },
+	{ val = "prioBoss", label = "World Bosses" },
+	{ val = "prioTornado", label = "Melding Tornadoes" },
+	{ val = "prioWarbringer", label = "Chosen Warbringers" },
+	{ val = "prioOutpost", label = "Watchtowers" },
+	{ val = "prioResourceNode", label = "Tornado & Crystite Spots" },
+	{ val = "prioEncounter", label = "Dynamic Events" },
+	{ val = "prioAchievement", label = "Achievements" },
+}
+
+function IBM.IsPrioSlotValue(v)
+	if v == "none" then return true end
+	for _, t in ipairs(IBM.PRIO_TYPES) do
+		if t.key == v then return true end
+	end
+	return false
+end
+
+-- Copy the slot order into the per-type ranks used by sorting.
+-- A type that is not in any slot gets hidden priority 11, below slot 10.
+function IBM.SyncPrioRanksFromSlots()
+	local seen = {}
+	for _, t in ipairs(IBM.PRIO_TYPES) do
+		IBM.look[t.key] = "11"
+	end
+	for i = 1, 10 do
+		local key = IBM.look["prioSlot" .. i]
+		if key ~= nil and key ~= "none" and IBM.IsPrioSlotValue(key) and not seen[key] then
+			seen[key] = true
+			IBM.look[key] = tostring(i)
+		end
+	end
+end
+
+-- Drop a repeated type from later slots so each type has one rank.
+function IBM.DedupePrioSlots()
+	local seen = {}
+	for i = 1, 10 do
+		local key = "prioSlot" .. i
+		local v = IBM.look[key]
+		if not IBM.IsPrioSlotValue(v) then
+			IBM.look[key] = IBM.LOOK_DEFAULTS[key]
+			v = IBM.look[key]
+		end
+		if v ~= "none" then
+			if seen[v] then
+				IBM.look[key] = "none"
+			else
+				seen[v] = true
+			end
+		end
+	end
+	IBM.SyncPrioRanksFromSlots()
+end
+
+function IBM.SavePrioSlotOption(slot, value)
+	if type(Component) ~= "table" or type(Component.SaveSetting) ~= "function" then return end
+	Component.SaveSetting("Option-listmenu:PrioSlot" .. tostring(slot), value)
+end
+
+-- swap=true when the player changes a slot. If the chosen type is already in
+-- another slot, the two slots trade places. None just clears this slot.
+function IBM.SetPrioSlot(slot, value, swap)
+	slot = tonumber(slot)
+	if slot == nil or slot < 1 or slot > 10 then return end
+	if not IBM.IsPrioSlotValue(value) then return end
+	local slotKey = "prioSlot" .. slot
+	local previous = IBM.look[slotKey]
+	if previous == nil or not IBM.IsPrioSlotValue(previous) then previous = "none" end
+	if swap and value ~= "none" and previous ~= value then
+		for i = 1, 10 do
+			if i ~= slot and IBM.look["prioSlot" .. i] == value then
+				IBM.look["prioSlot" .. i] = previous
+				IBM.SavePrioSlotOption(i, previous)
+				break
+			end
+		end
+	end
+	IBM.look[slotKey] = value
+	IBM.SyncPrioRanksFromSlots()
+end
+
+-- v1.0.1: priority number of one entry (1 = top ... 10 = lowest).
+-- v1.0.6: 11 means the type is not in any priority slot.
+function IBM.PriorityRank(e)
+	local key = IBM.PriorityTypeKey(e)
+	local n = tonumber(IBM.look and IBM.look[key])
+	if n == nil then n = tonumber(IBM.LOOK_DEFAULTS[key]) or 10 end
+	return n
 end
 
 function IBM.SortedEntries()
@@ -1597,19 +1778,51 @@ function IBM.SortedEntries()
 			list[#list + 1] = e
 		end
 	end
+	IBM.AppendTrackerEntries(list)
+	-- v1.0.2: with both "Use this mission list" and "Use this daily list" on,
+	-- daily missions move to the Daily Missions window.
+	if IBM.DailySplitActive() then
+		IBM.LoadDailyChallenges()
+		local kept = {}
+		for _, e in ipairs(list) do
+			if not IBM.IsDailyEntry(e) then kept[#kept + 1] = e end
+		end
+		list = kept
+	elseif IBM.enabled == true then
+		-- v1.0.5: "Use this daily list" off: dailies stay in the Missions list,
+		-- but completed dailies are hidden there too.
+		IBM.LoadDailyChallenges()
+		local kept = {}
+		for _, e in ipairs(list) do
+			if not (IBM.IsDailyEntry(e) and IBM.IsDailyCompleted(e)) then kept[#kept + 1] = e end
+		end
+		list = kept
+	end
+	-- v1.0.1: one list for nearby rows and tracker rows, sorted by the per-type
+	-- priority (1 at the top ... 10 at the bottom).
 	table.sort(list, function(a, b)
-		-- v0.3.0: priority tiers: World Boss (1) > Melding Tornado (2) > Chosen Warbringer (3) > others (4).
-		-- A type whose "Pin ... to top" option is off falls into tier 4 and sorts by distance.
 		local ra, rb = IBM.PriorityRank(a), IBM.PriorityRank(b)
 		if ra ~= rb then return ra < rb end
-		if ra == 1 then
-			local ta = (type(a.bossStartRemaining) == "number") and a.bossStartRemaining or math.huge
-			local tb = (type(b.bossStartRemaining) == "number") and b.bossStartRemaining or math.huge
-			if ta ~= tb then return ta < tb end
+		-- Same priority: World Bosses keep the soonest countdown first.
+		-- (Bosses use their countdown, every other row counts as "no countdown",
+		-- so this step never changes the order between non-boss rows.)
+		local function bossTime(e)
+			if IBM.IsWorldBoss(e) and type(e.bossStartRemaining) == "number" then return e.bossStartRemaining end
+			return math.huge
 		end
+		local ta, tb = bossTime(a), bossTime(b)
+		if ta ~= tb then return ta < tb end
+		-- Then nearest distance (rows without a distance go after rows with one).
 		local da = (type(a.latestDistM) == "number") and a.latestDistM or math.huge
 		local db = (type(b.latestDistM) == "number") and b.latestDistM or math.huge
 		if da ~= db then return da < db end
+		-- Tracker rows without a distance: the game's own priorityOrder, then title.
+		local pa = tonumber(a.priorityOrder) or math.huge
+		local pb = tonumber(b.priorityOrder) or math.huge
+		if pa ~= pb then return pa < pb end
+		local na = string.lower(tostring(a.title or ""))
+		local nb = string.lower(tostring(b.title or ""))
+		if na ~= nb then return na < nb end
 		local sa = tonumber(a.seq) or 0
 		local sb = tonumber(b.seq) or 0
 		if sa ~= sb then return sa < sb end
@@ -1799,7 +2012,8 @@ function IBM.ApplyVisibility()
 		-- is closed AND the player is alive.
 		-- v0.4.11: AND no Sinvironment screen (garage, New You, printer) is open.
 		-- v0.5.0: AND the master "Enable Infobucket Missions" switch is on.
-		frame:Show(IBM.enabled and (not IBM.hidden) and (not IBM.HiddenByGameState()))
+		-- core: AND not in PvP (the stock ActivityTracker hides its whole frame in PvP).
+		frame:Show(IBM.enabled and (not IBM.hidden) and (not IBM.HiddenByGameState()) and (not IBM.inPvP))
 	end
 end
 
@@ -2003,6 +2217,8 @@ function IBM.BuildRowStrings(e)
 		if IBM.IsWarbringer(e) then titleText = "Chosen Warbringer" end
 		if e.description ~= nil and e.description ~= "" then
 			subText = IBM.OneLine(e.description)
+		elseif e.fromTracker then
+			subText = ""   -- core: tracker activities have no encounter description
 		else
 			subText = "info pending"
 		end
@@ -2094,13 +2310,37 @@ IBM.LOOK_DEFAULTS = {
 	boss = "FFE082",
 	warbringer = "FF8585",
 	tornado = "C89EFF",
+	-- v1.0.4: header colors and daily mission title color
+	headerMissions = "FFBF00",   -- dark orange saved on Core Missions header
+	headerDaily = "FFBA00",      -- dark orange saved on Core Daily Missions header
+	headerCountNum = "B8B8B8",
+	headerCountWord = "B8B8B8",
+	dailyTitle = "FFFFFF",
 	fontTitle = "Bold_15",
 	fontObjective = "Bold_13",
 	fontDesc = "Demi_11",
 	fontDistance = "Bold_13",
-	pinBoss = true,
-	pinTornado = true,
-	pinWarbringer = false,
+	-- v1.0.1: per-type priority 1-10 (replaces the old Pin checkboxes)
+	-- v1.0.6: ranks come from the 10 priority slots. Unassigned types use 11.
+	prioMission = "1",
+	prioInstanceStep = "2",
+	prioBoss = "3",
+	prioTornado = "4",
+	prioWarbringer = "5",
+	prioOutpost = "6",
+	prioResourceNode = "7",
+	prioEncounter = "8",
+	prioAchievement = "10",
+	prioSlot1 = "prioMission",
+	prioSlot2 = "prioInstanceStep",
+	prioSlot3 = "prioBoss",
+	prioSlot4 = "prioTornado",
+	prioSlot5 = "prioWarbringer",
+	prioSlot6 = "prioOutpost",
+	prioSlot7 = "prioResourceNode",
+	prioSlot8 = "prioEncounter",
+	prioSlot9 = "none",
+	prioSlot10 = "prioAchievement",
 	showRings = false,   -- "Enable map markers": off by default (kept off, Dec 25 2:59 AM CT)
 	ringSize = 190,
 	-- v0.5.0: per-type map ring toggles
@@ -2120,8 +2360,12 @@ IBM.FONT_CHOICES = {
 }
 IBM.LOOK_KEYS = {
 	"showDesc", "arrow", "distance", "title", "objective", "desc", "boss", "warbringer", "tornado",
+	"headerMissions", "headerDaily", "headerCountNum", "headerCountWord", "dailyTitle",
 	"fontTitle", "fontObjective", "fontDesc", "fontDistance",
-	"pinBoss", "pinTornado", "pinWarbringer",
+	"prioBoss", "prioTornado", "prioWarbringer", "prioInstanceStep", "prioEncounter",
+	"prioOutpost", "prioResourceNode", "prioMission", "prioAchievement",
+	"prioSlot1", "prioSlot2", "prioSlot3", "prioSlot4", "prioSlot5",
+	"prioSlot6", "prioSlot7", "prioSlot8", "prioSlot9", "prioSlot10",
 	"showRings",
 	"ringSize",
 	"ringBoss", "ringTornado", "ringWarbringer", "ringDefault",
@@ -2191,7 +2435,11 @@ end
 function IBM.LoadLook()
 	if type(Component) ~= "table" or type(Component.GetSetting) ~= "function" then return end
 	local saved = Component.GetSetting(IBM.SETTING_LOOK)
-	if type(saved) ~= "table" then return end
+	if type(saved) ~= "table" then
+		IBM.SyncPrioRanksFromSlots()
+		return
+	end
+	local savedSlots = false
 	for _, k in ipairs(IBM.LOOK_KEYS) do
 		local v = saved[k]
 		if v ~= nil then
@@ -2199,6 +2447,12 @@ function IBM.LoadLook()
 				if type(v) == "boolean" then IBM.look[k] = v end
 			elseif k == "ringSize" then
 				if tonumber(v) ~= nil then IBM.look[k] = IBM.ClampRingSize(v) end
+			elseif string.sub(k, 1, 8) == "prioSlot" then
+				if IBM.IsPrioSlotValue(v) then IBM.look[k] = v end
+				savedSlots = true
+			elseif string.sub(k, 1, 4) == "prio" then
+				local pv = IBM.NormalizePrio(v)
+				if pv ~= nil then IBM.look[k] = pv end
 			elseif string.sub(k, 1, 4) == "font" then
 				if IBM.ValidFont(k, v) then IBM.look[k] = v end
 			else
@@ -2207,6 +2461,15 @@ function IBM.LoadLook()
 			end
 		end
 	end
+	-- v1.0.6: old saves have per-type numbers, not slots. Use the new slot defaults
+	-- until the player saves the new Priority slots.
+	if not savedSlots then
+		for i = 1, 10 do
+			local key = "prioSlot" .. i
+			IBM.look[key] = IBM.LOOK_DEFAULTS[key]
+		end
+	end
+	IBM.DedupePrioSlots()
 end
 
 function IBM.ResetLook()
@@ -2215,18 +2478,53 @@ function IBM.ResetLook()
 	IBM.ApplyRingSize()
 	-- Also clear the Interface Options saved values so the options window shows the defaults after /reloadui.
 	if type(Component) == "table" and type(Component.SaveSetting) == "function" then
-		for _, id in ipairs({ "ShowDescriptions", "ShowWaypointRings", "PinBoss", "PinTornado", "PinWarbringer", "RingBoss", "RingTornado", "RingWarbringer", "RingDefault" }) do
+		for _, id in ipairs({ "ShowDescriptions", "ShowWaypointRings", "RingBoss", "RingTornado", "RingWarbringer", "RingDefault" }) do
 			Component.SaveSetting("Option-checkbox:" .. id, nil)
 		end
-		for _, id in ipairs({ "ColorArrow", "ColorDistance", "ColorTitle", "ColorObjective", "ColorDesc", "ColorBoss", "ColorWarbringer", "ColorTornado" }) do
+		for _, id in ipairs(IBM.COLOR_OPTION_IDS) do
 			Component.SaveSetting("Option-colorpicker:" .. id, nil)
 		end
 		Component.SaveSetting("Option-slider:RingSize", nil)
 		for _, id in ipairs({ "FontTitle", "FontObjective", "FontDesc", "FontDistance" }) do
 			Component.SaveSetting("Option-listmenu:" .. id, nil)
 		end
+		-- v1.0.1: the old priority dropdowns, and v1.0.6 priority slots
+		for _, t in ipairs(IBM.PRIO_TYPES) do
+			Component.SaveSetting("Option-listmenu:" .. t.id, nil)
+		end
+		for _, t in ipairs(IBM.PRIO_SLOTS) do
+			Component.SaveSetting("Option-listmenu:" .. t.id, nil)
+		end
+		-- Daily list default is on. Clear the saved choice so a reset goes back to on.
+		Component.SaveSetting("Option-checkbox:UseDailyList", nil)
+		Component.SaveSetting(IBM.SETTING_DAILY_USE, nil)
 	end
+	IBM.useDailyList = true
 	IBM.RefreshUI()
+end
+
+-- v1.0.4: all 13 color picker ids (8 old + 5 new), used by resets.
+IBM.COLOR_OPTION_IDS = {
+	"ColorHeaderMissions", "ColorHeaderDaily", "ColorHeaderCountNum", "ColorHeaderCountWord",
+	"ColorTitle", "ColorObjective", "ColorDesc",
+	"ColorArrow", "ColorDistance",
+	"ColorBoss", "ColorTornado", "ColorWarbringer", "ColorDailyTitle",
+}
+
+-- v1.0.4: "Reset colors to defaults" in the Colors subtab. Only the 13 colors go back
+-- to their defaults; font sizes, priority and the other look settings stay as they are.
+function IBM.ResetColors()
+	for _, id in ipairs(IBM.COLOR_OPTION_IDS) do
+		local key = IBM.COLOR_OPTION_KEYS[id]
+		if key ~= nil then IBM.look[key] = IBM.LOOK_DEFAULTS[key] end
+	end
+	IBM.SaveLook()
+	if type(Component) == "table" and type(Component.SaveSetting) == "function" then
+		for _, id in ipairs(IBM.COLOR_OPTION_IDS) do
+			Component.SaveSetting("Option-colorpicker:" .. id, nil)
+		end
+	end
+	IBM.RefreshUI()   -- also refreshes the Daily Missions window (v1.0.2 hook)
 end
 
 -- v0.3.0: blend a special mission color into the dark row base (#0C1016) so the card
@@ -2241,6 +2539,54 @@ function IBM.RowTint(hex)
 	return string.format("#%02X%02X%02X", mix(IBM.ROW_BASE[1], r), mix(IBM.ROW_BASE[2], g), mix(IBM.ROW_BASE[3], b))
 end
 
+-- v1.0.4: header colors. Text colors are plain 6-digit hex (no #), like the row text.
+function IBM.ApplyHeaderColors()
+	local look = IBM.look or {}
+	local d = IBM.LOOK_DEFAULTS
+	IBM.SetTextColor(IBM.widgets and IBM.widgets.headerTitle, look.headerMissions or d.headerMissions)
+	local dw = IBM.dailyWidgets
+	if type(dw) == "table" then
+		IBM.SetTextColor(dw.headerTitle, look.headerDaily or d.headerDaily)
+	end
+end
+
+-- v1.0.4: write the header count ("3 active", "2 of 5 active", "0 active") with the
+-- digits in the "Active count number" color and the words in the "Active count label" color.
+-- Uses the stock TextFormat library (same as EncounterManager), which colors parts of one
+-- <Text> widget, so no XML change is needed. Falls back to one plain color if missing.
+function IBM.SetHeaderCount(widget, text)
+	if widget == nil then return end
+	text = tostring(text or "")
+	IBM.SetText(widget, text)
+	local look = IBM.look or {}
+	local d = IBM.LOOK_DEFAULTS
+	local numHex = "#" .. (look.headerCountNum or d.headerCountNum)
+	local wordHex = "#" .. (look.headerCountWord or d.headerCountWord)
+	if type(TextFormat) == "table" and type(TextFormat.Create) == "function" and type(widget.GetType) == "function" then
+		local tf = TextFormat.Create()
+		local pos = 1
+		local len = string.len(text)
+		while pos <= len do
+			local s, e = string.find(text, "%d+", pos)
+			if s == nil then
+				tf:AppendColor(wordHex)
+				tf:AppendText(string.sub(text, pos))
+				break
+			end
+			if s > pos then
+				tf:AppendColor(wordHex)
+				tf:AppendText(string.sub(text, pos, s - 1))
+			end
+			tf:AppendColor(numHex)
+			tf:AppendText(string.sub(text, s, e))
+			pos = e + 1
+		end
+		tf:ApplyTo(widget)
+	else
+		IBM.SetTextColor(widget, look.headerCountWord or d.headerCountWord)
+	end
+end
+
 function IBM.RefreshUI()
 	if not IBM.uiReady then return end
 	local list = IBM.SortedEntries()
@@ -2249,12 +2595,13 @@ function IBM.RefreshUI()
 
 	-- Header text stays compact and clear.
 	IBM.SetText(IBM.widgets.headerTitle, "Missions")   -- v0.5.0: was "Nearby Mission(s)"
+	IBM.ApplyHeaderColors()   -- v1.0.4
 	if totalActive == 0 then
-		IBM.SetText(IBM.widgets.headerCount, "0 active")
+		IBM.SetHeaderCount(IBM.widgets.headerCount, "0 active")
 	elseif showCount < totalActive then
-		IBM.SetText(IBM.widgets.headerCount, showCount .. " of " .. totalActive .. " active")
+		IBM.SetHeaderCount(IBM.widgets.headerCount, showCount .. " of " .. totalActive .. " active")
 	else
-		IBM.SetText(IBM.widgets.headerCount, totalActive .. " active")
+		IBM.SetHeaderCount(IBM.widgets.headerCount, totalActive .. " active")
 	end
 
 	IBM.shownRows = {}
@@ -2379,6 +2726,9 @@ function IBM.RefreshUI()
 					else
 						IBM.SetTint(row.bg, IBM.RowTint(IBM.look.tornado))
 					end
+				elseif IBM.IsDailyEntry ~= nil and IBM.IsDailyEntry(e) then
+					-- v1.0.4: daily rows shown in the Missions window (daily list off) use the daily title color
+					IBM.SetTextColor(row.title, IBM.look.dailyTitle or IBM.LOOK_DEFAULTS.dailyTitle)
 				else
 					IBM.SetTextColor(row.title, IBM.look.title)
 				end
@@ -2523,16 +2873,26 @@ end
 IBM.COLOR_OPTION_KEYS = {
 	ColorArrow = "arrow", ColorDistance = "distance", ColorTitle = "title", ColorObjective = "objective",
 	ColorDesc = "desc", ColorBoss = "boss", ColorWarbringer = "warbringer", ColorTornado = "tornado",
+	-- v1.0.4: header colors and daily mission title color
+	ColorHeaderMissions = "headerMissions", ColorHeaderDaily = "headerDaily",
+	ColorHeaderCountNum = "headerCountNum", ColorHeaderCountWord = "headerCountWord",
+	ColorDailyTitle = "dailyTitle",
 }
 IBM.FONT_OPTION_KEYS = {
 	FontTitle = "fontTitle", FontObjective = "fontObjective", FontDesc = "fontDesc", FontDistance = "fontDistance",
 }
 
 IBM.RING_OPTION_KEYS = { RingBoss = "ringBoss", RingTornado = "ringTornado", RingWarbringer = "ringWarbringer", RingDefault = "ringDefault" }
-IBM.PIN_OPTION_KEYS = { PinBoss = "pinBoss", PinTornado = "pinTornado", PinWarbringer = "pinWarbringer" }
+IBM.PRIO_OPTION_KEYS = {}
+for _, t in ipairs(IBM.PRIO_TYPES) do IBM.PRIO_OPTION_KEYS[t.id] = t.key end
+IBM.PRIO_SLOT_IDS = {}
+for i, t in ipairs(IBM.PRIO_SLOTS) do IBM.PRIO_SLOT_IDS[t.id] = i end
 
 function IBM.OnOptionChanged(id, val)
-	if id == "IBMResetPos" then
+	if id == "IBMResetColors" then
+		-- v1.0.4: reset only the colors. Ignore the saved value sent while options load.
+		if IBM.optionsLoaded then IBM.ResetColors() end
+	elseif id == "IBMResetPos" or id == "DailyResetFrame" then
 		-- v0.5.0: same reset as the other Infobucket addons. Ignore the saved value sent while options load.
 		if IBM.optionsLoaded then
 			-- ARES-35 has no pcall, so check the functions exist first, then call directly (same as Deployables/Glider/Thumper).
@@ -2544,6 +2904,23 @@ function IBM.OnOptionChanged(id, val)
 		IBM.SetHideActivities(val == true or val == "true" or val == 1, true)
 	elseif id == "IBMEnabled" then
 		IBM.SetEnabled(val == true or val == "true" or val == 1, true)
+	elseif id == "UseDailyList" then
+		IBM.SetDailyUse(IBDTruthyOpt(val), true)
+	elseif id == "DailyMaxRows" then
+		if tonumber(val) ~= nil then
+			IBM.dailyMaxRows = IBM.ClampMaxRows(val)
+			if type(Component) == "table" and type(Component.SaveSetting) == "function" then
+				Component.SaveSetting(IBM.SETTING_DAILY_MAX, IBM.dailyMaxRows)
+			end
+			IBM.RefreshUI()
+		end
+	elseif id == "DailyShowDesc" then
+		IBM.dailyShowDesc = (val == true or val == "true")
+		IBM.dailyDescSaved = true
+		if type(Component) == "table" and type(Component.SaveSetting) == "function" then
+			Component.SaveSetting(IBM.SETTING_DAILY_DESC, IBM.dailyShowDesc)
+		end
+		IBM.RefreshUI()
 	elseif id == "MaxMissions" then
 		local clamped = IBM.ClampMaxRows(val)
 		IBM.maxRows = clamped
@@ -2562,10 +2939,18 @@ function IBM.OnOptionChanged(id, val)
 			IBM.UpdateProgress()
 			IBM.RefreshUI()
 		end
-	elseif IBM.PIN_OPTION_KEYS[id] ~= nil then
-		IBM.look[IBM.PIN_OPTION_KEYS[id]] = (val == true or val == "true")
-		IBM.SaveLook()
-		IBM.RefreshUI()
+	elseif IBM.PRIO_SLOT_IDS[id] ~= nil then
+		-- v1.0.6: a priority slot picked a mission type, or None.
+		local slot = IBM.PRIO_SLOT_IDS[id]
+		local value = val
+		if type(value) ~= "string" then value = tostring(value or "") end
+		if IBM.IsPrioSlotValue(value) then
+			IBM.SetPrioSlot(slot, value, IBM.optionsLoaded == true)
+			if IBM.optionsLoaded then
+				IBM.SaveLook()
+				IBM.RefreshUI()
+			end
+		end
 	elseif id == "RingSize" then
 		if tonumber(val) ~= nil then IBM.SetRingSize(val) end
 	elseif id == "ShowWaypointRings" then
@@ -2596,6 +2981,8 @@ function IBM.OnOptionChanged(id, val)
 		IBM.ResetLook()
 	elseif id == "__LOADED" then
 		IBM.optionsLoaded = true
+		IBM.DedupePrioSlots()   -- v1.0.6
+		IBM.SaveLook()
 		IBM.ApplyVisibility()
 		-- Re-apply the height now that ChangeFrameHeight is safe to use.
 		IBM.lastFrameHeight = 0
@@ -2649,7 +3036,7 @@ function IBM.RegisterOptions()
 		InterfaceOptions.AddSlider(withTab(GENERAL, {
 			id = "MaxMissions",
 			label = "Max missions to show",
-			tooltip = "How many missions to show. Default 3, from 1 up to 10. World Boss events always pin to row 1.",
+			tooltip = "How many missions to show. Default 3, from 1 up to 10. The order follows the Priority tab.",
 			default = IBM.DEFAULT_MAX_ROWS,
 			min = IBM.MIN_ROWS,
 			max = IBM.MAX_ROWS_LIMIT,
@@ -2682,6 +3069,49 @@ function IBM.RegisterOptions()
 			label = "Reset position and scale",
 			default = false,
 			tooltip = "Tick this box to put this frame back where it started, at 100% size. Click it again to untick it; every click resets.",
+		}))
+	end
+	if type(InterfaceOptions.StopGroup) == "function" then
+		InterfaceOptions.StopGroup(GENERAL)
+	end
+
+	-- v1.0.2: Dailies subsection in the General tab
+	if type(InterfaceOptions.StartGroup) == "function" then
+		InterfaceOptions.StartGroup(withTab(GENERAL, { label = "Dailies" }))
+	end
+	if type(InterfaceOptions.AddCheckBox) == "function" then
+		InterfaceOptions.AddCheckBox(withTab(GENERAL, {
+			id = "UseDailyList",
+			label = "Use this daily list",
+			tooltip = "Show daily missions in their own movable window below Missions, and take them out of the main Missions list. Works while the mission list is on. On by default.",
+			default = true,
+		}))
+	end
+	if type(InterfaceOptions.AddSlider) == "function" then
+		InterfaceOptions.AddSlider(withTab(GENERAL, {
+			id = "DailyMaxRows",
+			label = "Max dailies to show",
+			tooltip = "How many daily missions to show in the Daily Missions window. Default 3, from 1 up to 10.",
+			default = 3,
+			min = IBM.MIN_ROWS,
+			max = IBM.MAX_ROWS_LIMIT,
+			inc = 1,
+		}))
+	end
+	if type(InterfaceOptions.AddCheckBox) == "function" then
+		InterfaceOptions.AddCheckBox(withTab(GENERAL, {
+			id = "DailyShowDesc",
+			label = "Show daily descriptions",
+			tooltip = "Show the description under each daily mission in the Daily Missions window. Follows 'Show descriptions' until you change it.",
+			default = false,
+		}))
+	end
+	if type(InterfaceOptions.AddCheckBox) == "function" then
+		InterfaceOptions.AddCheckBox(withTab(GENERAL, {
+			id = "DailyResetFrame",
+			label = "Reset daily position & scale",
+			default = false,
+			tooltip = "Tick this box to put the Daily Missions window back where it started, at 100% size. Click it again to untick it; every click resets. The game resets every movable window of this page together, so the Missions window goes back too.",
 		}))
 	end
 	if type(InterfaceOptions.StopGroup) == "function" then
@@ -2740,19 +3170,56 @@ function IBM.RegisterOptions()
 		InterfaceOptions.StopGroup(MAP)
 	end
 
-	-- Colors: normal colors, then special mission colors
-	if type(InterfaceOptions.StartGroup) == "function" then
-		InterfaceOptions.StartGroup(withTab(COLORS, { label = "Colors" }))
-	end
+	-- v1.0.4: Colors subtab split into clear groups: Headers, Mission rows,
+	-- Compass & distance, Special event titles, then a Reset colors box.
+	-- Option ids of the 8 old pickers are unchanged, so saved colors carry over.
 	if type(InterfaceOptions.AddColorPicker) == "function" then
-		InterfaceOptions.AddColorPicker(withTab(COLORS, { id = "ColorArrow", label = "Arrow circle color", default = { tint = "FFFFFF" } }))
-		InterfaceOptions.AddColorPicker(withTab(COLORS, { id = "ColorDistance", label = "Distance color", default = { tint = "B8B8B8" } }))
-		InterfaceOptions.AddColorPicker(withTab(COLORS, { id = "ColorTitle", label = "Default mission title color", default = { tint = "FFFFFF" } }))
-		InterfaceOptions.AddColorPicker(withTab(COLORS, { id = "ColorObjective", label = "Objective line color", default = { tint = "38E8FF" } }))
-		InterfaceOptions.AddColorPicker(withTab(COLORS, { id = "ColorDesc", label = "Default mission description color", default = { tint = "C8D8E8" } }))
-		InterfaceOptions.AddColorPicker(withTab(COLORS, { id = "ColorBoss", label = "World Boss color", default = { tint = "FFE082" } }))
-		InterfaceOptions.AddColorPicker(withTab(COLORS, { id = "ColorWarbringer", label = "Chosen Warbringer color", default = { tint = "FF8585" } }))
-		InterfaceOptions.AddColorPicker(withTab(COLORS, { id = "ColorTornado", label = "Melding Tornado color", default = { tint = "C89EFF" } }))
+		local colorGroups = {
+			{ label = "Headers", items = {
+				{ id = "ColorHeaderMissions", label = "Missions header title" },
+				{ id = "ColorHeaderDaily", label = "Daily Missions header title" },
+				{ id = "ColorHeaderCountNum", label = "Active count number" },
+				{ id = "ColorHeaderCountWord", label = "Active count label" },
+			} },
+			{ label = "Mission rows", items = {
+				{ id = "ColorTitle", label = "Mission title" },
+				{ id = "ColorObjective", label = "Objective line" },
+				{ id = "ColorDesc", label = "Description text" },
+			} },
+			{ label = "Compass & distance", items = {
+				{ id = "ColorArrow", label = "Direction arrow & ring" },
+				{ id = "ColorDistance", label = "Distance text" },
+			} },
+			{ label = "Special event titles", items = {
+				{ id = "ColorBoss", label = "World Boss title" },
+				{ id = "ColorTornado", label = "Melding Tornado title" },
+				{ id = "ColorWarbringer", label = "Chosen Warbringer title" },
+				{ id = "ColorDailyTitle", label = "Daily mission title" },
+			} },
+		}
+		for _, g in ipairs(colorGroups) do
+			if type(InterfaceOptions.StartGroup) == "function" then
+				InterfaceOptions.StartGroup(withTab(COLORS, { label = g.label }))
+			end
+			for _, it in ipairs(g.items) do
+				local key = IBM.COLOR_OPTION_KEYS[it.id]
+				InterfaceOptions.AddColorPicker(withTab(COLORS, { id = it.id, label = it.label, default = { tint = IBM.LOOK_DEFAULTS[key] } }))
+			end
+			if type(InterfaceOptions.StopGroup) == "function" then
+				InterfaceOptions.StopGroup(COLORS)
+			end
+		end
+	end
+	if type(InterfaceOptions.StartGroup) == "function" then
+		InterfaceOptions.StartGroup(withTab(COLORS, { label = "Reset" }))
+	end
+	if type(InterfaceOptions.AddCheckBox) == "function" then
+		InterfaceOptions.AddCheckBox(withTab(COLORS, {
+			id = "IBMResetColors",
+			label = "Reset colors to defaults",
+			default = false,
+			tooltip = "Tick this box to put all 13 colors back to their defaults. Click it again to untick it; every click resets.",
+		}))
 	end
 	if type(InterfaceOptions.StopGroup) == "function" then
 		InterfaceOptions.StopGroup(COLORS)
@@ -2762,10 +3229,19 @@ function IBM.RegisterOptions()
 	if type(InterfaceOptions.StartGroup) == "function" then
 		InterfaceOptions.StartGroup(withTab(PRIORITY, { label = "Priority" }))
 	end
-	if type(InterfaceOptions.AddCheckBox) == "function" then
-		InterfaceOptions.AddCheckBox(withTab(PRIORITY, { id = "PinBoss", label = "Pin World Bosses to top", tooltip = "Show World Boss events above all other missions.", default = true }))
-		InterfaceOptions.AddCheckBox(withTab(PRIORITY, { id = "PinTornado", label = "Pin Melding Tornadoes to top", tooltip = "Show Melding Tornadoes above normal missions (below pinned World Bosses).", default = true }))
-		InterfaceOptions.AddCheckBox(withTab(PRIORITY, { id = "PinWarbringer", label = "Pin Chosen Warbringers to top", tooltip = "Show Chosen Warbringers above normal missions (below pinned World Bosses and Melding Tornadoes).", default = false }))
+	-- v1.0.6: 10 priority slots on the left, mission type (or None) on the right.
+	if type(InterfaceOptions.AddChoiceMenu) == "function" and type(InterfaceOptions.AddChoiceEntry) == "function" then
+		for _, t in ipairs(IBM.PRIO_SLOTS) do
+			InterfaceOptions.AddChoiceMenu(withTab(PRIORITY, {
+				id = t.id,
+				label = t.label,
+				tooltip = "Pick which mission type sits at priority " .. t.label .. ". Choose None to leave this slot empty. A type that is not in any slot goes to the bottom. Picking a type that is already in another slot swaps the two slots.",
+				default = t.default,
+			}))
+			for _, c in ipairs(IBM.PRIO_TYPE_CHOICES) do
+				InterfaceOptions.AddChoiceEntry({ menuId = t.id, label = c.label, val = c.val })
+			end
+		end
 	end
 	if type(InterfaceOptions.StopGroup) == "function" then
 		InterfaceOptions.StopGroup(PRIORITY)
@@ -2841,6 +3317,7 @@ function IBM.InitUI()
 		InterfaceOptions.AddMovableFrame({ frame = frame, label = "Infobucket Missions", scalable = true })
 		IBM.movableRegistered = true
 	end
+	IBM.InitDailyUI()   -- v1.0.2: Daily Missions window, its own movable and scalable frame
 	IBM.RegisterOptions()
 	IBM.ApplyVisibility()
 end
@@ -2851,6 +3328,8 @@ end
 
 function IBM.Start(where)
 	IBM.LoadSettings()
+	IBM.LoadDailySettings()   -- v1.0.2
+	IBM.LoadDailyChallenges()
 	IBM.InitUI()
 	if not IBM.started then
 		IBM.started = true
@@ -3253,7 +3732,10 @@ function IBM.OnActivityUpdate(eventName, args)
 	if IBM.actReplaying then return end
 	if type(args) ~= "table" then return end
 	IBM.CacheActivity(eventName, args.json)
+	IBM.StoreTrackerActivity(IBM.ActivityFromJson(args.json))
+	-- addon: a new activity update shows the stock bar again, so clear it again shortly after.
 	if IBM.hideActivities then IBM.ScheduleActivityClear() end
+	if IBM.uiReady then IBM.RefreshUI() end
 end
 
 -- MY_MISSION_ACTIVITY_TRACKER_DELETE sends typeName/id directly;
@@ -3263,6 +3745,8 @@ function IBM.OnActivityDelete(args, usesJson)
 	local activity = args
 	if usesJson then activity = IBM.ActivityFromJson(args.json) end
 	IBM.ForgetActivity(activity)
+	IBM.ForgetTrackerActivity(activity)
+	if IBM.uiReady then IBM.RefreshUI() end
 end
 
 -- MY_ACTIVITY_TRACKER_CLEAR (for example a zone change). Ignore our own clears.
@@ -3276,14 +3760,23 @@ function IBM.OnActivityClear(args)
 		IBM.actSelfClears = 0
 	end
 	IBM.ClearActivityCache()
+	IBM.tracker = {}
+	IBM.trackerOrder = {}
+	if IBM.uiReady then IBM.RefreshUI() end
 end
 
 function IBM_OnComponentLoad(args)
 	IBM.Start("component load")
+	IBM.CheckPvP()
 end
 
 function IBM_OnPlayerReady(args)
 	IBM.Start("player ready")
+	IBM.CheckPvP()
+end
+
+function IBM_OnEnterZone(args)
+	IBM.CheckPvP()
 end
 
 -- v0.4.10: the stock HUD Manager sends MY_HUD_SHOW to every HUD piece whenever something
@@ -3499,9 +3992,10 @@ function IBM.HandleSlash(args)
 		if b ~= "" then val = b end
 	end
 
-	if cmd == "" then
-		-- v0.5.0: /ibm now toggles the master "Enable Infobucket Missions" switch (saved).
-		IBM.SetEnabled(not IBM.enabled, true)
+	if cmd == "" or cmd == "on" or cmd == "off" then
+		-- v0.5.0: /ibm toggles the master "Enable Infobucket Missions" switch (saved).
+		local on = (cmd == "on") or (cmd == "" and not IBM.enabled)
+		IBM.SetEnabled(on, true)
 		IBM.Chat(IBM.enabled and "Infobucket Missions enabled." or "Infobucket Missions disabled.")
 		return
 	end
@@ -3518,27 +4012,21 @@ function IBM.HandleSlash(args)
 
 	if cmd == "radius" then
 		if val == nil or tonumber(val) == nil then
-			IBM.Chat("Usage: /ibm radius <" .. IBM.MIN_RADIUS .. "-" .. IBM.MAX_RADIUS .. "> (currently " .. tostring(IBM.radius) .. "m)")
+			IBM.Chat("Usage: /ibm radius <20-200> (currently " .. tostring(IBM.radius) .. " m)")
 			return
 		end
-		local r = IBM.SetRadius(val, true)
-		IBM.Chat("Sub-objective radius set to " .. tostring(r) .. "m.")
+		IBM.SetRadius(val, true)
+		IBM.Chat("Sub-objective radius set to " .. tostring(IBM.radius) .. " m.")
 		return
 	end
 
-	if cmd == "ringsize" or (cmd == "wp" and type(val) == "string" and string.match(val, "^size")) then
-		if cmd == "wp" then
-			local rest = string.match(val, "^size%s*(.*)$")
-			if rest == "" and type(args) == "table" then rest = args[3] end
-			val = rest
-		end
-		if type(val) == "string" then val = string.gsub(val, "%%$", "") end
-		if val == nil or val == "" or tonumber(val) == nil then
-			IBM.Chat("Usage: /ibm ringsize <" .. IBM.RING_SIZE_MIN .. "-" .. IBM.RING_SIZE_MAX .. "> (currently " .. tostring(IBM.look.ringSize) .. "%)")
+	if cmd == "ringsize" then
+		if val == nil or tonumber(val) == nil then
+			IBM.Chat("Usage: /ibm ringsize <100-350> (currently " .. tostring(IBM.look.ringSize) .. "%)")
 			return
 		end
-		local s = IBM.SetRingSize(val)
-		IBM.Chat("Waypoint ring size set to " .. tostring(s) .. "%.")
+		local sz = IBM.SetRingSize(val)
+		IBM.Chat("Waypoint ring size set to " .. tostring(sz) .. "%.")
 		return
 	end
 
@@ -3580,7 +4068,7 @@ function IBM.HandleSlash(args)
 		return
 	end
 
-	IBM.Chat("Commands: /ibm (toggle) | /ibm count <1-10> | /ibm radius <20-200> | /ibm scan | /ibm rings | /ibm ringsize <100-350> | /ibm activities [on|off] | /ibm reset")
+	IBM.Chat("Commands: /ibm (toggle) | /ibm on | /ibm off | /ibm count <1-10> | /ibm radius <20-200> | /ibm scan | /ibm rings | /ibm ringsize <100-350> | /ibm activities [on|off] | /ibm reset")
 end
 
 if type(LIB_SLASH) == "table" and type(LIB_SLASH.BindCallback) == "function" then
@@ -3589,4 +4077,717 @@ if type(LIB_SLASH) == "table" and type(LIB_SLASH.BindCallback) == "function" the
 		description = "Infobucket Missions: /ibm | /ibm count <1-10> | /ibm radius <20-200> | /ibm scan",
 		func = function(args) IBM.HandleSlash(args) end,
 	})
+end
+
+-- ---------------------------------------------------------------------------
+-- addon: the stock Current Activities bar is hidden by the addon's own clear
+-- trick (IBM.SendActivityClear / "Hide Current Activities bar"), not by the
+-- core MY_A35_MISSIONS_HUD event.
+-- ---------------------------------------------------------------------------
+
+function IBM.CheckPvP()
+	local pvp = false
+	if type(Game) == "table" and type(Game.IsInPvP) == "function" then
+		local v = Game.IsInPvP()
+		pvp = (v == true or v == 1)
+	end
+	IBM.inPvP = pvp
+	IBM.ApplyVisibility()
+end
+
+-- ---------------------------------------------------------------------------
+-- core: activities from the ActivityTracker events
+--   MY_MISSION_ACTIVITY_TRACKER_UPDATE / DELETE, MY_ACTIVITY_TRACKER_UPDATE / DELETE / CLEAR
+-- Types: Mission, Encounter (dynamic events), Outpost (watchtowers),
+--        ResourceNode (tornado shards a35_orbit / a35_core and crystite a35_surface),
+--        InstanceStep, Achievement.
+-- They are shown as extra rows in the same card list, unless the same thing is
+-- already on the nearby-mission list.
+-- ---------------------------------------------------------------------------
+
+local function A35Truthy(v)
+	return v == true or v == 1 or v == "true"
+end
+
+-- Same rule as ActivityTracker.IsActiveObjective, except an objective that has no
+-- "active" field at all (instance steps) counts as active.
+local function A35ActiveObjective(obj)
+	if type(obj) ~= "table" then return false end
+	if obj.description == nil or obj.description == "" then return false end
+	if A35Truthy(obj.completed) then return false end
+	if obj.active == nil then return true end
+	return A35Truthy(obj.active)
+end
+
+local function A35ShownByTracker(activity)
+	local objs = activity.objectives
+	if type(objs) ~= "table" or #objs == 0 then return true end
+	for _, obj in ipairs(objs) do
+		if A35ActiveObjective(obj) then return true end
+	end
+	return false
+end
+
+local function A35Waypoint(activity)
+	if type(activity.waypoint) == "table" and tonumber(activity.waypoint.x) ~= nil then
+		return activity.waypoint
+	end
+	if type(activity.objectives) == "table" then
+		for _, obj in ipairs(activity.objectives) do
+			if A35ActiveObjective(obj) and type(obj.waypoint) == "table" and tonumber(obj.waypoint.x) ~= nil then
+				return obj.waypoint
+			end
+		end
+	end
+	return nil
+end
+
+function IBM.StoreTrackerActivity(activity)
+	if type(activity) ~= "table" then return end
+	local key = IBM.ActivityKey(activity)
+	if key == nil then return end
+	if not A35ShownByTracker(activity) then
+		IBM.tracker[key] = nil
+		return
+	end
+	local lines = {}
+	if type(activity.objectives) == "table" then
+		for _, obj in ipairs(activity.objectives) do
+			if A35ActiveObjective(obj) then
+				lines[#lines + 1] = IBM.OneLine(tostring(obj.description))
+			end
+		end
+	end
+	local e = IBM.tracker[key]
+	if e == nil then
+		IBM.seq = IBM.seq + 1
+		e = { key = "a:" .. key, seq = IBM.seq, fromTracker = true }
+		IBM.tracker[key] = e
+	end
+	e.trackerKey = key
+	e.trackerId = tostring(activity.id)
+	e.isDaily = activity.isDaily   -- v1.0.2: daily flag, only if the tracker sends one
+	e.objectives = activity.objectives   -- v1.0.5: full list (with completed objectives) for the daily completion check
+	e.status = activity.status
+	e.completion_count = activity.completion_count
+	e.completed = activity.completed
+	e.daily = activity.daily
+	e.typeName = tostring(activity.typeName)
+	e.title = (activity.title ~= nil and tostring(activity.title) ~= "") and tostring(activity.title) or tostring(activity.typeName)
+	e.priorityOrder = tonumber(activity.priorityOrder) or 9999
+	e.objectiveLines = lines
+	-- The card shows the first active objective on the objective line, the rest as description.
+	e.badge = lines[1]
+	e.progressText = nil
+	if #lines > 1 then
+		e.description = table.concat(lines, " ", 2)
+	else
+		e.description = nil
+	end
+	e.isBoss = IBM.IsBossText(e.title)
+	local wp = A35Waypoint(activity)
+	if wp ~= nil then
+		e.x = tonumber(wp.x)
+		e.y = tonumber(wp.y)
+		e.z = tonumber(wp.z)
+		e.latestDistM = IBM.CalcDistance2D(e.x, e.y)
+	else
+		e.x, e.y, e.z, e.latestDistM = nil, nil, nil, nil
+	end
+end
+
+function IBM.ForgetTrackerActivity(activity)
+	local key = IBM.ActivityKey(activity)
+	if key ~= nil then IBM.tracker[key] = nil end
+end
+
+local function A35TitleKey(t)
+	return string.lower(IBM.OneLine(tostring(t or "")))
+end
+
+-- Add tracker activities that are not already shown as a nearby mission.
+function IBM.AppendTrackerEntries(list)
+	local markerIds, titles = {}, {}
+	for _, e in ipairs(list) do
+		if e.markerId ~= nil then markerIds[tostring(e.markerId)] = true end
+		titles[A35TitleKey(e.title)] = true
+	end
+	local extra = {}
+	for key, e in pairs(IBM.tracker) do
+		local dup = markerIds[e.trackerId] == true
+		if not dup and e.typeName == "Mission" then
+			dup = titles[A35TitleKey(e.title)] == true
+		end
+		if not dup then extra[#extra + 1] = e end
+	end
+	table.sort(extra, function(a, b)
+		if a.priorityOrder ~= b.priorityOrder then return a.priorityOrder < b.priorityOrder end
+		return tostring(a.key) < tostring(b.key)
+	end)
+	for _, e in ipairs(extra) do list[#list + 1] = e end
+end
+
+-- ---------------------------------------------------------------------------
+-- v1.0.2: separate Daily Missions window (IBD_Window), right below Missions by default.
+-- Dailies come from the client Daily Challenge API:
+--   Player.GetDailyChallengeIds()            -> list of daily ids (plain ids or {id=...})
+--   Player.GetDailyChallengeInfo(id)         -> {name, description, status, objectives[] =
+--                                               {name, description, active, completed, waypoint={name,x,y,z}}}
+-- A tracker row counts as a daily only when it carries a daily flag (isDaily / daily),
+-- or its id or title matches one of today's daily challenges.
+-- When "Use this mission list" AND "Use this daily list" are both on, dailies are taken
+-- out of the main Missions list and shown in the Daily Missions window instead.
+-- ---------------------------------------------------------------------------
+IBM.useDailyList = true    -- default on
+IBM.dailyMaxRows = 3
+IBM.dailyShowDesc = nil          -- nil = follow the main "Show descriptions" setting until changed
+IBM.dailyDescSaved = false
+IBM.SETTING_DAILY_USE = "ibm_daily_use"
+IBM.SETTING_DAILY_MAX = "ibm_daily_max"
+IBM.SETTING_DAILY_DESC = "ibm_daily_desc"
+IBM.dailyApi = {}                -- ordered list of active daily challenge entries
+IBM.dailyIds = {}                -- id string -> true
+IBM.dailyTitles = {}             -- lower-case title -> true
+IBM.dailyDoneIds = {}            -- v1.0.5: id string -> true for today's completed dailies
+IBM.dailyDoneTitles = {}         -- v1.0.5: title key -> true for today's completed dailies
+IBM.dailyWidgets = { rows = {} }
+IBM.dailyShownRows = {}
+IBM.dailyShownCount = 0
+IBM.dailyReady = false
+
+local function IBDTruthy(v)
+	return v == true or v == 1 or v == "true"
+end
+
+function IBDTruthyOpt(v)
+	return v == true or v == 1 or v == "true"
+end
+
+function IBM.DailyShowDescOn()
+	if IBM.dailyShowDesc == nil then return IBM.look.showDesc == true end
+	return IBM.dailyShowDesc == true
+end
+
+function IBM.DailySplitActive()
+	return IBM.enabled == true and IBM.useDailyList == true
+end
+
+local function IBDDailyId(item)
+	if type(item) == "table" then
+		item = item.id or item.missionId or item.achievementId
+	end
+	if item == nil then return nil end
+	return tostring(item)
+end
+
+-- v1.0.5: completed daily missions are hidden.
+-- Title key: lower case, and without a leading "DAILY:" (the game names daily
+-- achievements "DAILY: <name>").
+local function IBDTitleKey(t)
+	local s = string.lower(IBM.OneLine(tostring(t or "")))
+	s = string.gsub(s, "^daily:%s*", "")
+	return s
+end
+
+-- Progress written in an objective text, e.g. "Tanken Bandits defeated 15/15".
+-- Uses the LAST "N/M" in the text, so "Thumpers returned at 100% 0/1" reads 0/1.
+-- "0/0" (M = 0) never counts. Returns done, total or nil.
+local function IBDTextProgress(text)
+	if type(text) ~= "string" then return nil end
+	local lastDone, lastTotal = nil, nil
+	for d, t in string.gmatch(text, "(%d+)%s*/%s*(%d+)") do
+		lastDone, lastTotal = tonumber(d), tonumber(t)
+	end
+	if lastDone == nil or lastTotal == nil or lastTotal <= 0 then return nil end
+	return lastDone, lastTotal
+end
+
+local function IBDTextDone(text)
+	local d, t = IBDTextProgress(text)
+	return d ~= nil and d >= t
+end
+
+-- One objective is done when it is flagged completed, or its text shows N/N (N > 0).
+local IBDTextSaysCompleted   -- v1.0.6: defined below
+local function IBDObjectiveDone(obj)
+	if type(obj) == "string" then return IBDTextDone(obj) or IBDTextSaysCompleted(obj) end
+	if type(obj) ~= "table" then return false end
+	if IBDTruthy(obj.completed) or IBDTruthy(obj.complete) or IBDTruthy(obj.is_completed) then return true end
+	if IBDTextSaysCompleted(obj.description) or IBDTextSaysCompleted(obj.name) or IBDTextSaysCompleted(obj.obj_text) then return true end
+	if IBDTextDone(obj.description) then return true end
+	if (obj.description == nil or obj.description == "") and IBDTextDone(obj.name) then return true end
+	return false
+end
+
+-- All objectives done (and there is at least one objective).
+local function IBDAllObjectivesDone(objs)
+	if type(objs) ~= "table" then return false end
+	local n = 0
+	for _, obj in ipairs(objs) do
+		n = n + 1
+		if not IBDObjectiveDone(obj) then return false end
+	end
+	return n > 0
+end
+
+local function IBDStatusDone(v)
+	local s = string.lower(tostring(v or ""))
+	return s == "completed" or s == "complete"
+end
+
+-- v1.0.6: ARES-35 shows the blue objective text "Completed" for a daily that was
+-- finished before this login, while its status can stay open. Treat that text as done.
+IBDTextSaysCompleted = function(v)
+	if v == nil then return false end
+	local t = string.lower(IBM.OneLine(tostring(v)))
+	if t == "completed" or t == "complete" then return true end
+	if string.sub(t, 1, 9) == "completed" then return true end
+	return false
+end
+
+-- A daily challenge (Player.GetDailyChallengeInfo) is done when it is flagged
+-- completed, or when every one of its objectives is done.
+local function IBDMissionInfoDone(id)
+	if id == nil or type(Player) ~= "table" or type(Player.GetMissionInfo) ~= "function" then return false end
+	local mission = Player.GetMissionInfo(tostring(id))
+	if type(mission) ~= "table" then return false end
+	if IBDTextSaysCompleted(mission.obj_text) or IBDStatusDone(mission.status) then return true end
+	if IBDTruthy(mission.completed) or IBDTruthy(mission.is_completed) then return true end
+	return IBDAllObjectivesDone(mission.objectives)
+end
+
+local function IBDDailyDone(info)
+	if IBDStatusDone(info.status) then return true end
+	if IBDTextSaysCompleted(info.obj_text) or IBDTextSaysCompleted(info.description) then return true end
+	local c = tonumber(info.completion_count)
+	if c ~= nil and c > 0 then return true end
+	if IBDTruthy(info.completed) or IBDTruthy(info.is_completed) then return true end
+	return IBDAllObjectivesDone(info.objectives)
+end
+
+local function IBDObjectiveActive(obj)
+	if type(obj) ~= "table" then return false end
+	if IBDTruthy(obj.completed) then return false end
+	if obj.active == nil then return true end
+	return IBDTruthy(obj.active)
+end
+
+local function IBDObjectiveText(obj)
+	local t = obj.description
+	if t == nil or t == "" then t = obj.name end
+	if t == nil then return nil end
+	t = IBM.OneLine(tostring(t))
+	if t == "" then return nil end
+	return t
+end
+
+-- Read today's daily challenges from the client.
+function IBM.LoadDailyChallenges()
+	IBM.dailyApi = {}
+	IBM.dailyIds = {}
+	IBM.dailyTitles = {}
+	IBM.dailyTitleKeys = {}
+	IBM.dailyDoneIds = {}
+	IBM.dailyDoneTitles = {}
+	if type(Player) ~= "table" or type(Player.GetDailyChallengeIds) ~= "function" then return end
+	local ids = Player.GetDailyChallengeIds()
+	if type(ids) ~= "table" then return end
+	local order = {}
+	for k, item in pairs(ids) do order[#order + 1] = { k = k, item = item } end
+	table.sort(order, function(a, b)
+		local na, nb = tonumber(a.k), tonumber(b.k)
+		if na ~= nil and nb ~= nil then return na < nb end
+		return tostring(a.k) < tostring(b.k)
+	end)
+	for _, o in ipairs(order) do
+		local id = IBDDailyId(o.item)
+		if id ~= nil then
+			local info = nil
+			if type(Player.GetDailyChallengeInfo) == "function" then
+				info = Player.GetDailyChallengeInfo(tonumber(id) or id)
+				if type(info) ~= "table" and tonumber(id) ~= nil then info = Player.GetDailyChallengeInfo(id) end
+			end
+			if type(info) == "table" then
+				IBM.dailyIds[id] = true
+				local title = (info.name ~= nil and tostring(info.name) ~= "") and IBM.OneLine(tostring(info.name)) or "Daily Mission"
+				IBM.dailyTitles[string.lower(title)] = true
+				IBM.dailyTitleKeys[IBDTitleKey(title)] = true
+				if IBDDailyDone(info) or IBDMissionInfoDone(id) then
+					-- v1.0.5: remember completed dailies, so a tracker row for the same daily is hidden too
+					IBM.dailyDoneIds[id] = true
+					IBM.dailyDoneTitles[IBDTitleKey(title)] = true
+				else
+					local lines, wp = {}, nil
+					if type(info.objectives) == "table" then
+						for _, obj in ipairs(info.objectives) do
+							if IBDObjectiveActive(obj) then
+								local t = IBDObjectiveText(obj)
+								if t ~= nil then lines[#lines + 1] = t end
+								if wp == nil and type(obj.waypoint) == "table" and tonumber(obj.waypoint.x) ~= nil then wp = obj.waypoint end
+							end
+						end
+					end
+					if wp == nil and type(info.waypoint) == "table" and tonumber(info.waypoint.x) ~= nil then wp = info.waypoint end
+					local e = {
+						key = "d:" .. id, dailyId = id, isDailyChallenge = true, fromTracker = true,
+						objectives = info.objectives,   -- v1.0.5: all objectives, for the completion check
+						obj_text = info.obj_text,   -- v1.0.6: ARES-35 "Completed" text
+						title = title, badge = lines[1],
+						description = (info.description ~= nil and info.description ~= "") and IBM.OneLine(tostring(info.description)) or nil,
+					}
+					if #lines > 1 and (e.description == nil or e.description == "") then
+						e.description = table.concat(lines, " ", 2)
+					end
+					if wp ~= nil then
+						e.x, e.y, e.z = tonumber(wp.x), tonumber(wp.y), tonumber(wp.z)
+						e.latestDistM = IBM.CalcDistance2D(e.x, e.y)
+					end
+					IBM.dailyApi[#IBM.dailyApi + 1] = e
+				end
+			end
+		end
+	end
+end
+
+-- Is this Missions-list entry (nearby or tracker row) a daily mission?
+function IBM.IsDailyEntry(e)
+	if type(e) ~= "table" then return false end
+	if e.isDailyChallenge == true then return true end
+	if IBDTruthy(e.isDaily) or IBDTruthy(e.daily) then return true end
+	local ids = IBM.dailyIds or {}
+	for _, v in ipairs({ e.trackerId, e.dailyId, e.missionId }) do
+		if v ~= nil and ids[tostring(v)] then return true end
+	end
+	local t = string.lower(IBM.OneLine(tostring(e.title or "")))
+	if t ~= "" and IBM.dailyTitles ~= nil and IBM.dailyTitles[t] then return true end
+	-- v1.0.5: titles written as "DAILY: <name>"
+	local k = IBDTitleKey(e.title)
+	if k ~= "" and k ~= t and IBM.dailyTitleKeys ~= nil and IBM.dailyTitleKeys[k] then return true end
+	if string.find(t, "^daily:%s*") ~= nil then return true end
+	return false
+end
+
+-- v1.0.5: is this daily mission (API, tracker or nearby row) completed?
+function IBM.IsDailyCompleted(e)
+	if type(e) ~= "table" then return false end
+	if IBDStatusDone(e.status) then return true end
+	-- v1.0.6: the shown blue objective line, or the daily text, says Completed.
+	if IBDTextSaysCompleted(e.obj_text) or IBDTextSaysCompleted(e.badge) or IBDTextSaysCompleted(e.description) or IBDTextSaysCompleted(e.progressText) then return true end
+	if type(e.objectiveLines) == "table" and #e.objectiveLines > 0 then
+		local allSaid = true
+		for _, line in ipairs(e.objectiveLines) do
+			if not IBDTextSaysCompleted(line) then allSaid = false end
+		end
+		if allSaid then return true end
+	end
+	local c = tonumber(e.completion_count)
+	if c ~= nil and c > 0 then return true end
+	if IBDTruthy(e.completed) or IBDTruthy(e.is_completed) then return true end
+	if IBDMissionInfoDone(e.dailyId or e.trackerId or e.missionId) then return true end
+	local doneIds = IBM.dailyDoneIds or {}
+	for _, v in ipairs({ e.dailyId, e.trackerId, e.missionId }) do
+		if v ~= nil and doneIds[tostring(v)] then return true end
+	end
+	local k = IBDTitleKey(e.title)
+	if k ~= "" and IBM.dailyDoneTitles ~= nil and IBM.dailyDoneTitles[k] then return true end
+	if type(e.objectives) == "table" and #e.objectives > 0 then
+		return IBDAllObjectivesDone(e.objectives)
+	end
+	-- Rows that only kept their shown objective lines (nearby rows).
+	if type(e.objectiveLines) == "table" and #e.objectiveLines > 0 then
+		return IBDAllObjectivesDone(e.objectiveLines)
+	end
+	if e.badge ~= nil and IBDTextDone(tostring(e.badge)) then return true end
+	return false
+end
+
+-- Daily rows for the Daily Missions window: active daily challenges first, then
+-- tracker / nearby rows that are dailies and not already listed (same id or title).
+function IBM.DailyEntries()
+	local list = {}
+	local ids, titles = {}, {}
+	for _, e in ipairs(IBM.dailyApi) do
+		if not IBM.IsDailyCompleted(e) then
+			list[#list + 1] = e
+		end
+		ids[tostring(e.dailyId)] = true
+		titles[IBDTitleKey(e.title)] = true
+	end
+	local extra = {}
+	local function consider(e)
+		if not IBM.IsDailyEntry(e) then return end
+		if IBM.IsDailyCompleted(e) then return end   -- v1.0.5
+		local id = e.trackerId or e.dailyId or e.missionId
+		if id ~= nil and ids[tostring(id)] then return end
+		local t = IBDTitleKey(e.title)
+		if t ~= "" and titles[t] then return end
+		extra[#extra + 1] = e
+		if id ~= nil then ids[tostring(id)] = true end
+		if t ~= "" then titles[t] = true end
+	end
+	for _, e in pairs(IBM.events) do
+		if IBM.ShouldTrack(e) then consider(e) end
+	end
+	for _, e in pairs(IBM.tracker) do consider(e) end
+	table.sort(extra, function(a, b)
+		local da = (type(a.latestDistM) == "number") and a.latestDistM or math.huge
+		local db = (type(b.latestDistM) == "number") and b.latestDistM or math.huge
+		if da ~= db then return da < db end
+		return tostring(a.key) < tostring(b.key)
+	end)
+	for _, e in ipairs(extra) do list[#list + 1] = e end
+	return list
+end
+
+function IBM.InitDailyUI()
+	if IBM.dailyReady then return end
+	if type(Component) ~= "table" or type(Component.GetFrame) ~= "function" then return end
+	local frame = Component.GetFrame("IBD_Window")
+	if frame == nil then return end
+	local w = IBM.dailyWidgets
+	w.frame = frame
+	w.headerTitle = IBM.GetWidget("IBD_HeaderTitle")
+	w.headerCount = IBM.GetWidget("IBD_HeaderCount")
+	w.rows = {}
+	for i = 1, IBM.MAX_ROWS_LIMIT do
+		local p = "IBD_Row" .. tostring(i)
+		w.rows[i] = {
+			group = IBM.GetWidget(p), bg = IBM.GetWidget(p .. "Bg"),
+			timer = IBM.GetWidget(p .. "Timer"),
+			body = IBM.GetWidget(p .. "Body"), title = IBM.GetWidget(p .. "Title"),
+			dist = IBM.GetWidget(p .. "Dist"),
+			distO1 = IBM.GetWidget(p .. "DistO1"), distO2 = IBM.GetWidget(p .. "DistO2"),
+			distO3 = IBM.GetWidget(p .. "DistO3"), distO4 = IBM.GetWidget(p .. "DistO4"),
+			sub = IBM.GetWidget(p .. "Sub"), badge = IBM.GetWidget(p .. "Badge"),
+			arrow = IBM.GetWidget(p .. "Arrow"),
+		}
+	end
+	IBM.dailyReady = true
+	if type(InterfaceOptions) == "table" and type(InterfaceOptions.AddMovableFrame) == "function" then
+		InterfaceOptions.AddMovableFrame({ frame = frame, label = "Daily Missions", scalable = true })
+		IBM.dailyMovableRegistered = true
+	end
+	if type(frame.Show) == "function" then frame:Show(false) end
+end
+
+function IBM.ResizeDailyFrame(h)
+	local frame = IBM.dailyWidgets.frame
+	if frame == nil then return end
+	if h == IBM.lastDailyFrameHeight then return end
+	IBM.lastDailyFrameHeight = h
+	if IBM.dailyMovableRegistered and IBM.optionsLoaded and type(InterfaceOptions) == "table" and type(InterfaceOptions.ChangeFrameHeight) == "function" then
+		InterfaceOptions.ChangeFrameHeight(frame, h)
+	elseif type(frame.SetDims) == "function" then
+		frame:SetDims("height:" .. tostring(h))
+	end
+end
+
+-- Draw one daily card. Same layout rules as a normal (non-boss) Missions card,
+-- using the shared Colors and Font sizes, with its own description toggle.
+local function IBDDrawRow(row, e, rowTop)
+	IBM.SetVisible(row.group, true)
+	IBM.SetVisible(row.timer, false)
+	IBM.SetTint(row.bg, "#0C1016")
+	if row.body ~= nil and type(row.body.SetDims) == "function" then
+		row.body:SetDims("left:" .. IBM.BODY_LEFT_NORMAL .. "; right:" .. IBM.BODY_RIGHT .. "; top:0; bottom:100%")
+	end
+	local titleText, subText, distText, badgeText = IBM.BuildRowStrings(e)
+	if e.x == nil or e.y == nil then distText = "" end
+	IBM.SetTextColor(row.badge, IBM.look.objective)
+	IBM.SetTextColor(row.title, IBM.look.dailyTitle or IBM.LOOK_DEFAULTS.dailyTitle)   -- v1.0.4
+	local fitTitle, fitSub, bodyWidth = IBM.FitRowTexts(titleText, subText, distText, badgeText, false)
+	local lines = IBM.WrapPx(subText, bodyWidth, bodyWidth, IBM.MAX_DESC_LINES, IBM.Metrics().descChar)
+	local subLines = #lines
+	fitSub = table.concat(lines, "\n")
+	local m = IBM.Metrics()
+	local lineTop = m.titleBottom
+	local hasObj = badgeText ~= nil and badgeText ~= ""
+	local objTop = lineTop
+	local subTop = lineTop
+	if hasObj then subTop = objTop + m.objH + 2 end
+	IBM.SetVisible(row.badge, hasObj)
+	local showSub = IBM.DailyShowDescOn() and fitSub ~= nil and fitSub ~= ""
+	IBM.SetVisible(row.sub, showSub)
+	if not showSub then subLines = 0 end
+	local rowHeight = m.minRow
+	if not showSub then
+		local bottom = hasObj and (objTop + m.objH) or m.titleBottom
+		if bottom + 8 > rowHeight then rowHeight = bottom + 8 end
+	elseif subLines > 1 or hasObj then
+		rowHeight = subTop + subLines * m.pitch + 8
+	end
+	if rowHeight < m.minRow then rowHeight = m.minRow end
+	IBM.SetFont(row.title, IBM.look.fontTitle)
+	IBM.SetFont(row.badge, IBM.look.fontObjective)
+	IBM.SetFont(row.sub, IBM.look.fontDesc)
+	IBM.SetTextColor(row.sub, IBM.look.desc)
+	IBM.SetFont(row.dist, IBM.look.fontDistance)
+	IBM.SetTextColor(row.dist, IBM.look.distance)
+	for k = 1, 4 do IBM.SetFont(row["distO" .. k], IBM.look.fontDistance) end
+	if row.arrow ~= nil and type(row.arrow.SetParam) == "function" then row.arrow:SetParam("tint", "#" .. IBM.look.arrow) end
+	if row.group ~= nil and type(row.group.SetDims) == "function" then
+		row.group:SetDims("left:0; right:100%; top:" .. tostring(rowTop) .. "; height:" .. tostring(rowHeight))
+	end
+	if row.arrow ~= nil and type(row.arrow.SetDims) == "function" then
+		local gutTop = math.floor((rowHeight - m.gutterH) / 2)
+		row.arrow:SetDims("left:11; width:34; top:" .. tostring(gutTop) .. "; height:34")
+		local dt = gutTop + 36
+		local dh = m.distH
+		if row.dist ~= nil and type(row.dist.SetDims) == "function" then row.dist:SetDims(string.format("left:1; width:56; top:%d; height:" .. tostring(dh) .. "", dt)) end
+		if row.distO1 ~= nil and type(row.distO1.SetDims) == "function" then row.distO1:SetDims(string.format("left:0; width:56; top:%d; height:" .. tostring(dh) .. "", dt)) end
+		if row.distO2 ~= nil and type(row.distO2.SetDims) == "function" then row.distO2:SetDims(string.format("left:2; width:56; top:%d; height:" .. tostring(dh) .. "", dt)) end
+		if row.distO3 ~= nil and type(row.distO3.SetDims) == "function" then row.distO3:SetDims(string.format("left:0; width:56; top:%d; height:" .. tostring(dh) .. "", dt - 1)) end
+		if row.distO4 ~= nil and type(row.distO4.SetDims) == "function" then row.distO4:SetDims(string.format("left:0; width:56; top:%d; height:" .. tostring(dh) .. "", dt + 1)) end
+	end
+	if row.sub ~= nil and type(row.sub.SetDims) == "function" then
+		local subRightEdge = bodyWidth
+		if subRightEdge < 1 then subRightEdge = 1 end
+		local subH = (subLines > 1) and (subLines * m.pitch + 2) or math.max(20, m.pitch)
+		row.sub:SetDims("left:0; width:" .. tostring(subRightEdge) .. "; top:" .. tostring(subTop) .. "; height:" .. tostring(subH))
+		if row.badge ~= nil and type(row.badge.SetDims) == "function" then
+			row.badge:SetDims("left:0; width:" .. tostring(subRightEdge) .. "; top:" .. tostring(objTop) .. "; height:" .. tostring(m.objH))
+		end
+	end
+	if row.title ~= nil and type(row.title.SetDims) == "function" then
+		local titleRightEdge = bodyWidth
+		if titleRightEdge < 1 then titleRightEdge = 1 end
+		row.title:SetDims("left:0; width:" .. tostring(math.floor(titleRightEdge)) .. "; top:6; height:" .. tostring(m.titleH))
+	end
+	IBM.SetText(row.title, fitTitle)
+	IBM.SetText(row.dist, distText)
+	IBM.SetText(row.distO1, distText)
+	IBM.SetText(row.distO2, distText)
+	IBM.SetText(row.distO3, distText)
+	IBM.SetText(row.distO4, distText)
+	IBM.SetText(row.sub, showSub and fitSub or "")
+	IBM.SetText(row.badge, badgeText)
+	return rowHeight
+end
+
+function IBM.RefreshDailies()
+	if not IBM.dailyReady then return end
+	local w = IBM.dailyWidgets
+	IBM.dailyShownRows = {}
+	IBM.dailyShownCount = 0
+	if not IBM.DailySplitActive() then
+		for i = 1, IBM.MAX_ROWS_LIMIT do
+			IBM.SetVisible(w.rows[i].group, false)
+			IBM.ShowArrow(w.rows[i].arrow, false)
+		end
+		IBM.ApplyDailyVisibility()
+		return
+	end
+	for _, e in ipairs(IBM.dailyApi) do
+		if e.x ~= nil then e.latestDistM = IBM.CalcDistance2D(e.x, e.y) end
+	end
+	local list = IBM.DailyEntries()
+	local total = #list
+	local showCount = math.min(total, IBM.dailyMaxRows)
+	IBM.SetText(w.headerTitle, "Daily Missions")
+	IBM.ApplyHeaderColors()   -- v1.0.4
+	if showCount < total then
+		IBM.SetHeaderCount(w.headerCount, showCount .. " of " .. total .. " active")
+	else
+		IBM.SetHeaderCount(w.headerCount, total .. " active")
+	end
+	local rowTop, sum = 0, 0
+	for i = 1, IBM.MAX_ROWS_LIMIT do
+		local row = w.rows[i]
+		local e = (i <= showCount) and list[i] or nil
+		if e ~= nil then
+			IBM.dailyShownRows[i] = e
+			local h = IBDDrawRow(row, e, rowTop)
+			rowTop = rowTop + h + 2
+			sum = sum + h + 2
+		else
+			IBM.SetVisible(row.group, false)
+			IBM.ShowArrow(row.arrow, false)
+			IBM.SetVisible(row.timer, false)
+		end
+	end
+	IBM.dailyShownCount = showCount
+	if showCount > 0 then IBM.ResizeDailyFrame(IBM.FRAME_PAD_HEIGHT + sum) end
+	IBM.UpdateDailyArrows()
+	IBM.ApplyDailyVisibility()
+end
+
+function IBM.UpdateDailyArrows()
+	if not IBM.dailyReady then return end
+	local yaw = IBM.GetViewYaw()
+	for i = 1, IBM.MAX_ROWS_LIMIT do
+		local row = IBM.dailyWidgets.rows[i]
+		local e = IBM.dailyShownRows[i]
+		if row ~= nil and row.arrow ~= nil then
+			local angle = nil
+			if e ~= nil and i <= IBM.dailyShownCount and type(e.x) == "number" and type(e.y) == "number" then
+				angle = IBM.RelativeAngle(e.x, e.y, yaw)
+			end
+			if angle ~= nil then
+				IBM.ShowArrow(row.arrow, true)
+				IBM.SetArrow(row.arrow, angle)
+			else
+				IBM.ShowArrow(row.arrow, false)
+			end
+		end
+	end
+end
+
+-- Same hide rules as the Missions window, plus: only while both switches are on,
+-- and hidden when there are no active dailies.
+function IBM.ApplyDailyVisibility()
+	local frame = IBM.dailyWidgets.frame
+	if frame ~= nil and type(frame.Show) == "function" then
+		frame:Show(IBM.DailySplitActive() and (not IBM.hidden) and (not IBM.HiddenByGameState()) and (not IBM.inPvP) and (IBM.dailyShownCount or 0) > 0)
+	end
+end
+
+function IBM.LoadDailySettings()
+	if type(Component) ~= "table" or type(Component.GetSetting) ~= "function" then return end
+	local u = Component.GetSetting(IBM.SETTING_DAILY_USE)
+	-- Default on. Only an explicit saved "off" turns the daily list off.
+	if u == nil then
+		IBM.useDailyList = true
+	else
+		IBM.useDailyList = IBDTruthy(u)
+	end
+	local rawMax = Component.GetSetting(IBM.SETTING_DAILY_MAX)
+	local mx = tonumber(rawMax)
+	if mx ~= nil then IBM.dailyMaxRows = IBM.ClampMaxRows(mx) end
+	local d = Component.GetSetting(IBM.SETTING_DAILY_DESC)
+	if d ~= nil then
+		IBM.dailyShowDesc = IBDTruthy(d)
+		IBM.dailyDescSaved = true
+	end
+end
+
+function IBM.SetDailyUse(on, save)
+	IBM.useDailyList = on and true or false
+	if save and type(Component) == "table" and type(Component.SaveSetting) == "function" then
+		Component.SaveSetting(IBM.SETTING_DAILY_USE, IBM.useDailyList)
+	end
+	IBM.RefreshUI()
+end
+
+function IBM_OnDailiesChanged(args)
+	IBM.LoadDailyChallenges()
+	if IBM.uiReady then IBM.RefreshUI() end
+end
+
+-- v1.0.2 hooks: keep the Daily Missions window in step with the Missions window.
+local IBM_RefreshUI_BeforeDailies = IBM.RefreshUI
+function IBM.RefreshUI()
+	IBM_RefreshUI_BeforeDailies()
+	IBM.RefreshDailies()
+end
+
+local IBM_ApplyVisibility_BeforeDailies = IBM.ApplyVisibility
+function IBM.ApplyVisibility()
+	IBM_ApplyVisibility_BeforeDailies()
+	IBM.ApplyDailyVisibility()
+end
+
+local IBM_UpdateArrows_BeforeDailies = IBM.UpdateArrows
+function IBM.UpdateArrows()
+	IBM_UpdateArrows_BeforeDailies()
+	IBM.UpdateDailyArrows()
 end

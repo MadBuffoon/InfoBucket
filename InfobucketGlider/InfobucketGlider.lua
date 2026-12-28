@@ -1,4 +1,6 @@
 -- Infobucket Glider
+-- internal version 1.0.0 | 2026-12-26 | initial internal version stamp
+-- internal version 1.0.1 | 2026-12-28 | 1-second check while the glider UI is showing: hides it if Player.GetPermissions().glider is false (crash-land)
 --   by: MadBuffoon
 --   Built with assistance from Grok Bot AI.
 --
@@ -11,7 +13,7 @@ require "string"
 require "lib/lib_InterfaceOptions"
 require "lib/lib_Callback2"
 
--- The flight display lives on IBGMain (centred on the reticle).
+-- The flight display lives on IBGMain (locked to the centre of the screen; it cannot be moved).
 -- The options preview lives on IBGPreview (off to the side, while options are open).
 local FRAME = Component.GetFrame("IBGMain")
 local PREVIEW_FRAME = Component.GetFrame("IBGPreview")
@@ -35,7 +37,6 @@ local MARKER_COLORS = {
 -- Options (changed by the Interface Options panel).
 local enabled, glow, preview, previewAngle = true, false, false, 0
 local settingsVisible, gliding, hudVisible = false, false, true
-local optionsLoaded = false   -- true after all saved options have been sent to us
 local widgets, lastLevel
 local MOVE_TIME = 0.05 -- seconds the ladder strip takes to slide to a new pitch
 
@@ -454,10 +455,31 @@ update:Bind(function()
 	if enabled and gliding and hudVisible then update:Reschedule(1/30) end
 end)
 
+-- 1-second auto-check while the glider UI is showing. A crash-land can skip the
+-- ON_PLAYER_GLIDE "stopped" event, which left the UI stuck on screen.
+-- Player.GetPermissions().glider is true while gliding (same check the stock glider HUD
+-- and GliderGraphical used). The check only runs while the flight display is showing.
+local watch = Callback2.Create()
+watch:Bind(function()
+	if not (enabled and gliding and hudVisible) then return end
+	local perms = Player.GetPermissions()
+	if type(perms) == "table" and (perms.glider == false or perms.glider == 0) then
+		gliding = false
+		update:Cancel()
+		RefreshDisplay(true) -- hides the flight display (the options preview is not affected)
+		return
+	end
+	watch:Schedule(1)
+end)
+
 local function RefreshTracking()
 	update:Cancel()
+	watch:Cancel()
 	RefreshDisplay(true)
-	if enabled and gliding and hudVisible then update:Schedule(1/30) end
+	if enabled and gliding and hudVisible then
+		update:Schedule(1/30)
+		watch:Schedule(1)
+	end
 end
 
 local function ApplyOption(id, value)
@@ -482,14 +504,6 @@ local function ApplyOption(id, value)
 		showSpeed = value ~= false
 	elseif id == "IBG_VS" then
 		showClimb = value ~= false
-	elseif id == "IBG_RESET_POS" then
-		-- ignore the saved value the options send when they load
-		if optionsLoaded then
-			-- puts every movable frame of this addon (only IBGMain) back to its start position and 100% scale
-			Component.PostMessage(Component.GetInfo() .. ":_Liaison", "ApplyDefaults", "")
-		end
-	elseif id == "__LOADED" then
-		optionsLoaded = true
 	elseif id == "__DISPLAY" then
 		settingsVisible = value
 	end
@@ -500,7 +514,6 @@ function OnComponentLoad()
 	-- Version 2: Preview angle changed from 0..100 to -90..+90 degrees, so old saved values are dropped once.
 	InterfaceOptions.SaveVersion(2)
 	InterfaceOptions.NotifyOnDisplay(true)
-	InterfaceOptions.NotifyOnLoaded(true)
 	InterfaceOptions.SetCallbackFunc(ApplyOption, "Infobucket Glider")
 	log("Infobucket Glider: loaded")
 end
@@ -523,12 +536,6 @@ end
 
 -- INTERFACE OPTIONS
 
-InterfaceOptions.AddMovableFrame({
-	frame = FRAME,
-	label = "Infobucket Glider",
-	scalable = true,
-})
-
 -- General: master switch on top, then Preview, Display and Readouts groups.
 InterfaceOptions.StartGroup({id="IBG_ENABLED", label="Enable Infobucket Glider", checkbox=true, default=true, subtab={"General"}})
 InterfaceOptions.StopGroup({subtab={"General"}})
@@ -549,6 +556,4 @@ InterfaceOptions.AddCheckBox({id="IBG_SPEED", label="Show speed", tooltip="Shows
 InterfaceOptions.AddCheckBox({id="IBG_ALT", label="Show altimeter", tooltip="Shows your height in meters under the ladder. This is the world height, not the height above the ground.", default=true, subtab={"General"}})
 InterfaceOptions.AddSlider({id="IBG_ALT_ZERO", label="Altimeter zero", tooltip="World Z height treated as 0 m. The altimeter shows world Z minus this value. Default 402 m.", default=402, min=-500, max=1000, inc=1, format="%0.0f", suffix=" m", subtab={"General"}})
 InterfaceOptions.AddCheckBox({id="IBG_VS", label="Show climb/sink rate", tooltip="Shows how fast you are gaining (+) or losing (-) height, in meters per second, next to the altimeter.", default=true, subtab={"General"}})
--- Reset "button" (made from a tick box, because this client has no option buttons)
-InterfaceOptions.AddCheckBox({id="IBG_RESET_POS", label="Reset position and scale", tooltip="Tick to put the display back where it started, at 100% size. Each click resets it again.", default=false, subtab={"General"}})
 InterfaceOptions.StopGroup({subtab={"General"}})

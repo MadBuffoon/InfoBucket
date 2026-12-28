@@ -1,4 +1,5 @@
 
+-- internal version 1.0.0 | 2026-12-26 | initial internal version stamp
 --
 -- EntityRules
 --	basic rules, like which icon/color/data to display for which entities under what circumstances
