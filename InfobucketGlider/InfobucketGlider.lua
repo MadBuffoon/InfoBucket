@@ -7,6 +7,7 @@
 -- internal version 1.0.5 | 2026-12-29 | removed old leftover readout backgrounds; scalable HUD Edit boxes without name labels; rounded backgrounds with show/hide and opacity options; fixed reset
 -- internal version 1.0.6 | 2026-12-29 | stat box backgrounds resize to fit their text and arrows
 -- internal version 1.0.7 | 2026-12-29 | minimum widths for each stat box; climb/sink always reserves room for its arrow
+-- internal version 1.0.8 | 2026-12-29 | fixed a load crash (tonumber on an empty saved setting) that stopped HUD Edit dragging for some players
 --   by: MadBuffoon
 --   Built with assistance from Grok Bot AI.
 --
@@ -18,6 +19,15 @@ require "math"
 require "string"
 require "lib/lib_InterfaceOptions"
 require "lib/lib_Callback2"
+
+
+-- Firefall's tonumber() errors when it is given nothing (nil), so check first.
+local function SafeNumber(value)
+	if value == nil then
+		return nil
+	end
+	return tonumber(value)
+end
 
 -- The flight display lives on IBGMain (locked to the centre of the screen; it cannot be moved).
 -- The options preview lives on IBGPreview (off to the side, while options are open).
@@ -56,11 +66,11 @@ end
 
 local function MeasureStatText(box, text)
 	local measured = box.text:GetTextDims(text, false)
-	local textWidth = type(measured) == "table" and tonumber(measured.width) or nil
+	local textWidth = type(measured) == "table" and SafeNumber(measured.width) or nil
 	if textWidth and textWidth > 0 then
 		-- The game measures text in screen pixels (as in the stock Bleedout UI).
 		-- Convert back to the frame's own pixels; the frame's scale sizes everything together.
-		local scale = tonumber(box.frame:GetParam("ScaleX"))
+		local scale = SafeNumber(box.frame:GetParam("ScaleX"))
 		if not scale or scale <= 0 then scale = 1 end
 		textWidth = textWidth / scale
 	else
@@ -385,7 +395,7 @@ local function UpdateLadder(pitchDeg, level, force)
 end
 
 ApplyLadderGap = function(gap)
-	gap = tonumber(gap) or 384
+	gap = SafeNumber(gap) or 384
 	gap = math.max(32, math.min(640, gap))
 	ladderGap = gap
 	if not widgets or not widgets.ladder or not widgets.ladderStrip then return end
@@ -426,7 +436,7 @@ local function UpdateAltimeter()
 	if not widgets or not widgets.altText then return end
 	if not showAltimeter and not editPreview then return end
 	local pos = Player.GetPosition()
-	local z = type(pos) == "table" and tonumber(pos.z) or nil
+	local z = type(pos) == "table" and SafeNumber(pos.z) or nil
 	if not z then return end
 	-- Subtract the Altimeter Zero height (sea level is about z = 402 in Coral Forest).
 	z = z - altimeterZero
@@ -451,7 +461,7 @@ end
 local function UpdateMotion()
 	local pos = Player.GetPosition()
 	if type(pos) ~= "table" then return end
-	local px, py, pz = tonumber(pos.x), tonumber(pos.y), tonumber(pos.z)
+	local px, py, pz = SafeNumber(pos.x), SafeNumber(pos.y), SafeNumber(pos.z)
 	if not px or not py or not pz then return end
 	local now = System.GetClientTime()
 	if motionLast and motionTime then
@@ -568,7 +578,7 @@ local function RefreshDisplay(force)
 	local angle = previewAngle
 	local pitchDeg
 	if not sampleStats then
-		local pitch = tonumber((Player.GetAim()))
+		local pitch = SafeNumber((Player.GetAim()))
 		if not pitch then return end
 		pitchDeg = math.deg(pitch)
 		angle = math.max(0, math.min(100, -pitchDeg * 6.25))
@@ -829,7 +839,7 @@ local function ApplyOption(id, value)
 	elseif id == "IBG_PREVIEW" then
 		preview = value == true
 	elseif id == "IBG_PREVIEW_ANGLE" then
-		previewAngle = tonumber(value) or 0
+		previewAngle = SafeNumber(value) or 0
 	elseif id == "IBG_GAP" then
 		ApplyLadderGap(value)
 	elseif id == "IBG_MINOR" then
@@ -837,7 +847,7 @@ local function ApplyOption(id, value)
 	elseif id == "IBG_ALT" then
 		showAltimeter = value ~= false
 	elseif id == "IBG_ALT_ZERO" then
-		altimeterZero = tonumber(value) or 402
+		altimeterZero = SafeNumber(value) or 402
 		lastAltText = nil
 	elseif id == "IBG_SPEED" then
 		showSpeed = value ~= false
@@ -847,7 +857,7 @@ local function ApplyOption(id, value)
 		showBoxBackgrounds = value ~= false
 		ApplyBoxBackgrounds()
 	elseif id == "IBG_BOX_OPACITY" then
-		boxBackgroundOpacity = math.max(0, math.min(100, tonumber(value) or 45))
+		boxBackgroundOpacity = math.max(0, math.min(100, SafeNumber(value) or 45))
 		ApplyBoxBackgrounds()
 	elseif id == "__DISPLAY" then
 		settingsVisible = value
@@ -856,7 +866,7 @@ local function ApplyOption(id, value)
 			ResetStatBoxes()
 			-- Changing a frame's dimensions can put its size back to 100%. Keep the size chosen in HUD Edit.
 			for _, box in ipairs(STAT_BOXES) do
-				local saved = tonumber(Component.GetSetting("FrameScale:" .. box.name))
+				local saved = SafeNumber(Component.GetSetting("FrameScale:" .. box.name))
 				local scale = (saved and saved > 0) and (saved / 100) or 1
 				box.frame:SetParam("ScaleX", scale)
 				box.frame:SetParam("ScaleY", scale)
@@ -880,11 +890,11 @@ function OnComponentLoad()
 				local previous = previousWidths[box.name]
 				local key = "FrameDims:" .. box.name
 				local saved = Component.GetSetting(key)
-				if previous and type(saved) == "table" and tonumber(saved.Xpct) and (saved.Xbound == "left" or saved.Xbound == "right") then
-					local scale = tonumber(Component.GetSetting("FrameScale:" .. box.name)) or 100
+				if previous and type(saved) == "table" and SafeNumber(saved.Xpct) and (saved.Xbound == "left" or saved.Xbound == "right") then
+					local scale = SafeNumber(Component.GetSetting("FrameScale:" .. box.name)) or 100
 					local shift = (box.maxWidth - previous) * (scale / 100) / 2
 					Component.SaveSetting(key, {
-						Xbound=saved.Xbound, Xpct=tonumber(saved.Xpct) - shift / screenWidth * 100,
+						Xbound=saved.Xbound, Xpct=SafeNumber(saved.Xpct) - shift / screenWidth * 100,
 						Ybound=saved.Ybound, Ypct=saved.Ypct,
 					})
 				end
@@ -908,13 +918,13 @@ function OnComponentLoad()
 end
 
 function OnShow(args)
-	hudVisible = args.show == true or tonumber(args.show) == 1
+	hudVisible = args.show == true or SafeNumber(args.show) == 1
 	RefreshTracking()
 end
 
 function OnPlayerGlide(args)
 	local state = args.gliding
-	gliding = state == true or tonumber(state) == 1
+	gliding = state == true or SafeNumber(state) == 1
 	ResetFallback()
 	if gliding then
 		glideSource = "event"
