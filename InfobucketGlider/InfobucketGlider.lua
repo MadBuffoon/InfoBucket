@@ -4,6 +4,9 @@
 -- internal version 1.0.2 | 2026-12-28 | 1-second check also shows the glider UI when gliding starts, then flips to the hide check
 -- internal version 1.0.3 | 2026-12-29 | fallback shows the glider UI after a steady descent measured from player position
 -- internal version 1.0.4 | 2026-12-29 | stat boxes in their own frames, movable one by one in HUD Edit, with a live edit preview and a reset; up/down arrows on climb/sink; fallback stays off while sprinting
+-- internal version 1.0.5 | 2026-12-29 | removed old leftover readout backgrounds; scalable HUD Edit boxes without name labels; rounded backgrounds with show/hide and opacity options; fixed reset
+-- internal version 1.0.6 | 2026-12-29 | stat box backgrounds resize to fit their text and arrows
+-- internal version 1.0.7 | 2026-12-29 | minimum widths for each stat box; climb/sink always reserves room for its arrow
 --   by: MadBuffoon
 --   Built with assistance from Grok Bot AI.
 --
@@ -24,13 +27,102 @@ local PREVIEW_FRAME = Component.GetFrame("IBGPreview")
 -- Stat boxes: degrees (above the ladder), speed, altitude and climb/sink (under the ladder).
 -- Each box is its own frame. InterfaceOptions.AddMovableFrame gives each one the normal
 -- HUD Edit drag box, which only shows while the Interface (HUD Edit) tab is open.
+-- Scroll the mouse wheel over a drag box to make that box bigger or smaller.
 local STAT_BOXES = {
-	{name="IBGStatDeg", label="Glider Degrees", dims="center-x:50%; center-y:50%-187; width:64; height:22; relative:screen"},
-	{name="IBGStatSpd", label="Glider Speed", dims="center-x:50%-108; center-y:50%+185; width:104; height:22; relative:screen"},
-	{name="IBGStatAlt", label="Glider Altitude", dims="center-x:50%; center-y:50%+185; width:96; height:22; relative:screen"},
-	{name="IBGStatVs",  label="Glider Climb/Sink", dims="center-x:50%+108; center-y:50%+185; width:104; height:22; relative:screen"},
+	{name="IBGStatDeg", backName="StDegBack", minText="+8°", maxWidth=64, dims="center-x:50%; center-y:50%-187; width:64; height:22; relative:screen"},
+	{name="IBGStatSpd", backName="StSpdBack", minText="SPD 0 m/s", maxWidth=128, dims="center-x:50%-108; center-y:50%+185; width:128; height:22; relative:screen"},
+	{name="IBGStatAlt", backName="StAltBack", minText="ALT 0m", maxWidth=128, dims="center-x:50%; center-y:50%+185; width:128; height:22; relative:screen"},
+	{name="IBGStatVs",  backName="StVsBack", minText="0.0 m/s", reservesArrow=true, maxWidth=128, dims="center-x:50%+108; center-y:50%+185; width:128; height:22; relative:screen"},
 }
-for _, box in ipairs(STAT_BOXES) do box.frame = Component.GetFrame(box.name) end
+for _, box in ipairs(STAT_BOXES) do
+	box.frame = Component.GetFrame(box.name)
+	box.back = box.frame:GetChild(box.backName)
+	box.text = box.frame:GetChild((string.gsub(box.backName, "Back", "Text")))
+end
+
+-- Fit each background to its content. Only the widgets inside the frame change,
+-- so the HUD Edit frame, its position and its mouse-wheel scale stay untouched.
+local BOX_PADDING = 8  -- pixels on the left and on the right
+local BOX_SHRINK_STEP = 6 -- keep the current width for small shrinks to avoid flicker
+local ARROW_WIDTH = 12
+local ARROW_GAP = 3
+
+local function CenteredX(offset)
+	offset = math.floor(offset + 0.5)
+	if offset < 0 then return "50%" .. tostring(offset) end
+	if offset > 0 then return "50%+" .. tostring(offset) end
+	return "50%"
+end
+
+local function MeasureStatText(box, text)
+	local measured = box.text:GetTextDims(text, false)
+	local textWidth = type(measured) == "table" and tonumber(measured.width) or nil
+	if textWidth and textWidth > 0 then
+		-- The game measures text in screen pixels (as in the stock Bleedout UI).
+		-- Convert back to the frame's own pixels; the frame's scale sizes everything together.
+		local scale = tonumber(box.frame:GetParam("ScaleX"))
+		if not scale or scale <= 0 then scale = 1 end
+		textWidth = textWidth / scale
+	else
+		-- Fallback if the game cannot measure the text yet. Count characters, not UTF-8 bytes.
+		local _, continuation = string.gsub(text, "[\128-\191]", "")
+		local chars = string.len(text) - continuation
+		textWidth = chars * 8
+	end
+	return math.ceil(textWidth)
+end
+
+local function BoxWidthFor(textWidth, arrowSpace)
+	local width = textWidth + arrowSpace + BOX_PADDING * 2
+	if width % 2 ~= 0 then width = width + 1 end
+	return width
+end
+
+local function FitStatBox(box, text)
+	if box.fitText == text then return end
+	box.fitText = text
+
+	local textWidth = MeasureStatText(box, text)
+	-- Climb/sink always keeps room for its arrow, even at 0.0 when the arrow is hidden.
+	local arrowSpace = box.reservesArrow and (ARROW_WIDTH + ARROW_GAP) or 0
+	if not box.minWidth then
+		box.minWidth = math.min(box.maxWidth, BoxWidthFor(MeasureStatText(box, box.minText), arrowSpace))
+	end
+	local width = math.max(box.minWidth, math.min(box.maxWidth, BoxWidthFor(textWidth, arrowSpace)))
+
+	-- Grow right away for longer text, but ignore very small shrinks.
+	if box.fitWidth and width < box.fitWidth and box.fitWidth - width <= BOX_SHRINK_STEP then
+		width = box.fitWidth
+	end
+
+	if box.fitWidth ~= width or (box.reservesArrow and box.fitTextWidth ~= textWidth) then
+		if box.fitWidth ~= width then
+			box.back:SetDims("center-x:50%; center-y:50%; width:" .. width .. "; height:22")
+			box.fitWidth = width
+		end
+		if box.reservesArrow then
+			local start = -(textWidth + arrowSpace) / 2
+			local arrowDims = "center-x:" .. CenteredX(start + ARROW_WIDTH / 2) .. "; center-y:50%; width:12; height:12"
+			box.up:SetDims(arrowDims)
+			box.down:SetDims(arrowDims)
+			box.text:SetDims("center-x:" .. CenteredX(start + arrowSpace + textWidth / 2) .. "; center-y:50%; width:" .. (textWidth + 2) .. "; height:22")
+		else
+			box.text:SetDims("center-x:50%; center-y:50%; width:" .. width .. "; height:22")
+		end
+		box.fitTextWidth = textWidth
+	end
+end
+
+local showBoxBackgrounds = true
+local boxBackgroundOpacity = 45 -- percent; 45 matches the original dark background
+
+-- Only the dark backgrounds change. The text and the blue HUD Edit outlines stay as they are.
+local function ApplyBoxBackgrounds()
+	for _, box in ipairs(STAT_BOXES) do
+		box.back:SetParam("alpha", boxBackgroundOpacity / 100)
+		box.back:Show(showBoxBackgrounds)
+	end
+end
 local stat = {
 	degFrame = STAT_BOXES[1].frame, spdFrame = STAT_BOXES[2].frame,
 	altFrame = STAT_BOXES[3].frame, vsFrame = STAT_BOXES[4].frame,
@@ -41,6 +133,8 @@ stat.altText = stat.altFrame:GetChild("StAltText")
 stat.vsText = stat.vsFrame:GetChild("StVsText")
 stat.vsUp = stat.vsFrame:GetChild("StVsUp")
 stat.vsDown = stat.vsFrame:GetChild("StVsDown")
+STAT_BOXES[4].up = stat.vsUp
+STAT_BOXES[4].down = stat.vsDown
 local editPreview = false -- true while the Interface (HUD Edit) tab is open
 local ResetStatBoxes -- defined further down
 local sampleStats = false -- true while the edit preview shows sample numbers (not gliding)
@@ -283,8 +377,10 @@ local function UpdateLadder(pitchDeg, level, force)
 	widgets.ladderZeroR:SetParam("tint", LADDER_LEVEL_TINT)
 	widgets.ladderZeroL:SetParam("glow", glow and "#FF66FF99" or 0)
 	widgets.ladderZeroR:SetParam("glow", glow and "#FF66FF99" or 0)
-	widgets.ladderReadout:SetText(FormatDegrees(pitchDeg))
+	local degrees = FormatDegrees(pitchDeg)
+	widgets.ladderReadout:SetText(degrees)
 	widgets.ladderReadout:SetTextColor("#FFFFFFFF")
+	FitStatBox(STAT_BOXES[1], degrees)
 	lastPitch = rounded
 end
 
@@ -342,6 +438,7 @@ local function UpdateAltimeter()
 		widgets.altText:SetText(text)
 		widgets.altText:SetTextColor("#FFFFFFFF")
 		lastAltText = text
+		FitStatBox(STAT_BOXES[3], text)
 	end
 end
 
@@ -390,6 +487,7 @@ local function UpdateSpeed()
 		widgets.spdText:SetText(text)
 		widgets.spdText:SetTextColor("#FFFFFFFF")
 		lastSpdText = text
+		FitStatBox(STAT_BOXES[2], text)
 	end
 end
 
@@ -419,6 +517,7 @@ local function UpdateClimb()
 	if text ~= lastVsText then
 		widgets.vsText:SetText(text)
 		lastVsText = text
+		FitStatBox(STAT_BOXES[4], text)
 	end
 	if color ~= lastVsColor then
 		widgets.vsText:SetTextColor(color)
@@ -433,6 +532,7 @@ local function ShowStatBoxes(show)
 	stat.spdFrame:Show(show and (showSpeed or editPreview))
 	stat.altFrame:Show(show and (showAltimeter or editPreview))
 	stat.vsFrame:Show(show and (showClimb or editPreview))
+	ApplyBoxBackgrounds()
 end
 
 local function HideDisplay()
@@ -743,10 +843,25 @@ local function ApplyOption(id, value)
 		showSpeed = value ~= false
 	elseif id == "IBG_VS" then
 		showClimb = value ~= false
+	elseif id == "IBG_BOX_BACKGROUNDS" then
+		showBoxBackgrounds = value ~= false
+		ApplyBoxBackgrounds()
+	elseif id == "IBG_BOX_OPACITY" then
+		boxBackgroundOpacity = math.max(0, math.min(100, tonumber(value) or 45))
+		ApplyBoxBackgrounds()
 	elseif id == "__DISPLAY" then
 		settingsVisible = value
 	elseif id == "IBG_RESET_STATS" then
-		if value == true then ResetStatBoxes() end
+		if value == true then
+			ResetStatBoxes()
+			-- Changing a frame's dimensions can put its size back to 100%. Keep the size chosen in HUD Edit.
+			for _, box in ipairs(STAT_BOXES) do
+				local saved = tonumber(Component.GetSetting("FrameScale:" .. box.name))
+				local scale = (saved and saved > 0) and (saved / 100) or 1
+				box.frame:SetParam("ScaleX", scale)
+				box.frame:SetParam("ScaleY", scale)
+			end
+		end
 	elseif id == "__DEFAULT" then
 		-- The Default button in the Interface tab resets movable frames; do the same here.
 		ResetStatBoxes()
@@ -755,13 +870,37 @@ local function ApplyOption(id, value)
 end
 
 function OnComponentLoad()
+	-- One-time update: the three lower HUD Edit frames are wider now.
+	-- Boxes saved against the left or right side keep the same centre.
+	if not Component.GetSetting("IBG_FitWidthLayout") then
+		local previousWidths = {IBGStatSpd=104, IBGStatAlt=96, IBGStatVs=104}
+		local screenWidth = Component.GetScreenSize(true)
+		if screenWidth and screenWidth > 0 then
+			for _, box in ipairs(STAT_BOXES) do
+				local previous = previousWidths[box.name]
+				local key = "FrameDims:" .. box.name
+				local saved = Component.GetSetting(key)
+				if previous and type(saved) == "table" and tonumber(saved.Xpct) and (saved.Xbound == "left" or saved.Xbound == "right") then
+					local scale = tonumber(Component.GetSetting("FrameScale:" .. box.name)) or 100
+					local shift = (box.maxWidth - previous) * (scale / 100) / 2
+					Component.SaveSetting(key, {
+						Xbound=saved.Xbound, Xpct=tonumber(saved.Xpct) - shift / screenWidth * 100,
+						Ybound=saved.Ybound, Ypct=saved.Ypct,
+					})
+				end
+			end
+			Component.SaveSetting("IBG_FitWidthLayout", true)
+		end
+	end
 	-- Version 2: Preview angle changed from 0..100 to -90..+90 degrees, so old saved values are dropped once.
 	InterfaceOptions.SaveVersion(2)
 	InterfaceOptions.NotifyOnDisplay(true) -- __DISPLAY is true while the Interface (HUD Edit) tab is open
 	InterfaceOptions.NotifyOnDefaults(true)
-	-- Each stat box gets the normal HUD Edit drag box, so it can be moved on its own.
+	-- Each stat box can be dragged and scaled on its own in HUD Edit.
+	-- The standard library saves each box's position and scale separately.
+	-- An empty label keeps the name from covering the readout inside the box.
 	for _, box in ipairs(STAT_BOXES) do
-		InterfaceOptions.AddMovableFrame({frame=box.name, label=box.label, scalable=false})
+		InterfaceOptions.AddMovableFrame({frame=box.name, label="", scalable=true})
 	end
 	InterfaceOptions.SetCallbackFunc(ApplyOption, "Infobucket Glider")
 	RefreshTracking() -- start checking even if no glide event has arrived yet
@@ -794,7 +933,7 @@ function OnMovementModifier(args)
 end
 
 -- Puts the four stat boxes back to their default spots and forgets the saved spots.
-local function ResetStatBoxes()
+ResetStatBoxes = function()
 	for _, box in ipairs(STAT_BOXES) do
 		box.frame:SetDims(box.dims)
 		Component.SaveSetting("FrameDims:" .. box.name, nil)
@@ -830,5 +969,7 @@ InterfaceOptions.AddCheckBox({id="IBG_SPEED", label="Show speed", tooltip="Shows
 InterfaceOptions.AddCheckBox({id="IBG_ALT", label="Show altimeter", tooltip="Shows your height in meters under the ladder. This is the world height, not the height above the ground.", default=true, subtab={"General"}})
 InterfaceOptions.AddSlider({id="IBG_ALT_ZERO", label="Altimeter zero", tooltip="World Z height treated as 0 m. The altimeter shows world Z minus this value. Default 402 m.", default=402, min=-500, max=1000, inc=1, format="%0.0f", suffix=" m", subtab={"General"}})
 InterfaceOptions.AddCheckBox({id="IBG_VS", label="Show climb/sink rate", tooltip="Shows how fast you are gaining or losing height, in meters per second, next to the altimeter. An up arrow means gaining, a down arrow means losing.", default=true, subtab={"General"}})
+InterfaceOptions.AddCheckBox({id="IBG_BOX_BACKGROUNDS", label="Show box backgrounds", tooltip="Shows or hides the dark backgrounds behind the degrees, speed, altitude and climb/sink boxes. The text and the HUD Edit outlines stay visible.", default=true, subtab={"General"}})
+InterfaceOptions.AddSlider({id="IBG_BOX_OPACITY", label="Box background opacity", tooltip="How dark the backgrounds behind the glider boxes are. 0% is fully transparent and 100% is solid black. Untick Show box backgrounds to hide them completely.", default=45, min=0, max=100, inc=5, format="%0.0f", suffix=" %", subtab={"General"}})
 InterfaceOptions.AddCheckBox({id="IBG_RESET_STATS", label="Reset stat box positions", tooltip="Puts the degrees, speed, altitude and climb/sink boxes back to their default spots. Tick it again after unticking to reset once more.", default=false, subtab={"General"}})
 InterfaceOptions.StopGroup({subtab={"General"}})

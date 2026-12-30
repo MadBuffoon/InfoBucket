@@ -221,14 +221,6 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../schemas/component.xsd">
 				</Group>
 				<StillArt name="LdMarkerLeft" dimensions="left:2; center-y:198; width:16; height:14" style="texture:IBGArrowRight; alpha:1" class="ElectricHUD"/>
 				<StillArt name="LdMarkerRight" dimensions="left:454; center-y:198; width:16; height:14" style="texture:IBGArrowLeft; alpha:1" class="ElectricHUD"/>
-				<StillArt name="LdReadoutBack" visible="false" dimensions="center-x:50%; top:0; width:64; height:22" style="texture:IBGWhite; tint:#000000; alpha:0.45"/>
-				<Text name="LdReadout" visible="false" dimensions="center-x:50%; top:0; width:64; height:22" style="font:UbuntuBold_13; halign:center; valign:center; shadow:1">0°</Text>
-				<StillArt name="LdSpdBack" visible="false" dimensions="center-x:50%-108; top:372; width:104; height:22" style="texture:IBGWhite; tint:#000000; alpha:0.45"/>
-				<Text name="LdSpd" visible="false" dimensions="center-x:50%-108; top:372; width:104; height:22" style="font:UbuntuBold_13; halign:center; valign:center; shadow:1"></Text>
-				<StillArt name="LdAltBack" visible="false" dimensions="center-x:50%; top:372; width:96; height:22" style="texture:IBGWhite; tint:#000000; alpha:0.45"/>
-				<Text name="LdAlt" visible="false" dimensions="center-x:50%; top:372; width:96; height:22" style="font:UbuntuBold_13; halign:center; valign:center; shadow:1"></Text>
-				<StillArt name="LdVsBack" visible="false" dimensions="center-x:50%+108; top:372; width:104; height:22" style="texture:IBGWhite; tint:#000000; alpha:0.45"/>
-				<Text name="LdVs" visible="false" dimensions="center-x:50%+108; top:372; width:104; height:22" style="font:UbuntuBold_13; halign:center; valign:center; shadow:1"></Text>
 			</Group>
 		</BluePrint>
 	</BluePrints>
@@ -242,28 +234,28 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../schemas/component.xsd">
 		     Default spots match where they used to sit on the ladder. -->
 		<HUDFrame name="IBGStatDeg" dimensions="center-x:50%; center-y:50%-187; width:64; height:22; relative:screen" visible="false">
 			<Children>
-				<StillArt name="StDegBack" dimensions="dock:fill" style="texture:IBGWhite; tint:#000000; alpha:0.45"/>
-				<Text name="StDegText" dimensions="dock:fill" style="font:UbuntuBold_13; halign:center; valign:center; shadow:1"/>
+				<Border name="StDegBack" dimensions="center-x:50%; center-y:50%; width:64; height:22" class="RoundedBorders" style="tint:#000000; alpha:0.45; padding:11"/>
+				<Text name="StDegText" dimensions="center-x:50%; center-y:50%; width:64; height:22" style="font:UbuntuBold_13; halign:center; valign:center; shadow:1"/>
 			</Children>
 		</HUDFrame>
-		<HUDFrame name="IBGStatSpd" dimensions="center-x:50%-108; center-y:50%+185; width:104; height:22; relative:screen" visible="false">
+		<HUDFrame name="IBGStatSpd" dimensions="center-x:50%-108; center-y:50%+185; width:128; height:22; relative:screen" visible="false">
 			<Children>
-				<StillArt name="StSpdBack" dimensions="dock:fill" style="texture:IBGWhite; tint:#000000; alpha:0.45"/>
-				<Text name="StSpdText" dimensions="dock:fill" style="font:UbuntuBold_13; halign:center; valign:center; shadow:1"/>
+				<Border name="StSpdBack" dimensions="center-x:50%; center-y:50%; width:104; height:22" class="RoundedBorders" style="tint:#000000; alpha:0.45; padding:11"/>
+				<Text name="StSpdText" dimensions="center-x:50%; center-y:50%; width:104; height:22" style="font:UbuntuBold_13; halign:center; valign:center; shadow:1"/>
 			</Children>
 		</HUDFrame>
-		<HUDFrame name="IBGStatAlt" dimensions="center-x:50%; center-y:50%+185; width:96; height:22; relative:screen" visible="false">
+		<HUDFrame name="IBGStatAlt" dimensions="center-x:50%; center-y:50%+185; width:128; height:22; relative:screen" visible="false">
 			<Children>
-				<StillArt name="StAltBack" dimensions="dock:fill" style="texture:IBGWhite; tint:#000000; alpha:0.45"/>
-				<Text name="StAltText" dimensions="dock:fill" style="font:UbuntuBold_13; halign:center; valign:center; shadow:1"/>
+				<Border name="StAltBack" dimensions="center-x:50%; center-y:50%; width:96; height:22" class="RoundedBorders" style="tint:#000000; alpha:0.45; padding:11"/>
+				<Text name="StAltText" dimensions="center-x:50%; center-y:50%; width:96; height:22" style="font:UbuntuBold_13; halign:center; valign:center; shadow:1"/>
 			</Children>
 		</HUDFrame>
-		<HUDFrame name="IBGStatVs" dimensions="center-x:50%+108; center-y:50%+185; width:104; height:22; relative:screen" visible="false">
+		<HUDFrame name="IBGStatVs" dimensions="center-x:50%+108; center-y:50%+185; width:128; height:22; relative:screen" visible="false">
 			<Children>
-				<StillArt name="StVsBack" dimensions="dock:fill" style="texture:IBGWhite; tint:#000000; alpha:0.45"/>
+				<Border name="StVsBack" dimensions="center-x:50%; center-y:50%; width:104; height:22" class="RoundedBorders" style="tint:#000000; alpha:0.45; padding:11"/>
 				<StillArt name="StVsUp" dimensions="left:8; center-y:50%; width:12; height:12" style="texture:IBGArrowUp" visible="false"/>
 				<StillArt name="StVsDown" dimensions="left:8; center-y:50%; width:12; height:12" style="texture:IBGArrowDown" visible="false"/>
-				<Text name="StVsText" dimensions="left:22; right:100%-4; top:0; bottom:100%" style="font:UbuntuBold_13; halign:center; valign:center; shadow:1"/>
+				<Text name="StVsText" dimensions="center-x:50%; center-y:50%; width:104; height:22" style="font:UbuntuBold_13; halign:center; valign:center; shadow:1"/>
 			</Children>
 		</HUDFrame>
 	</Frames>
