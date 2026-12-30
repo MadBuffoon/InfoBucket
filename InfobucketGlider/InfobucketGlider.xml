@@ -15,12 +15,15 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../schemas/component.xsd">
 		<Event name="ON_PLAYER_GLIDE" bind="OnPlayerGlide"/>
 		<Event name="ON_EXIT_ZONE" bind="OnExitZone"/>
 		<Event name="ON_COMPONENT_LOAD" bind="OnComponentLoad"/>
+		<Event name="ON_MOVEMENT_MODIFIER" bind="OnMovementModifier"/>
 	</Events>
 
 	<Textures>
 		<Texture name="IBGWhite" src="./textures/white.png" premultiplied="false"/>
 		<Texture name="IBGArrowRight" src="./textures/arrow_right.png" premultiplied="false"/>
 		<Texture name="IBGArrowLeft" src="./textures/arrow_left.png" premultiplied="false"/>
+		<Texture name="IBGArrowUp" src="./textures/arrow_up.png" premultiplied="false"/>
+		<Texture name="IBGArrowDown" src="./textures/arrow_down.png" premultiplied="false"/>
 	</Textures>
 
 	<BluePrints>
@@ -218,14 +221,14 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../schemas/component.xsd">
 				</Group>
 				<StillArt name="LdMarkerLeft" dimensions="left:2; center-y:198; width:16; height:14" style="texture:IBGArrowRight; alpha:1" class="ElectricHUD"/>
 				<StillArt name="LdMarkerRight" dimensions="left:454; center-y:198; width:16; height:14" style="texture:IBGArrowLeft; alpha:1" class="ElectricHUD"/>
-				<StillArt name="LdReadoutBack" dimensions="center-x:50%; top:0; width:64; height:22" style="texture:IBGWhite; tint:#000000; alpha:0.45"/>
-				<Text name="LdReadout" dimensions="center-x:50%; top:0; width:64; height:22" style="font:UbuntuBold_13; halign:center; valign:center; shadow:1">0°</Text>
-				<StillArt name="LdSpdBack" dimensions="center-x:50%-108; top:372; width:104; height:22" style="texture:IBGWhite; tint:#000000; alpha:0.45"/>
-				<Text name="LdSpd" dimensions="center-x:50%-108; top:372; width:104; height:22" style="font:UbuntuBold_13; halign:center; valign:center; shadow:1"></Text>
-				<StillArt name="LdAltBack" dimensions="center-x:50%; top:372; width:96; height:22" style="texture:IBGWhite; tint:#000000; alpha:0.45"/>
-				<Text name="LdAlt" dimensions="center-x:50%; top:372; width:96; height:22" style="font:UbuntuBold_13; halign:center; valign:center; shadow:1"></Text>
-				<StillArt name="LdVsBack" dimensions="center-x:50%+108; top:372; width:104; height:22" style="texture:IBGWhite; tint:#000000; alpha:0.45"/>
-				<Text name="LdVs" dimensions="center-x:50%+108; top:372; width:104; height:22" style="font:UbuntuBold_13; halign:center; valign:center; shadow:1"></Text>
+				<StillArt name="LdReadoutBack" visible="false" dimensions="center-x:50%; top:0; width:64; height:22" style="texture:IBGWhite; tint:#000000; alpha:0.45"/>
+				<Text name="LdReadout" visible="false" dimensions="center-x:50%; top:0; width:64; height:22" style="font:UbuntuBold_13; halign:center; valign:center; shadow:1">0°</Text>
+				<StillArt name="LdSpdBack" visible="false" dimensions="center-x:50%-108; top:372; width:104; height:22" style="texture:IBGWhite; tint:#000000; alpha:0.45"/>
+				<Text name="LdSpd" visible="false" dimensions="center-x:50%-108; top:372; width:104; height:22" style="font:UbuntuBold_13; halign:center; valign:center; shadow:1"></Text>
+				<StillArt name="LdAltBack" visible="false" dimensions="center-x:50%; top:372; width:96; height:22" style="texture:IBGWhite; tint:#000000; alpha:0.45"/>
+				<Text name="LdAlt" visible="false" dimensions="center-x:50%; top:372; width:96; height:22" style="font:UbuntuBold_13; halign:center; valign:center; shadow:1"></Text>
+				<StillArt name="LdVsBack" visible="false" dimensions="center-x:50%+108; top:372; width:104; height:22" style="texture:IBGWhite; tint:#000000; alpha:0.45"/>
+				<Text name="LdVs" visible="false" dimensions="center-x:50%+108; top:372; width:104; height:22" style="font:UbuntuBold_13; halign:center; valign:center; shadow:1"></Text>
 			</Group>
 		</BluePrint>
 	</BluePrints>
@@ -235,6 +238,34 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../schemas/component.xsd">
 		<Children/>
 		</HUDFrame>
 		<HUDFrame name="IBGPreview" dimensions="center-x:77%; center-y:42%; width:200; height:200" visible="true"/>
+		<!-- Stat boxes, each in its own frame so each one can be moved on its own in HUD Edit.
+		     Default spots match where they used to sit on the ladder. -->
+		<HUDFrame name="IBGStatDeg" dimensions="center-x:50%; center-y:50%-187; width:64; height:22; relative:screen" visible="false">
+			<Children>
+				<StillArt name="StDegBack" dimensions="dock:fill" style="texture:IBGWhite; tint:#000000; alpha:0.45"/>
+				<Text name="StDegText" dimensions="dock:fill" style="font:UbuntuBold_13; halign:center; valign:center; shadow:1"/>
+			</Children>
+		</HUDFrame>
+		<HUDFrame name="IBGStatSpd" dimensions="center-x:50%-108; center-y:50%+185; width:104; height:22; relative:screen" visible="false">
+			<Children>
+				<StillArt name="StSpdBack" dimensions="dock:fill" style="texture:IBGWhite; tint:#000000; alpha:0.45"/>
+				<Text name="StSpdText" dimensions="dock:fill" style="font:UbuntuBold_13; halign:center; valign:center; shadow:1"/>
+			</Children>
+		</HUDFrame>
+		<HUDFrame name="IBGStatAlt" dimensions="center-x:50%; center-y:50%+185; width:96; height:22; relative:screen" visible="false">
+			<Children>
+				<StillArt name="StAltBack" dimensions="dock:fill" style="texture:IBGWhite; tint:#000000; alpha:0.45"/>
+				<Text name="StAltText" dimensions="dock:fill" style="font:UbuntuBold_13; halign:center; valign:center; shadow:1"/>
+			</Children>
+		</HUDFrame>
+		<HUDFrame name="IBGStatVs" dimensions="center-x:50%+108; center-y:50%+185; width:104; height:22; relative:screen" visible="false">
+			<Children>
+				<StillArt name="StVsBack" dimensions="dock:fill" style="texture:IBGWhite; tint:#000000; alpha:0.45"/>
+				<StillArt name="StVsUp" dimensions="left:8; center-y:50%; width:12; height:12" style="texture:IBGArrowUp" visible="false"/>
+				<StillArt name="StVsDown" dimensions="left:8; center-y:50%; width:12; height:12" style="texture:IBGArrowDown" visible="false"/>
+				<Text name="StVsText" dimensions="left:22; right:100%-4; top:0; bottom:100%" style="font:UbuntuBold_13; halign:center; valign:center; shadow:1"/>
+			</Children>
+		</HUDFrame>
 	</Frames>
 
 </Component>

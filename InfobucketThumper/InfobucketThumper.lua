@@ -1,4 +1,4 @@
--- internal version 1.3.5 | 2026-12-28 | Remove ring debug logging, world_flat probe branch, and F4/F5 test hotkeys; clean BindToEntity map rings with #F0F0F0
+-- internal version 1.3.7 | 2026-12-29 | added Thumper name style dropdown (Short, Word, Short + Word)
 -- ##########################################################################
 -- InfoBucket Thumper (standalone addon component)
 -- ##########################################################################
@@ -65,6 +65,10 @@ InterfaceOptions.AddCheckBox({ id = "ThumperDistance", label = "Show distance", 
 InterfaceOptions.AddCheckBox({ id = "ThumperOthers", label = "Show other players' thumpers", default = true, subtab = {"General"} })
 InterfaceOptions.AddCheckBox({ id = "ThumperVehicle", label = "Show while in a vehicle", default = true, subtab = {"General"} })
 InterfaceOptions.AddSlider({ id = "ThumperMax", label = "Most thumpers to show", default = 3, min = 1, max = 3, inc = 1, subtab = {"General"} })
+InterfaceOptions.AddChoiceMenu({ id = "ThumperNameStyle", label = "Thumper name style", default = "short", subtab = {"General"}, tooltip = "Short: S3. Word: Heavy. Short + Word: S3 - Heavy. If the game name does not start with a size word, the short code is shown." })
+InterfaceOptions.AddChoiceEntry({ menuId = "ThumperNameStyle", label = "Short", val = "short" })
+InterfaceOptions.AddChoiceEntry({ menuId = "ThumperNameStyle", label = "Word", val = "word" })
+InterfaceOptions.AddChoiceEntry({ menuId = "ThumperNameStyle", label = "Short + Word", val = "both" })
 InterfaceOptions.AddCheckBox({ id = "ResetThumperPos", label = "Reset position and scale", default = false, subtab = {"General"}, tooltip = "Tick this box to put this frame back where it started, at 100% size. Click it again to untick it; every click resets." })
 InterfaceOptions.StopGroup({ subtab = {"General"} })
 
@@ -365,11 +369,15 @@ function UI.Thumper.ShortName(raw, kind, knownTier)
 		who = "Personal"
 	end
 
-	-- Names of thumpers I put down: P0-P3 personal, S0-S3 squad. 0 = Stock.
-	-- An untiered Personal or Squad thumper counts as Stock.
-	if kind == "mine" then
+	-- Short names for everyone's thumpers: P0-P3 personal, S0-S3 squad. 0 = Stock.
+	-- My own untiered thumpers count as Stock.
+	-- Other players' untiered thumpers use the no-guess text below.
+	if kind == "mine" or tier ~= nil then
 		local letter = "P"
-		if who == "Squad" then
+		-- The thumper's own name says whether it is a squad or personal thumper.
+		if string.find(w, " squad ", 1, true) then
+			letter = "S"
+		elseif kind == "squad" and not string.find(w, " personal ", 1, true) then
 			letter = "S"
 		end
 		local digit = "0"
@@ -387,6 +395,49 @@ function UI.Thumper.ShortName(raw, kind, knownTier)
 		return who .. " Thumper"   -- tier not in the name: do not guess
 	end
 	return who .. " " .. tier
+end
+
+-- Size words recognized at the start of the game's thumper name.
+-- The game may send them in capitals ("HEAVY Squad Thumper"); show "Heavy".
+UI.Thumper.SizeWords =
+{
+	stock = "Stock",
+	light = "Light",
+	small = "Small",
+	medium = "Medium",
+	improved = "Improved",
+	advanced = "Advanced",
+	heavy = "Heavy",
+	large = "Large"
+}
+UI.Thumper.NameStyle = "short"   -- default: same short codes as before
+
+-- Pick the size word only when the first whole word is a known one.
+function UI.Thumper.GetSizeWord(raw)
+	if type(raw) ~= "string" then
+		return nil
+	end
+	local first = string.match(raw, "^%s*(%a+)%s")
+	if first == nil then
+		first = string.match(raw, "^%s*(%a+)$")   -- the name is only one word
+	end
+	if first == nil then
+		return nil
+	end
+	return UI.Thumper.SizeWords[string.lower(first)]
+end
+
+-- The name shown in a thumper row. With no size word, keep the normal name.
+function UI.Thumper.RowName(d)
+	local style = UI.Thumper.NameStyle
+	if d.sizeWord ~= nil then
+		if style == "word" then
+			return d.sizeWord
+		elseif style == "both" then
+			return d.name .. " - " .. d.sizeWord
+		end
+	end
+	return d.name
 end
 
 -- Heading we are looking at, in radians (same convention as Player.GetAim: 0 = +Y).
@@ -472,13 +523,17 @@ function UI.Thumper.Read(entry)
 	end
 
 	-- Second line of the row: the thumper name itself.
-	-- Short name for my own thumpers, like "P2" or "S1".
-	-- A squadmate's or another player's thumper is just called "Thumper".
-	if kind == "mine" then
+	-- Same short names for my own, squadmates' and other players' thumpers,
+	-- like "P2" or "S1".
+	if kind == "mine" or (info.thumper_name ~= nil and info.thumper_name ~= "") then
 		data.name = UI.Thumper.ShortName(info.thumper_name, kind, nil)
 	else
+		-- The game gave no name for another player's thumper.
 		data.name = "Thumper"
 	end
+
+	-- Optional size word for the row only. Map markers stay as they are.
+	data.sizeWord = UI.Thumper.GetSizeWord(info.thumper_name)
 
 	-- Map marker title (one line): "Bob's Thumper" when the owner is known,
 	-- otherwise the thumper name
@@ -537,7 +592,7 @@ function UI.Thumper.FillRow(comp, n, d)
 		nameColour = COLORS.WHITE
 	end
 	local nameLabel = Component.GetWidget("ThumperName" .. n)
-	nameLabel:SetText(d.name)
+	nameLabel:SetText(UI.Thumper.RowName(d))
 	nameLabel:SetTextColor(nameColour:toRGB())
 
 	-- Owner's player name on the line above, in the same colour as the thumper name
@@ -1372,6 +1427,14 @@ local function IBThumper_HandleOption(id, val)
 	elseif id == "ThumperMax" then
 		UI.Thumper.MaxShown = math.max(1, math.min(3, tonumber(val) or 3))
 		UI.Thumper.Refresh()
+	elseif id == "ThumperNameStyle" then
+		-- InterfaceOptions saves this choice and sends it again when the UI loads.
+		if val == "word" or val == "both" then
+			UI.Thumper.NameStyle = val
+		else
+			UI.Thumper.NameStyle = "short"
+		end
+		UI.Thumper.Refresh()   -- update the rows now
 	elseif id == "ThumperMapMarkers" then
 		UI.Thumper.ShowMapMarkers = (val == true or val == "true")
 		UI.Thumper.Refresh()

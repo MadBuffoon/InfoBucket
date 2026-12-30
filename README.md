@@ -3,7 +3,7 @@
 InfoBucket is a Firefall UI addon by **MadBuffoon** for the ARES-35 private-server client. It was first released on the Firefall forums in August 2014.
 Original thread: [Addon] Info Bucket (archived) - https://web.archive.org/web/20170131150550/http://forums.firefall.com/community/threads/addon-info-bucket.4830121/
 
-Current version: **2.2.0**
+Current version: **2.2.1**
 
 ## What it shows
 

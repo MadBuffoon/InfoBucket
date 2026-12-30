@@ -1,6 +1,9 @@
 -- Infobucket Glider
 -- internal version 1.0.0 | 2026-12-26 | initial internal version stamp
 -- internal version 1.0.1 | 2026-12-28 | 1-second check while the glider UI is showing: hides it if Player.GetPermissions().glider is false (crash-land)
+-- internal version 1.0.2 | 2026-12-28 | 1-second check also shows the glider UI when gliding starts, then flips to the hide check
+-- internal version 1.0.3 | 2026-12-29 | fallback shows the glider UI after a steady descent measured from player position
+-- internal version 1.0.4 | 2026-12-29 | stat boxes in their own frames, movable one by one in HUD Edit, with a live edit preview and a reset; up/down arrows on climb/sink; fallback stays off while sprinting
 --   by: MadBuffoon
 --   Built with assistance from Grok Bot AI.
 --
@@ -17,6 +20,34 @@ require "lib/lib_Callback2"
 -- The options preview lives on IBGPreview (off to the side, while options are open).
 local FRAME = Component.GetFrame("IBGMain")
 local PREVIEW_FRAME = Component.GetFrame("IBGPreview")
+
+-- Stat boxes: degrees (above the ladder), speed, altitude and climb/sink (under the ladder).
+-- Each box is its own frame. InterfaceOptions.AddMovableFrame gives each one the normal
+-- HUD Edit drag box, which only shows while the Interface (HUD Edit) tab is open.
+local STAT_BOXES = {
+	{name="IBGStatDeg", label="Glider Degrees", dims="center-x:50%; center-y:50%-187; width:64; height:22; relative:screen"},
+	{name="IBGStatSpd", label="Glider Speed", dims="center-x:50%-108; center-y:50%+185; width:104; height:22; relative:screen"},
+	{name="IBGStatAlt", label="Glider Altitude", dims="center-x:50%; center-y:50%+185; width:96; height:22; relative:screen"},
+	{name="IBGStatVs",  label="Glider Climb/Sink", dims="center-x:50%+108; center-y:50%+185; width:104; height:22; relative:screen"},
+}
+for _, box in ipairs(STAT_BOXES) do box.frame = Component.GetFrame(box.name) end
+local stat = {
+	degFrame = STAT_BOXES[1].frame, spdFrame = STAT_BOXES[2].frame,
+	altFrame = STAT_BOXES[3].frame, vsFrame = STAT_BOXES[4].frame,
+}
+stat.degText = stat.degFrame:GetChild("StDegText")
+stat.spdText = stat.spdFrame:GetChild("StSpdText")
+stat.altText = stat.altFrame:GetChild("StAltText")
+stat.vsText = stat.vsFrame:GetChild("StVsText")
+stat.vsUp = stat.vsFrame:GetChild("StVsUp")
+stat.vsDown = stat.vsFrame:GetChild("StVsDown")
+local editPreview = false -- true while the Interface (HUD Edit) tab is open
+local ResetStatBoxes -- defined further down
+local sampleStats = false -- true while the edit preview shows sample numbers (not gliding)
+
+-- Sample numbers shown in the edit preview while you are not gliding.
+local SAMPLE_SPEED = 24    -- m/s
+local SAMPLE_CLIMB = -3.2  -- m/s, sinking, so the down arrow shows
 
 -- Arrow colours by glide level (same colours Glider Graphical used for its side markers).
 local MARKER_COLORS = {
@@ -38,6 +69,7 @@ local MARKER_COLORS = {
 local enabled, glow, preview, previewAngle = true, false, false, 0
 local settingsVisible, gliding, hudVisible = false, false, true
 local widgets, lastLevel
+local displayShown = false -- true only after the display was actually shown
 local MOVE_TIME = 0.05 -- seconds the ladder strip takes to slide to a new pitch
 
 -- Pitch Ladder (scrolling): +90 (nose up) .. -90 (nose down), 4 px per degree.
@@ -197,13 +229,10 @@ local function CreateWidgets(showingPreview)
 		root = root, preview = showingPreview, ladder = ladder,
 		ladderLeft = ladder:GetChild("LdMarkerLeft"),
 		ladderRight = ladder:GetChild("LdMarkerRight"),
-		ladderReadout = ladder:GetChild("LdReadout"),
-		altText = ladder:GetChild("LdAlt"),
-		altBack = ladder:GetChild("LdAltBack"),
-		spdText = ladder:GetChild("LdSpd"),
-		spdBack = ladder:GetChild("LdSpdBack"),
-		vsText = ladder:GetChild("LdVs"),
-		vsBack = ladder:GetChild("LdVsBack"),
+		ladderReadout = stat.degText,
+		altText = stat.altText,
+		spdText = stat.spdText,
+		vsText = stat.vsText,
 	}
 	local window = ladder:GetChild("LdWindow")
 	local strip = window and window:GetChild("LdStrip")
@@ -299,10 +328,7 @@ end
 -- so this is not height above the ground.
 local function UpdateAltimeter()
 	if not widgets or not widgets.altText then return end
-	local show = showAltimeter and widgets.ladder ~= nil
-	widgets.altText:Show(show)
-	if widgets.altBack then widgets.altBack:Show(show) end
-	if not show then return end
+	if not showAltimeter and not editPreview then return end
 	local pos = Player.GetPosition()
 	local z = type(pos) == "table" and tonumber(pos.z) or nil
 	if not z then return end
@@ -356,10 +382,10 @@ end
 
 local function UpdateSpeed()
 	if not widgets or not widgets.spdText then return end
-	widgets.spdText:Show(showSpeed)
-	if widgets.spdBack then widgets.spdBack:Show(showSpeed) end
-	if not showSpeed or not motionH then return end
-	local text = "SPD " .. RoundWhole(motionH) .. " m/s"
+	local speed = motionH
+	if sampleStats then speed = SAMPLE_SPEED end -- edit preview on the ground
+	if (not showSpeed and not editPreview) or not speed then return end
+	local text = "SPD " .. RoundWhole(speed) .. " m/s"
 	if text ~= lastSpdText then
 		widgets.spdText:SetText(text)
 		widgets.spdText:SetTextColor("#FFFFFFFF")
@@ -369,18 +395,26 @@ end
 
 local function UpdateClimb()
 	if not widgets or not widgets.vsText then return end
-	widgets.vsText:Show(showClimb)
-	if widgets.vsBack then widgets.vsBack:Show(showClimb) end
-	if not showClimb or not motionV then return end
 	local v = motionV
+	if sampleStats then v = SAMPLE_CLIMB end -- edit preview on the ground
+	if (not showClimb and not editPreview) or not v then return end
 	if math.abs(v) < 0.05 then v = 0 end
-	local text, color
+	-- Up arrow while gaining height (green), down arrow while losing height (coral), no arrow at 0.
+	local text, color, arrow
 	if v > 0 then
-		text, color = string.format("+%.1f m/s", v), "#FF66FF99"
+		text, color, arrow = string.format("%.1f m/s", v), "#FF66FF99", "up"
 	elseif v < 0 then
-		text, color = string.format("-%.1f m/s", -v), "#FFFF7A59"
+		text, color, arrow = string.format("%.1f m/s", -v), "#FFFF7A59", "down"
 	else
-		text, color = "0.0 m/s", "#FFFFFFFF"
+		text, color, arrow = "0.0 m/s", "#FFFFFFFF", "none"
+	end
+	if stat.vsUp then
+		stat.vsUp:Show(arrow == "up")
+		if arrow == "up" then stat.vsUp:SetParam("tint", "#66FF99") end
+	end
+	if stat.vsDown then
+		stat.vsDown:Show(arrow == "down")
+		if arrow == "down" then stat.vsDown:SetParam("tint", "#FF7A59") end
 	end
 	if text ~= lastVsText then
 		widgets.vsText:SetText(text)
@@ -392,9 +426,20 @@ local function UpdateClimb()
 	end
 end
 
+-- Shows or hides the four stat box frames. A box that is turned off in the options
+-- still shows in the edit preview, so it can be placed.
+local function ShowStatBoxes(show)
+	stat.degFrame:Show(show)
+	stat.spdFrame:Show(show and (showSpeed or editPreview))
+	stat.altFrame:Show(show and (showAltimeter or editPreview))
+	stat.vsFrame:Show(show and (showClimb or editPreview))
+end
+
 local function HideDisplay()
 	motionLast, motionTime, motionH, motionV = nil, nil, nil, nil
 	if widgets then widgets.root:Show(false) end
+	ShowStatBoxes(false)
+	displayShown = false
 	lastLevel = nil
 end
 
@@ -408,16 +453,21 @@ local function GetLevel(angle)
 end
 
 local function RefreshDisplay(force)
-	local showingPreview = settingsVisible and preview
-	-- Hidden when turned off, or (outside the preview) when not gliding or the HUD is hidden.
-	if not enabled or (not showingPreview and (not gliding or not hudVisible)) then
+	-- The old side preview frame is no longer used: while the Interface (HUD Edit) tab is open,
+	-- the real glider UI is shown in the middle of the screen instead, with live numbers while
+	-- gliding or sample numbers on the ground.
+	local showingPreview = false
+	editPreview = settingsVisible and enabled
+	sampleStats = editPreview and not gliding
+	-- Hidden when turned off, or (outside the edit preview) when not gliding or the HUD is hidden.
+	if not enabled or (not editPreview and (not gliding or not hudVisible)) then
 		HideDisplay()
 		return
 	end
 
 	local angle = previewAngle
 	local pitchDeg
-	if not showingPreview then
+	if not sampleStats then
 		local pitch = tonumber((Player.GetAim()))
 		if not pitch then return end
 		pitchDeg = math.deg(pitch)
@@ -439,6 +489,8 @@ local function RefreshDisplay(force)
 		log("Infobucket Glider: " .. (showingPreview and "preview" or "flight display"))
 	end
 	widgets.root:Show(true)
+	ShowStatBoxes(true)
+	displayShown = true
 
 	UpdateLadder(pitchDeg, level, force)
 	UpdateAltimeter()
@@ -455,29 +507,216 @@ update:Bind(function()
 	if enabled and gliding and hudVisible then update:Reschedule(1/30) end
 end)
 
--- 1-second auto-check while the glider UI is showing. A crash-land can skip the
--- ON_PLAYER_GLIDE "stopped" event, which left the UI stuck on screen.
--- Player.GetPermissions().glider is true while gliding (same check the stock glider HUD
--- and GliderGraphical used). The check only runs while the flight display is showing.
+-- 1-second auto-check. A single timer switches between two states:
+--   "wait" = the flight display is not showing; keep checking until the player is gliding
+--            and the display is actually on.
+--   "show" = the flight display is showing; keep checking and hide it when the player stops
+--            gliding (a crash-land can skip the ON_PLAYER_GLIDE "stopped" event).
+-- Both states use Player.GetPermissions().glider, which is true while gliding (same check
+-- the stock glider HUD and GliderGraphical used).
 local watch = Callback2.Create()
-watch:Bind(function()
-	if not (enabled and gliding and hudVisible) then return end
-	local perms = Player.GetPermissions()
-	if type(perms) == "table" and (perms.glider == false or perms.glider == 0) then
-		gliding = false
-		update:Cancel()
-		RefreshDisplay(true) -- hides the flight display (the options preview is not affected)
-		return
+local watchState = "wait"
+
+local function UpdateWatchState()
+	-- The options preview also counts while gliding, so the hide check still runs during preview.
+	if enabled and gliding and hudVisible and displayShown then
+		watchState = "show"
+	else
+		watchState = "wait"
 	end
+end
+
+-- Fallback when the normal gliding check does not report a glide.
+-- ARES-35 has no velocity API, so measure the change in Player.GetPosition() once a second.
+-- These thresholds are estimates; normal glide events and the permission check still take priority.
+local glideSource = nil -- "event", "permission" or "fallback": what showed the flight display
+local fb = {count=0, misses=0, jumpWait=0, cooldown=0}
+local FB_MIN_SINK = 1.0       -- m/s: ignore level ground and very gentle downhill movement
+local FB_MAX_SINK = 25.0      -- m/s: faster descent is treated as freefall
+local FB_MIN_FORWARD = 8.0    -- m/s: a glider keeps moving forward
+local FB_MAX_ACCEL = 6.0      -- m/s gained per second: freefall speeds up by about 9.8
+local FB_SHOW_SAMPLES = 3     -- consecutive glide-like seconds needed to show
+local FB_HIDE_SAMPLES = 2     -- consecutive non-gliding seconds needed to hide
+local sprinting = false       -- true while the sprint key is active (ON_MOVEMENT_MODIFIER)
+
+local function ResetFallback()
+	fb.last, fb.time, fb.prevSink = nil, nil, nil
+	fb.count, fb.misses, fb.jumpWait = 0, 0, 0
+end
+
+-- Saves the current position as the starting point for the next measurement.
+local function ReadFallbackPosition()
+	local pos = Player.GetPosition()
+	if type(pos) ~= "table" then return nil end
+	if type(pos.x) ~= "number" or type(pos.y) ~= "number" or type(pos.z) ~= "number" then return nil end
+	return {x=pos.x, y=pos.y, z=pos.z}
+end
+
+local function SaveFallbackPosition(pos)
+	if pos then
+		fb.last, fb.time = pos, System.GetClientTime()
+	else
+		fb.last, fb.time = nil, nil
+	end
+end
+
+-- Returns true if this sample can start a fallback glide, and true if it can keep one showing.
+local function CheckFallback()
+	local pos = ReadFallbackPosition()
+	local last, lastTime = fb.last, fb.time
+	SaveFallbackPosition(pos)
+	if not pos or not last or not lastTime then
+		fb.prevSink = nil
+		return false, false
+	end
+	local dt = System.GetElapsedTime(lastTime)
+	if not dt or dt <= 0 then
+		fb.prevSink = nil
+		return false, false
+	end
+	local dx, dy, dz = pos.x-last.x, pos.y-last.y, pos.z-last.z
+	local forward = math.sqrt(dx*dx + dy*dy) / dt
+	local speed = math.sqrt(dx*dx + dy*dy + dz*dz) / dt
+	if dt > 2.5 or speed > 200 then
+		-- A long pause or a teleport: start measuring again.
+		ResetFallback()
+		SaveFallbackPosition(pos)
+		return false, false
+	end
+
+	local sink = -dz / dt
+	local previous = fb.prevSink
+	fb.prevSink = sink
+	local speedingUp = previous ~= nil and (sink - math.max(previous, 0)) / dt > FB_MAX_ACCEL
+
+	-- Rising usually means a jump, jump jets or a glider pad launch. Do not start the
+	-- fallback during the rise or on the following sample.
+	local justJumped = false
+	if dz / dt > 1.0 then
+		fb.jumpWait = 1
+		justJumped = true
+	elseif fb.jumpWait > 0 then
+		fb.jumpWait = fb.jumpWait - 1
+		justJumped = true
+	end
+
+	if Player.IsInVehicle and Player.IsInVehicle() then return false, false end
+
+	-- On foot: sprinting means the player is running on the ground, not gliding.
+	-- The descent fallback must not turn the glider UI on (or keep it on) while sprinting.
+	-- Walking is not blocked here: the fallback already needs at least 8 m/s forward.
+	if sprinting then return false, false end
+
+	local canStart = sink >= FB_MIN_SINK and sink <= FB_MAX_SINK
+		and forward >= FB_MIN_FORWARD and forward >= sink
+		and not speedingUp and not justJumped
+	-- Once showing, allow a slightly wider range so small changes do not make the HUD flicker.
+	local canKeep = sink >= 0.5 and sink <= 30.0 and forward >= 5.0
+		and forward >= sink * 0.5 and not speedingUp
+	return canStart, canKeep
+end
+
+local function StopGlideDisplay()
+	gliding = false
+	glideSource = nil
+	fb.count, fb.misses = 0, 0
+	update:Cancel()
+	RefreshDisplay(true) -- hides the flight display (the options preview is not affected)
+end
+
+watch:Bind(function()
+	-- No checks while the addon is disabled or the game HUD is hidden.
+	if not (enabled and hudVisible) then return end
+	UpdateWatchState()
+	local perms = Player.GetPermissions()
+	local state = nil
+	if type(perms) == "table" then state = perms.glider end
+	local permissionGliding = state == true or state == 1
+	local permissionStopped = state == false or state == 0
+
+	-- If the normal check catches up, hand a fallback display over to the normal rules.
+	if glideSource == "fallback" and permissionGliding then
+		glideSource = "permission"
+		ResetFallback()
+	end
+	local coolingDown = fb.cooldown > 0
+	if coolingDown then fb.cooldown = fb.cooldown - 1 end
+
+	if glideSource == "fallback" then
+		-- The permission check already did not report this glide, so use movement to decide when to hide.
+		local _, canKeep = CheckFallback()
+		if canKeep then
+			fb.misses = 0
+		else
+			fb.misses = fb.misses + 1
+		end
+		if fb.misses >= FB_HIDE_SAMPLES then
+			StopGlideDisplay()
+		elseif not displayShown and canKeep then
+			RefreshDisplay(true) -- retry if the display could not be shown yet
+		end
+	elseif watchState == "show" then
+		if permissionStopped then
+			StopGlideDisplay()
+			-- Start a fresh movement measurement in case the fallback is needed later.
+			ResetFallback()
+			SaveFallbackPosition(ReadFallbackPosition())
+		end
+	else
+		if permissionGliding then
+			gliding = true
+			glideSource = "permission"
+			ResetFallback()
+			RefreshDisplay(true) -- normal show path
+			if not update:Pending() then update:Schedule(1/30) end
+		else
+			if gliding and permissionStopped then
+				-- A glide event arrived but the display never appeared, and gliding has already ended.
+				StopGlideDisplay()
+			end
+			local canStart = CheckFallback()
+			if canStart and not coolingDown and not gliding then
+				fb.count = fb.count + 1
+			else
+				fb.count = 0
+			end
+			if fb.count >= FB_SHOW_SAMPLES then
+				gliding = true
+				glideSource = "fallback"
+				fb.misses = 0
+				RefreshDisplay(true) -- normal show path
+				if not update:Pending() then update:Schedule(1/30) end
+			end
+		end
+	end
+
+	-- Keep the edit preview up to date (for example the live altitude) while HUD Edit is open.
+	if settingsVisible then RefreshDisplay() end
+
+	-- Stay in "wait" until the display is on; once it is on, check for the end of gliding.
+	UpdateWatchState()
+	watch:Cancel()
 	watch:Schedule(1)
 end)
 
 local function RefreshTracking()
 	update:Cancel()
 	watch:Cancel()
+	if not (enabled and hudVisible) then
+		ResetFallback()
+		if glideSource == "fallback" then
+			-- Measure again when the addon or HUD comes back.
+			gliding = false
+			glideSource = nil
+		end
+	end
 	RefreshDisplay(true)
+	UpdateWatchState()
 	if enabled and gliding and hudVisible then
 		update:Schedule(1/30)
+	end
+	if enabled and hudVisible then
+		if not fb.last then SaveFallbackPosition(ReadFallbackPosition()) end
 		watch:Schedule(1)
 	end
 end
@@ -506,6 +745,11 @@ local function ApplyOption(id, value)
 		showClimb = value ~= false
 	elseif id == "__DISPLAY" then
 		settingsVisible = value
+	elseif id == "IBG_RESET_STATS" then
+		if value == true then ResetStatBoxes() end
+	elseif id == "__DEFAULT" then
+		-- The Default button in the Interface tab resets movable frames; do the same here.
+		ResetStatBoxes()
 	end
 	RefreshTracking()
 end
@@ -513,8 +757,14 @@ end
 function OnComponentLoad()
 	-- Version 2: Preview angle changed from 0..100 to -90..+90 degrees, so old saved values are dropped once.
 	InterfaceOptions.SaveVersion(2)
-	InterfaceOptions.NotifyOnDisplay(true)
+	InterfaceOptions.NotifyOnDisplay(true) -- __DISPLAY is true while the Interface (HUD Edit) tab is open
+	InterfaceOptions.NotifyOnDefaults(true)
+	-- Each stat box gets the normal HUD Edit drag box, so it can be moved on its own.
+	for _, box in ipairs(STAT_BOXES) do
+		InterfaceOptions.AddMovableFrame({frame=box.name, label=box.label, scalable=false})
+	end
 	InterfaceOptions.SetCallbackFunc(ApplyOption, "Infobucket Glider")
+	RefreshTracking() -- start checking even if no glide event has arrived yet
 	log("Infobucket Glider: loaded")
 end
 
@@ -526,11 +776,35 @@ end
 function OnPlayerGlide(args)
 	local state = args.gliding
 	gliding = state == true or tonumber(state) == 1
+	ResetFallback()
+	if gliding then
+		glideSource = "event"
+		fb.cooldown = 0
+	else
+		glideSource = nil
+		fb.cooldown = 2 -- do not let the fallback immediately undo an explicit stop
+	end
 	RefreshTracking()
+end
+
+-- Stock Reticle.lua uses this event for sprinting (g_moveMod = arg.mod, "ie - sprinting").
+function OnMovementModifier(args)
+	local mod = type(args) == "table" and args.mod or false
+	sprinting = mod == true or mod == "true" or mod == 1
+end
+
+-- Puts the four stat boxes back to their default spots and forgets the saved spots.
+local function ResetStatBoxes()
+	for _, box in ipairs(STAT_BOXES) do
+		box.frame:SetDims(box.dims)
+		Component.SaveSetting("FrameDims:" .. box.name, nil)
+	end
 end
 
 function OnExitZone()
 	gliding = false
+	glideSource = nil
+	ResetFallback()
 	RefreshTracking()
 end
 
@@ -555,5 +829,6 @@ InterfaceOptions.StartGroup({label="Readouts", subtab={"General"}})
 InterfaceOptions.AddCheckBox({id="IBG_SPEED", label="Show speed", tooltip="Shows your horizontal speed in meters per second under the ladder, worked out from how far you move.", default=true, subtab={"General"}})
 InterfaceOptions.AddCheckBox({id="IBG_ALT", label="Show altimeter", tooltip="Shows your height in meters under the ladder. This is the world height, not the height above the ground.", default=true, subtab={"General"}})
 InterfaceOptions.AddSlider({id="IBG_ALT_ZERO", label="Altimeter zero", tooltip="World Z height treated as 0 m. The altimeter shows world Z minus this value. Default 402 m.", default=402, min=-500, max=1000, inc=1, format="%0.0f", suffix=" m", subtab={"General"}})
-InterfaceOptions.AddCheckBox({id="IBG_VS", label="Show climb/sink rate", tooltip="Shows how fast you are gaining (+) or losing (-) height, in meters per second, next to the altimeter.", default=true, subtab={"General"}})
+InterfaceOptions.AddCheckBox({id="IBG_VS", label="Show climb/sink rate", tooltip="Shows how fast you are gaining or losing height, in meters per second, next to the altimeter. An up arrow means gaining, a down arrow means losing.", default=true, subtab={"General"}})
+InterfaceOptions.AddCheckBox({id="IBG_RESET_STATS", label="Reset stat box positions", tooltip="Puts the degrees, speed, altitude and climb/sink boxes back to their default spots. Tick it again after unticking to reset once more.", default=false, subtab={"General"}})
 InterfaceOptions.StopGroup({subtab={"General"}})
